@@ -22,8 +22,7 @@ import crypto from "node:crypto";
 import matter from "gray-matter";
 import { loadRootEnv, getAppConfig } from "../infra/config.js";
 import { prisma } from "../db.js";
-import { feishuApi, getUserAccessTokenStatus, feishuCreateWikiNode, feishuCreateDocChildren, FEISHU_CHILDREN_BATCH_MAX } from "../infra/feishuClient.js";
-import { markdownToBlocks } from "../infra/feishuMarkdownToBlocks.js";
+import { feishuApi, getUserAccessTokenStatus, feishuCreateWikiNode, feishuCreateDocChildren, markdownToDocxBlocks, stripTableCellContents, FEISHU_CHILDREN_BATCH_MAX } from "../infra/feishuClient.js";
 
 loadRootEnv();
 const config = getAppConfig();
@@ -201,14 +200,75 @@ async function clearDocChildren(objToken: string): Promise<void> {
   }
 }
 
-/** 把 markdown 正文灌入 docx（先清后写，分块 50） */
+type CellContents = Array<Array<{ text_run?: { content?: string; text_element_style?: Record<string, unknown> }; equation?: { content?: string } }>>;
+type TableBlock = {
+  block_type: number;
+  table?: { property?: { row_size?: number; column_size?: number } };
+  _cell_contents?: CellContents;
+  [k: string]: unknown;
+};
+
+function isNativeTable(b: unknown): b is TableBlock {
+  const t = b as TableBlock;
+  return t?.block_type === 31 && Array.isArray(t._cell_contents);
+}
+
+/** 飞书 link 只认绝对 URL；知识库内的相对链接（如 ./1-章/1-章.md）保留文字、剥掉链接样式，否则整批 1770006 */
+const ABS_URL_RE = /^(https?:\/\/|mailto:)/i;
+function sanitizeBlocks(blocks: unknown[]): void {
+  for (const b of blocks as Array<Record<string, unknown>>) {
+    for (const v of Object.values(b)) {
+      const els = (v as { elements?: Array<Record<string, any>> })?.elements;
+      if (!Array.isArray(els)) continue;
+      for (const el of els) {
+        const style = el?.text_run?.text_element_style;
+        const url = style?.link?.url;
+        if (typeof url === "string" && url && !ABS_URL_RE.test(url)) {
+          delete style.link;
+        }
+      }
+    }
+  }
+}
+
+/** 原生表格多步回填：children 建空表壳 → 读单元格子块 → PATCH 每个 cell 的 text child */
+async function fillTableCells(objToken: string, tableBlockId: string, cells: CellContents): Promise<void> {
+  const cellRes = await api<{ items?: Array<{ block_id?: string; children?: string[] }>; has_more?: boolean; page_token?: string }>(
+    `/docx/v1/documents/${encodeURIComponent(objToken)}/blocks/${encodeURIComponent(tableBlockId)}/children`,
+    { query: { page_size: 500 }, useUserToken: true },
+  );
+  const cellBlocks = cellRes.items ?? [];
+  for (let i = 0; i < cells.length && i < cellBlocks.length; i++) {
+    const els = cells[i] ?? [];
+    if (!els.length) continue;
+    const textChildId = cellBlocks[i]?.children?.[0];
+    if (!textChildId) continue;
+    await api(`/docx/v1/documents/${encodeURIComponent(objToken)}/blocks/${encodeURIComponent(textChildId)}`, {
+      method: "PATCH",
+      body: { update_text_elements: { elements: els } },
+      useUserToken: true,
+    });
+  }
+}
+
+/** 把 markdown 正文灌入 docx（先清后写，分块 50；原生表格走多步回填） */
 async function fillDoc(objToken: string, body: string): Promise<number> {
-  const blocks = markdownToBlocks(body) as unknown[];
+  const blocks = markdownToDocxBlocks(body) as unknown[];
   if (!blocks.length) return 0;
+  sanitizeBlocks(blocks);
   await clearDocChildren(objToken);
   for (let i = 0; i < blocks.length; i += FEISHU_CHILDREN_BATCH_MAX) {
     const chunk = blocks.slice(i, i + FEISHU_CHILDREN_BATCH_MAX);
-    await feishuCreateDocChildren(objToken, chunk, undefined, prisma, config);
+    // 表格块只提交空壳（children API 拒 _cell_contents），正文稍后回填
+    const payload = chunk.map((b) => (isNativeTable(b) ? stripTableCellContents(b as never) : b));
+    const res = (await feishuCreateDocChildren(objToken, payload, undefined, prisma, config)) as { children?: string[] };
+    const createdIds = res?.children ?? [];
+    for (let j = 0; j < chunk.length; j++) {
+      const b = chunk[j]!;
+      if (isNativeTable(b) && createdIds[j]) {
+        await fillTableCells(objToken, createdIds[j]!, b._cell_contents ?? []);
+      }
+    }
   }
   return blocks.length;
 }
@@ -242,8 +302,12 @@ async function syncOne(
   const blocks = await fillDoc(objToken, body);
   g.nodes[relKey] = { nodeToken, objToken, hash };
   console.log(`  ✓ ${relKey} blocks=${blocks}${existing ? " (updated)" : ""}`);
+  // 每个节点落盘：前台 300s 超时被杀最多只丢当前这一个节点，重跑按 hash 跳过已完成
+  if (checkpointState) saveState(checkpointState);
   return g.nodes[relKey];
 }
+
+let checkpointState: SyncState | null = null;
 
 /** 递归同步一个目录为节点子树 */
 async function syncDir(
@@ -324,8 +388,10 @@ try {
   if (missing.length) throw new Error(`garden 不存在: ${missing.join(", ")}`);
 
   const state = loadState();
+  checkpointState = state;
   const spaceId = await ensureSpace(state, args);
   state.spaceId = spaceId;
+  if (!args.dryRun) saveState(state); // 空间 id 落盘，崩溃重跑不再重复建空间
   console.log(`space=${spaceId} gardens=${gardenIds.length} dryRun=${args.dryRun} full=${args.full}`);
 
   let created = 0, updated = 0, skipped = 0, images = 0;
