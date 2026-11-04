@@ -4,7 +4,7 @@ published: true
 tags: ["Muon", "优化器", "Newton-Schulz", "Matrix Sign Function", "分布式训练", "Shampoo"]
 excerpt: "Muon 把二维层的动量矩阵换成离它最近的半正交矩阵, 用只含矩阵乘法的 Newton-Schulz 迭代来逼近. 从矩阵符号函数推到迭代的二次收敛, 附 2×2 手算, PyTorch 实现和分布式训练里的通信约束."
 ---
-# · Muon 优化器:Newton-Schulz 迭代,矩阵符号函数与分布式训练挑战
+# · Muon 优化器: Newton-Schulz 迭代, 矩阵符号函数与分布式训练挑战
 
 ## 背景: AdamW 的边界与 Muon 的采用
 
@@ -12,11 +12,11 @@ excerpt: "Muon 把二维层的动量矩阵换成离它最近的半正交矩阵, 
 
 2024–2025 年的训练实践里, AdamW 的一个结构性限制开始显得突出: 它把每个参数当成独立的标量处理. 下面先讲这个限制从哪来, 再讲二阶方法为什么没能在大模型上替代它, 最终讲 Muon 选的那条中间路线.
 
-### 家谱定位:Adam/W 解决了什么, 又在哪里失效了
+### 家谱定位: Adam/W 解决了什么, 又在哪里失效了
 
 Adam(Adaptive Moment Estimation)的里程碑意义在于, 它首次将"动量惯性"与"自适应学习率"无缝地融合到了一个统一的更新框架中. 它维护一阶矩估计 $m_t$(梯度的指数移动平均)和二阶矩估计 $v_t$(梯度平方的指数移动平均), 使得每个参数都能获得"定制化的步长". 对于稀疏梯度或曲率变化剧烈的参数维度, Adam 的自适应机制能够自动压低学习率, 防止震荡; 对于长期保持同一方向的参数维度, 动量机制则能够加速收敛. AdamW 在此基础上更进一步, 将权重衰减(Weight Decay)从梯度计算中解耦出来, 避免了 L2 正则化与自适应学习率之间的有害耦合.
 
-**但 Adam/W 有一个根深蒂固的假设:参数是一个扁平的向量. **
+**但 Adam/W 有一个根深蒂固的假设: 参数是一个扁平的向量. **
 
 在 Adam 的更新规则中, 每一步的更新量是这样计算的:
 
@@ -24,34 +24,34 @@ $$
  \theta_{t+1}^{(i)} = \theta_t^{(i)} - \eta \cdot \frac{\hat{m}_t^{(i)}}{\sqrt{\hat{v}_t^{(i)}} + \epsilon} \tag{1}
 $$
 
-注意上标中的 $(i)$. 这意味着 Adam 对参数的每一个**标量元素**独立地计算更新方向和步长. 它完全忽略了这样一个事实:在神经网络中, 绝大多数可学习的参数并不是孤立的标量, 而是**具有明确几何结构的矩阵**--全连接层的权重矩阵 $\mathbf{W} \in \mathbb{R}^{d_{out} \times d_{in}}$,注意力投影矩阵 $\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$,乃至 MLP 中的门控矩阵.
+注意上标中的 $(i)$. 这意味着 Adam 对参数的每一个**标量元素**独立地计算更新方向和步长. 它完全忽略了这样一个事实: 在神经网络中, 绝大多数可学习的参数并不是孤立的标量, 而是**具有明确几何结构的矩阵**--全连接层的权重矩阵 $\mathbf{W} \in \mathbb{R}^{d_{out} \times d_{in}}$, 注意力投影矩阵 $\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$, 乃至 MLP 中的门控矩阵.
 
-当一个梯度矩阵 $\mathbf{G}_t \in \mathbb{R}^{m \times n}$ 被 Adam 处理时, 它会被展开(flatten)成一个长度为 $m \times n$ 的向量, 然后逐元素地除以各自对应的二阶矩平方根. 这种做法在数学上等同于假设参数空间的每个坐标轴都是**正交且独立**的. 然而, 矩阵参数的内在结构告诉这里:权重矩阵的行与行之间,列与列之间, 存在着强烈的统计耦合和几何关联. 拍扁成向量之后, 这些耦合在更新规则里没有任何位置.
+当一个梯度矩阵 $\mathbf{G}_t \in \mathbb{R}^{m \times n}$ 被 Adam 处理时, 它会被展开(flatten)成一个长度为 $m \times n$ 的向量, 然后逐元素地除以各自对应的二阶矩平方根. 这种做法在数学上等同于假设参数空间的每个坐标轴都是**正交且独立**的. 然而, 矩阵参数的内在结构告诉这里: 权重矩阵的行与行之间, 列与列之间, 存在着强烈的统计耦合和几何关联. 拍扁成向量之后, 这些耦合在更新规则里没有任何位置.
 
 **二阶方法的理想与幻灭**
 
-既然一阶方法忽略了参数的结构信息, 那为什么不直接使用二阶方法呢?牛顿法的核心思想是利用 Hessian 矩阵 $\mathbf{H}$(损失函数对参数的二阶导数矩阵)来构造一个预条件器(Preconditioner), 使得更新方向 $-\mathbf{H}^{-1} \mathbf{g}$ 能够直接指向损失函数的局部极小值. 理论上, 二阶方法在凸优化问题中拥有令人垂涎的二次收敛速率.
+既然一阶方法忽略了参数的结构信息, 那为什么不直接使用二阶方法呢? 牛顿法的核心思想是利用 Hessian 矩阵 $\mathbf{H}$(损失函数对参数的二阶导数矩阵)来构造一个预条件器(Preconditioner), 使得更新方向 $-\mathbf{H}^{-1} \mathbf{g}$ 能够直接指向损失函数的局部极小值. 理论上, 二阶方法在凸优化问题中拥有令人垂涎的二次收敛速率.
 
 问题在规模. 对于一个参数量为 $d$ 的神经网络, Hessian 矩阵的维度是 $d \times d$. 以 Llama-3 8B 为例, $d \approx 8 \times 10^9$, 其 Hessian 矩阵将包含约 $6.4 \times 10^{19}$ 个元素. 即使只存储这个矩阵, 所需显存就高达约 **512 EB**(Exabytes), 这远远超出了任何现有或近期可预见的硬件能力.
 
-为了绕过这一死胡同, 研究者们提出了大量近似二阶方法. K-FAC(Kronecker-Factored Approximate Curvature)利用神经网络层结构的 Kronecker 积分解, 将 Hessian 近似为两个较小矩阵的 Kronecker 积, 将存储复杂度从 $O(d^2)$ 降低到 $O(d_{in}^2 + d_{out}^2)$. Shampoo 则进一步通过维护梯度矩阵的累积外积来近似预条件器. 它分别累积梯度在输出空间方向的协方差 $\mathbf{L}_t = \sum_{\tau=1}^t \mathbf{G}_\tau \mathbf{G}_\tau^T$ 和输入空间方向的协方差 $\mathbf{R}_t = \sum_{\tau=1}^t \mathbf{G}_\tau^T \mathbf{G}_\tau$, 然后用它们的 $-1/4$ 次幂对更新进行双向缩放, 使得在梯度变化剧烈的方向上步长更小,在梯度稳定的方向上步长更大. 其完整更新规则为:
+为了绕过这一死胡同, 研究者们提出了大量近似二阶方法. K-FAC(Kronecker-Factored Approximate Curvature)利用神经网络层结构的 Kronecker 积分解, 将 Hessian 近似为两个较小矩阵的 Kronecker 积, 将存储复杂度从 $O(d^2)$ 降低到 $O(d_{in}^2 + d_{out}^2)$. Shampoo 则进一步通过维护梯度矩阵的累积外积来近似预条件器. 它分别累积梯度在输出空间方向的协方差 $\mathbf{L}_t = \sum_{\tau=1}^t \mathbf{G}_\tau \mathbf{G}_\tau^T$ 和输入空间方向的协方差 $\mathbf{R}_t = \sum_{\tau=1}^t \mathbf{G}_\tau^T \mathbf{G}_\tau$, 然后用它们的 $-1/4$ 次幂对更新进行双向缩放, 使得在梯度变化剧烈的方向上步长更小, 在梯度稳定的方向上步长更大. 其完整更新规则为:
 
 $$
  \mathbf{W}_{t+1} = \mathbf{W}_t - \eta \cdot \mathbf{L}_t^{-1/4} \mathbf{G}_t \mathbf{R}_t^{-1/4} \tag{2}
 $$
-其中 $\mathbf{L}_t^{-1/4}$ 和 $\mathbf{R}_t^{-1/4}$ 分别扮演了输出空间和输入空间的自适应预条件器角色, 对梯度矩阵进行左,右双向缩放.
+其中 $\mathbf{L}_t^{-1/4}$ 和 $\mathbf{R}_t^{-1/4}$ 分别扮演了输出空间和输入空间的自适应预条件器角色, 对梯度矩阵进行左, 右双向缩放.
 
 Shampoo 和 K-FAC 在中小规模模型上展示了比 Adam 更快的收敛速度, 但它们在工程落地时面临两个致命障碍:
 
-1. **显存爆炸**:即使采用了 Kronecker 分解, Shampoo 仍需要为每一层额外维护两个矩阵 $\mathbf{L}$ 和 $\mathbf{R}$, 并周期性计算它们的逆矩阵幂次 $^{-1/4}$. 对于大模型的宽层(如 8192 × 8192 的注意力投影), 这一开销极为可观.
+1. **显存爆炸**: 即使采用了 Kronecker 分解, Shampoo 仍需要为每一层额外维护两个矩阵 $\mathbf{L}$ 和 $\mathbf{R}$, 并周期性计算它们的逆矩阵幂次 $^{-1/4}$. 对于大模型的宽层(如 8192 × 8192 的注意力投影), 这一开销极为可观.
 
-2. **计算不可行**:显式计算 $(\mathbf{G}\mathbf{G}^T)^{-1/4}$ 需要对该矩阵进行特征分解或 SVD, 其计算复杂度为 $O(d^3)$, 在现代 GPU 上难以高效并行.
+2. **计算不可行**: 显式计算 $(\mathbf{G}\mathbf{G}^T)^{-1/4}$ 需要对该矩阵进行特征分解或 SVD, 其计算复杂度为 $O(d^3)$, 在现代 GPU 上难以高效并行.
 
-**核心动机:为什么需要"谱感知"优化器**
+**核心动机: 为什么需要"谱感知"优化器**
 
 Adam 的问题在于它**没有结构感知**--把矩阵当向量处理. Shampoo 和 K-FAC 的问题在于它们**精确计算结构信息的代价太高**--显式矩阵幂运算不可行.
 
-Muon 优化的核心洞察正是卡在这个夹缝之中:**是否能以接近一阶方法的计算代价, 获得接近二阶方法的更新质量?**
+Muon 优化的核心洞察正是卡在这个夹缝之中: **是否能以接近一阶方法的计算代价, 获得接近二阶方法的更新质量? **
 
 具体而言, Muon 的做法有三点:
 - 不为每个参数元素维护独立的二阶统计量(Adam 的做法);
@@ -69,13 +69,13 @@ Muon 优化的核心洞察正是卡在这个夹缝之中:**是否能以接近一
 
 **Kimi K2 训练中的实际采用**
 
-Muon 从学术讨论进入大规模训练, 一个直接的例子是 Moonshot AI 的 Kimi K2. [Kimi K2 技术报告 (arXiv:2507.20534)](https://arxiv.org/abs/2507.20534) 写明: K2 是总参数 1.04T, 激活参数 32B 的 MoE 模型, 用 **MuonClip** 优化器在 15.5T token 上完成预训练, 全程没有出现 loss spike. MuonClip 是 Muon 加上权重衰减, 一致的更新 RMS 缩放, 以及报告新提出的 QK-Clip. 预训练用 4,096 token 的上下文窗口, 退火阶段先用 4k 序列训 400B token, 再用 32k 序列训 60B token, 最终用 YaRN 把上下文扩到 128k (报告 §2.5). 后训练的 SFT 和 RL 阶段同样用 Muon, 报告据前作 Moonlight 的结论推荐用 Muon 微调 K2.
+Muon 从学术讨论进入大规模训练, 一个直接的例子是 Moonshot AI 的 Kimi K2. [Kimi K2 技术报告 (arXiv:2507.20534)](https://arxiv.org/abs/2507.20534) 写明: K2 是总参数 1.04T, 激活参数 32B 的 MoE 模型, 用 **MuonClip** 优化器在 15.5T token 上完成预训练, 全程没有出现 loss spike. MuonClip 是 Muon 加上权重衰减, 一致的更新 RMS 缩放, 以及报告新提出的 QK-Clip. 预训练用 4, 096 token 的上下文窗口, 退火阶段先用 4k 序列训 400B token, 再用 32k 序列训 60B token, 最终用 YaRN 把上下文扩到 128k (报告 §2.5). 后训练的 SFT 和 RL 阶段同样用 Muon, 报告据前作 Moonlight 的结论推荐用 Muon 微调 K2.
 
 选 Muon 的理由, K2 报告给的是 token 效率: 前作 [Muon is Scalable for LLM Training (arXiv:2502.16982)](https://arxiv.org/abs/2502.16982) 的实验表明, 同样的算力预算和模型规模下 Muon 明显优于 AdamW, 按其 Scaling Laws 拟合, Muon 只需约 52% 的训练 FLOPs 就能达到 AdamW 的效果. Muon is Scalable 同时给出了混合配置: 矩阵型参数走 Muon, RMSNorm, LM head 和 embedding 这类参数仍用 AdamW. 规模放大后暴露的问题是注意力 logit 爆炸, K2 报告的中等规模消融 (9B 激活, 53B 总参) 里最大 logit 很快超过 1000, 这才有 QK-Clip, 细节见 6.3 节和 [04 篇](../04-MuonClip与PolarExpress/04-MuonClip与PolarExpress.md).
 
 **"一阶计算代价, 二阶更新质量"**
 
-Muon 最大的理论贡献在于它开辟了一个全新的优化器设计范式:**通过迭代近似而非显式计算, 获得二阶预条件的效果**.
+Muon 最大的理论贡献在于它开辟了一个全新的优化器设计范式: **通过迭代近似而非显式计算, 获得二阶预条件的效果**.
 
 传统二阶方法的困境可以用一个公式概括:
 
@@ -90,13 +90,13 @@ Muon 打破了这一等价链. 它用 Newton-Schulz 迭代 (一种只含矩阵�
 ### 同期的结构化优化器
 
 Muon 不是孤立出现的. 前后几年里, 优化器研究有好几条路线都在尝试利用比「逐元素」更多的结构信息:
-- **Sophia**:利用 Hessian 对角线的轻量估计来裁剪更新;
+- **Sophia**: 利用 Hessian 对角线的轻量估计来裁剪更新;
 
-- **SOAP**:在 Shampoo 预条件器的特征基里运行 Adam, 特征基用幂迭代加 QR 低频更新;
+- **SOAP**: 在 Shampoo 预条件器的特征基里运行 Adam, 特征基用幂迭代加 QR 低频更新;
 
-- **Adam-mini**:对 Adam 的二阶矩进行分组压缩, 降低显存占用;
+- **Adam-mini**: 对 Adam 的二阶矩进行分组压缩, 降低显存占用;
 
-- **Muon**:直接对梯度矩阵进行谱归一化, 用 Newton-Schulz 迭代替代显式分解.
+- **Muon**: 直接对梯度矩阵进行谱归一化, 用 Newton-Schulz 迭代替代显式分解.
 
 这些算法的共同主线是: **优化器的设计从标量层面的自适应, 转向矩阵/张量层面的结构感知**. 其中 Muon 的特点是数学来源清楚 (Newton-Schulz 迭代是经典数值分析里的矩阵函数迭代), 工程上只需矩阵乘法, 不做 SVD.
 
@@ -111,7 +111,7 @@ Muon 不是孤立出现的. 前后几年里, 优化器研究有好几条路线�
 $$
  \Delta \theta^{(i)} = -\eta \cdot \frac{g^{(i)}}{\sqrt{v^{(i)}} + \epsilon} \tag{4}
 $$
-这意味着参数向量的第 $i$ 个分量只受第 $i$ 个梯度分量的影响. 两个参数 $\theta^{(i)}$ 和 $\theta^{(j)}$ 之间的任何统计相关性,任何结构性耦合, 都被完全忽略. 当参数是一个矩阵时, 这种忽略的代价最大, 因为矩阵乘法正是把行与列耦合在一起产生输出.
+这意味着参数向量的第 $i$ 个分量只受第 $i$ 个梯度分量的影响. 两个参数 $\theta^{(i)}$ 和 $\theta^{(j)}$ 之间的任何统计相关性, 任何结构性耦合, 都被完全忽略. 当参数是一个矩阵时, 这种忽略的代价最大, 因为矩阵乘法正是把行与列耦合在一起产生输出.
 
 **Muon: 按奇异方向均衡步长**
 
@@ -119,7 +119,7 @@ Muon 把二维参数当作矩阵处理. 在 SVD 的坐标系里, 梯度动量矩
 
 Jordan 的博客给了一个经验上的动机: 人工检查 Transformer 里二维参数的更新矩阵, SGD-momentum 和 Adam 产生的更新条件数都很高, 接近低秩, 所有神经元的更新被少数几个方向主导. 他推测正交化放大了那些幅度小但对学习有用的「稀有方向」, 博客原文把这一条写作推测 (speculate).
 
-在矩阵的 SVD 视角下, $\mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$. $\mathbf{U}$ 的列向量张成了输出空间的"主要响应方向", $\mathbf{V}$ 的列向量张成了输入空间的"主要敏感方向". AdamW 对 $\mathbf{G}$ 的每个元素独立缩放, 相当于对 $\mathbf{U}$,$\mathbf{\Sigma}$,$\mathbf{V}^T$ 中的信息做了同等的,但盲目的处理. Muon 则通过保留 $\mathbf{U}$ 和 $\mathbf{V}$ 而"归一化" $\mathbf{\Sigma}$, 确保更新方向严格沿着这些主方向前进, 而不会被某些坐标轴上偶然的梯度幅度波动所误导.
+在矩阵的 SVD 视角下, $\mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$. $\mathbf{U}$ 的列向量张成了输出空间的"主要响应方向", $\mathbf{V}$ 的列向量张成了输入空间的"主要敏感方向". AdamW 对 $\mathbf{G}$ 的每个元素独立缩放, 相当于对 $\mathbf{U}$,$\mathbf{\Sigma}$,$\mathbf{V}^T$ 中的信息做了同等的, 但盲目的处理. Muon 则通过保留 $\mathbf{U}$ 和 $\mathbf{V}$ 而"归一化" $\mathbf{\Sigma}$, 确保更新方向严格沿着这些主方向前进, 而不会被某些坐标轴上偶然的梯度幅度波动所误导.
 
 ### Newton-Schulz 把更新矩阵正交化
 
@@ -167,7 +167,7 @@ $$
 
 其中 $\text{sign}(\mathbf{D}) = \text{diag}(\text{sign}(\lambda_1), \dots, \text{sign}(\lambda_n))$.
 
-**物理含义**:矩阵符号函数提取了原矩阵所有特征值的"符号", 并以相同的特征向量基重新组装成一个新的矩阵. 如果原矩阵的特征值全为正, 则 $\text{sign}(\mathbf{A}) = \mathbf{I}$(单位矩阵); 如果全为负, 则 $\text{sign}(\mathbf{A}) = -\mathbf{I}$.
+**物理含义**: 矩阵符号函数提取了原矩阵所有特征值的"符号", 并以相同的特征向量基重新组装成一个新的矩阵. 如果原矩阵的特征值全为正, 则 $\text{sign}(\mathbf{A}) = \mathbf{I}$(单位矩阵); 如果全为负, 则 $\text{sign}(\mathbf{A}) = -\mathbf{I}$.
 
 **SVD 视角下的矩阵符号函数**
 
@@ -178,7 +178,7 @@ $$
 $$
  \mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T \tag{10}
 $$
-这里 $\mathbf{U} \in \mathbb{R}^{m \times r}$ 和 $\mathbf{V} \in \mathbb{R}^{n \times r}$ 均为正交矩阵(满足 $\mathbf{U}^T \mathbf{U} = \mathbf{I}_r$ 和 $\mathbf{V}^T \mathbf{V} = \mathbf{I}_r$), 它们的列向量分别称为左,右奇异向量, 前者张成 $\mathbf{G}$ 的列空间(输出空间中的主要响应方向), 后者张成 $\mathbf{G}$ 的行空间(输入空间中的主要敏感方向). 中间的对角矩阵 $\mathbf{\Sigma} \in \mathbb{R}^{r \times r}$ 包含按降序排列的奇异值 $\sigma_1 \geq \sigma_2 \geq \dots \geq \sigma_r > 0$, 每个奇异值量化了对应谱方向上梯度矩阵的"强度", 而 $r = \text{rank}(\mathbf{G})$ 则是矩阵的有效秩. 这一分解的物理意义在于:它将梯度矩阵的作用拆解为"输入旋转—各向异性缩放—输出旋转"三个连续的几何操作, 为后续的谱归一化提供了明确的干预目标.
+这里 $\mathbf{U} \in \mathbb{R}^{m \times r}$ 和 $\mathbf{V} \in \mathbb{R}^{n \times r}$ 均为正交矩阵(满足 $\mathbf{U}^T \mathbf{U} = \mathbf{I}_r$ 和 $\mathbf{V}^T \mathbf{V} = \mathbf{I}_r$), 它们的列向量分别称为左, 右奇异向量, 前者张成 $\mathbf{G}$ 的列空间(输出空间中的主要响应方向), 后者张成 $\mathbf{G}$ 的行空间(输入空间中的主要敏感方向). 中间的对角矩阵 $\mathbf{\Sigma} \in \mathbb{R}^{r \times r}$ 包含按降序排列的奇异值 $\sigma_1 \geq \sigma_2 \geq \dots \geq \sigma_r > 0$, 每个奇异值量化了对应谱方向上梯度矩阵的"强度", 而 $r = \text{rank}(\mathbf{G})$ 则是矩阵的有效秩. 这一分解的物理意义在于: 它将梯度矩阵的作用拆解为"输入旋转—各向异性缩放—输出旋转"三个连续的几何操作, 为后续的谱归一化提供了明确的干预目标.
 
 Muon 优化器中使用的矩阵符号函数(有时也记作 $\text{msign}(\mathbf{G})$)定义为:
 
@@ -197,19 +197,19 @@ $$
 
 下面看 $\mathbf{U} \mathbf{V}^T$ 的几何意义.
 
-原始梯度 $\mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$ 可以看作这样一个线性变换:先将输入向量投影到由 $\mathbf{V}$ 张成的坐标系上($\mathbf{V}^T$), 然后沿各个坐标轴以奇异值为比例进行缩放($\mathbf{\Sigma}$), 最终再将结果映射到由 $\mathbf{U}$ 张成的输出坐标系中($\mathbf{U}$).
+原始梯度 $\mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$ 可以看作这样一个线性变换: 先将输入向量投影到由 $\mathbf{V}$ 张成的坐标系上($\mathbf{V}^T$), 然后沿各个坐标轴以奇异值为比例进行缩放($\mathbf{\Sigma}$), 最终再将结果映射到由 $\mathbf{U}$ 张成的输出坐标系中($\mathbf{U}$).
 
 而 $\mathbf{U} \mathbf{V}^T$ 则去掉了中间的缩放步骤 $\mathbf{\Sigma}$. 它保留了:
-- **输入空间的方向结构**:哪些输入方向对输出影响最大(由 $\mathbf{V}$ 决定);
+- **输入空间的方向结构**: 哪些输入方向对输出影响最大(由 $\mathbf{V}$ 决定);
 
-- **输出空间的方向结构**:哪些输出方向最容易被改变(由 $\mathbf{U}$ 决定);
+- **输出空间的方向结构**: 哪些输出方向最容易被改变(由 $\mathbf{U}$ 决定);
 
 但它丢弃了:
-- **各个谱方向上的幅度差异**:无论原始奇异值是 $100$ 还是 $0.01$, 在 $\mathbf{U} \mathbf{V}^T$ 中都被统一为 $1$.
+- **各个谱方向上的幅度差异**: 无论原始奇异值是 $100$ 还是 $0.01$, 在 $\mathbf{U} \mathbf{V}^T$ 中都被统一为 $1$.
 
 这种"统一化"在优化中的好处是什么?
 
-假设损失函数的 Hessian 在某个谱方向上曲率很大(损失函数沿该方向变化很陡峭), 而在另一个谱方向上曲率很小(损失函数沿该方向变化很平缓). 如果梯度在"陡峭方向"上天然就很大(因为该方向的参数对损失更敏感), AdamW 的逐元素处理无法识别这是"同一个谱方向上的系统性大梯度". 它只会机械地压低该方向上的步长. Muon 则通过将奇异值统一为 1, 再配合一个全局学习率 $\eta$, 实现了**谱层面的自适应**:所有谱方向获得同等的更新"优先级", 然后由全局学习率统一控制步长大小.
+假设损失函数的 Hessian 在某个谱方向上曲率很大(损失函数沿该方向变化很陡峭), 而在另一个谱方向上曲率很小(损失函数沿该方向变化很平缓). 如果梯度在"陡峭方向"上天然就很大(因为该方向的参数对损失更敏感), AdamW 的逐元素处理无法识别这是"同一个谱方向上的系统性大梯度". 它只会机械地压低该方向上的步长. Muon 则通过将奇异值统一为 1, 再配合一个全局学习率 $\eta$, 实现了**谱层面的自适应**: 所有谱方向获得同等的更新"优先级", 然后由全局学习率统一控制步长大小.
 
 $\mathbf{U} \mathbf{V}^T$ 还是**正交 Procrustes 问题**的解. 给定矩阵 $\mathbf{G}$, 在所有半正交矩阵 (满足 $\mathbf{Q}^T \mathbf{Q} = \mathbf{I}$ 或 $\mathbf{Q}\mathbf{Q}^T = \mathbf{I}$) 中, $\mathbf{U}\mathbf{V}^T$ 是 Frobenius 范数意义下离 $\mathbf{G}$ 最近的那个, $\mathbf{G}$ 满秩时这个最近点唯一 ([Bernstein & Newhouse, arXiv:2409.20325](https://arxiv.org/abs/2409.20325) Proposition 4). Jordan 的博客正是用这个最近点问题来定义 Muon 的正交化算子 $\mathrm{Ortho}(G)$.
 
@@ -252,11 +252,11 @@ $$
 $$
 注意到这个迭代仅涉及矩阵乘法:$\mathbf{X}_k^T \mathbf{X}_k$ 产生一个规模较小的方阵, 再与 $\mathbf{X}_k$ 相乘即可得到下一步迭代, 全程无需任何显式的矩阵求逆或分解操作.
 
-**完整推导:从不动点构造到收敛性证明**
+**完整推导: 从不动点构造到收敛性证明**
 
 下面分四步推导 Newton-Schulz 迭代为什么收敛到 $\mathbf{U}\mathbf{V}^T$.
 
-**第一步:初始化与谱保持性**
+**第一步: 初始化与谱保持性**
 
 假设梯度矩阵 $\mathbf{G}$ 的 SVD 为 $\mathbf{G} = \mathbf{U} \mathbf{\Sigma} \mathbf{V}^T$. Muon 的初始化步骤是对 $\mathbf{G}$ 进行归一化:
 
@@ -268,9 +268,9 @@ $$
 
 这里 $\mathbf{\Sigma}_0 = \text{diag}(\sigma_1/\sigma_{max}, \dots, \sigma_r/\sigma_{max})$, 所有对角元素都在 $(0, 1]$ 区间内. Jordan 的实现除以的是 Frobenius 范数 $\|\mathbf{G}\|_F$: 因为 $\|\mathbf{G}\|_F \ge \|\mathbf{G}\|_2$, 奇异值同样落在 $(0, 1]$ 内, 只是最大奇异值也略小于 1, 而 Frobenius 范数只需一次逐元素平方和. 由于 $\mathrm{Ortho}(c\mathbf{G}) = \mathrm{Ortho}(\mathbf{G})$, 这一步缩放不改变迭代的目标.
 
-**第二步:证明迭代保持 SVD 结构**
+**第二步: 证明迭代保持 SVD 结构**
 
-这是推导中最关键的一步. 需要证明:如果 $\mathbf{X}_k$ 可以写成 $\mathbf{X}_k = \mathbf{U} \mathbf{\Sigma}_k \mathbf{V}^T$(与原始梯度共享相同的左,右奇异向量), 那么 $\mathbf{X}_{k+1}$ 也具有同样的形式.
+这是推导中最关键的一步. 需要证明: 如果 $\mathbf{X}_k$ 可以写成 $\mathbf{X}_k = \mathbf{U} \mathbf{\Sigma}_k \mathbf{V}^T$(与原始梯度共享相同的左, 右奇异向量), 那么 $\mathbf{X}_{k+1}$ 也具有同样的形式.
 
 先计算当前迭代矩阵的 Gram 矩阵:
 
@@ -298,9 +298,9 @@ $$
 $$
  \mathbf{\Sigma}_{k+1} = \frac{3\mathbf{\Sigma}_k - \mathbf{\Sigma}_k^3}{2} \tag{23}
 $$
-**结论得证**:Newton-Schulz 迭代保持左右奇异向量不变, 仅对奇异值进行标量迭代. 整个矩阵层面的迭代被完美解耦为 $r$ 个独立的标量迭代.
+**结论得证**: Newton-Schulz 迭代保持左右奇异向量不变, 仅对奇异值进行标量迭代. 整个矩阵层面的迭代被完美解耦为 $r$ 个独立的标量迭代.
 
-**第三步:标量层面的不动点分析**
+**第三步: 标量层面的不动点分析**
 
 现在问题简化为分析标量迭代:
 
@@ -323,7 +323,7 @@ $$
 $$
 不动点为 $s \in \{-1, 0, 1\}$. 由于这里的初始值 $s_0 \in (0, 1]$, 且可以验证 $f$ 将 $(0, 1]$ 映射到 $(0, 1]$(因为当 $s \in (0, 1]$ 时, $3 - s^2 \in [2, 3)$, 所以 $s_{k+1} = s_k(3-s_k^2)/2 \in (0, 3s_k/2]$, 又因为 $f(1) = 1$ 且 $f$ 在 $(0, 1)$ 上单调递增, 故 $s_{k+1} < 1$ 当 $s_k < 1$), 同时 $(3-s_k^2)/2 > 1$ 保证 $s_{k+1} > s_k$, 因此迭代单调收敛到 $s^* = 1$. 初值放宽到 $(0, \sqrt{3})$ 也收敛到 1: $s\in(1,\sqrt{3})$ 时 $f(s)\in(0,1)$, 下一步就回到上面的情形.
 
-**第四步:收敛速率--二次收敛的证明**
+**第四步: 收敛速率--二次收敛的证明**
 
 下面证明迭代在不动点 1 附近二次收敛.
 
@@ -362,7 +362,7 @@ $$
 
 式 (16) 里起校正作用的是因子 $3\mathbf{I} - \mathbf{X}_k^T \mathbf{X}_k$.
 
-在每一步迭代中, $\mathbf{X}_k^T \mathbf{X}_k$ 度量了当前矩阵 $\mathbf{X}_k$ 偏离正交性的程度:若 $\mathbf{X}_k$ 的奇异值为 $s_k^{(i)}$, 则 $\mathbf{X}_k^T \mathbf{X}_k$ 的特征值恰好是 $(s_k^{(i)})^2$. 因子 $3\mathbf{I} - \mathbf{X}_k^T \mathbf{X}_k$ 因此构成一个精密的自校正系统--当某个奇异值 $s_k^{(i)} > 1$ 时, $(s_k^{(i)})^2 > 1$ 使得该方向的系数 $3 - (s_k^{(i)})^2 < 2$, 整体乘以 $\frac{1}{2}$ 后更新系数小于 1, 起到**拉回(Dampening)** 作用, 将过大的奇异值向下压缩; 反之, 当 $s_k^{(i)} < 1$ 时, $(s_k^{(i)})^2 < 1$ 使得系数 $3 - (s_k^{(i)})^2 > 2$, 乘以 $\frac{1}{2}$ 后仍大于 1, 起到**推高(Amplification)** 作用, 将过小的奇异值向上提升; 而当奇异值恰好为 1 时, 因子等于 $3 - 1 = 2$, 乘以 $\frac{1}{2}$ 后恒为 1, 该方向保持平衡不变. 这种「过大则压, 过小则推, 等于 1 不变」的机制把所有奇异值驱动到 1. 在 1 附近, 下一步误差与当前误差的平方成正比, 这就是第四步得到的二次收敛.
+在每一步迭代中, $\mathbf{X}_k^T \mathbf{X}_k$ 度量了当前矩阵 $\mathbf{X}_k$ 偏离正交性的程度: 若 $\mathbf{X}_k$ 的奇异值为 $s_k^{(i)}$, 则 $\mathbf{X}_k^T \mathbf{X}_k$ 的特征值恰好是 $(s_k^{(i)})^2$. 因子 $3\mathbf{I} - \mathbf{X}_k^T \mathbf{X}_k$ 因此构成一个精密的自校正系统--当某个奇异值 $s_k^{(i)} > 1$ 时, $(s_k^{(i)})^2 > 1$ 使得该方向的系数 $3 - (s_k^{(i)})^2 < 2$, 整体乘以 $\frac{1}{2}$ 后更新系数小于 1, 起到**拉回(Dampening)** 作用, 将过大的奇异值向下压缩; 反之, 当 $s_k^{(i)} < 1$ 时, $(s_k^{(i)})^2 < 1$ 使得系数 $3 - (s_k^{(i)})^2 > 2$, 乘以 $\frac{1}{2}$ 后仍大于 1, 起到**推高(Amplification)** 作用, 将过小的奇异值向上提升; 而当奇异值恰好为 1 时, 因子等于 $3 - 1 = 2$, 乘以 $\frac{1}{2}$ 后恒为 1, 该方向保持平衡不变. 这种「过大则压, 过小则推, 等于 1 不变」的机制把所有奇异值驱动到 1. 在 1 附近, 下一步误差与当前误差的平方成正比, 这就是第四步得到的二次收敛.
 
 ![Newton-Schulz 迭代动力学](../images/muon_convergence.png)
 
@@ -377,7 +377,7 @@ $$
 
 考虑神经网络中的某一层, 其权重矩阵为 $\mathbf{W} \in \mathbb{R}^{m \times n}$. 在训练步骤 $t$:
 
-**步骤 1:梯度计算**
+**步骤 1: 梯度计算**
 通过反向传播得到该层权重在当前 mini-batch 上的梯度:
 $$
  \mathbf{G}_t = \frac{\partial \mathcal{L}}{\partial \mathbf{W}_t} \tag{35}
@@ -385,14 +385,14 @@ $$
 
 这里 $\mathbf{G}_t \in \mathbb{R}^{m \times n}$ 是损失函数对该层权重矩阵的完整梯度, 保留了矩阵行与列之间的结构化几何信息, 为后续的谱归一化提供原始输入.
 
-**步骤 2:动量累积**
+**步骤 2: 动量累积**
 与 Adam 和 SGD with Momentum 类似, Muon 也维护一个动量矩阵(一阶矩)来平滑梯度:
 $$
  \mathbf{M}_t = \beta \mathbf{M}_{t-1} + (1 - \beta) \mathbf{G}_t \tag{36}
 $$
 其中 $\beta \in [0, 1)$ 是动量衰减系数, 典型值取 $0.9$ 或 $0.95$.
 
-**步骤 3:Newton-Schulz 正交化**
+**步骤 3: Newton-Schulz 正交化**
 对动量矩阵进行谱归一化. 先归一化:
 $$
  \mathbf{X}_0 = \frac{\mathbf{M}_t}{\|\mathbf{M}_t\|_2} \tag{37}
@@ -411,7 +411,7 @@ $$
 
 该输出 $\tilde{\mathbf{G}}_t$ 是动量矩阵经谱归一化后的近似正交版本, 其奇异值被压缩至接近 1, 从而消除梯度各向异性, 使参数更新在各个谱方向上获得均衡的步长.
 
-**步骤 4:参数更新**
+**步骤 4: 参数更新**
 最终执行参数更新(包含解耦的权重衰减):
 $$
  \mathbf{W}_{t+1} = \mathbf{W}_t - \eta_t \tilde{\mathbf{G}}_t - \eta_t \lambda \mathbf{W}_t \tag{40}
@@ -451,31 +451,31 @@ $$
 
 **Muon 与 Shampoo 的核心差异**
 
-**差异一:预条件器的构造方式**
+**差异一: 预条件器的构造方式**
 
 Shampoo 的预条件器是基于**历史梯度的外积累积**, 是一个真正的二阶统计量. 它需要维护两个额外的状态矩阵 $\mathbf{L}_t$ 和 $\mathbf{R}_t$, 并周期性计算它们的 $-1/4$ 次幂(通过特征分解或矩阵幂迭代).
 
 Muon 的"预条件"则是通过对**当前梯度动量**直接进行谱归一化实现的. 它不维护历史外积矩阵, 也不需要计算矩阵幂次. Newton-Schulz 迭代的全部状态就是一个与梯度同形的矩阵 $\mathbf{X}_k$, 在迭代结束后即被丢弃.
 
-**差异二:计算复杂度**
+**差异二: 计算复杂度**
 
 Shampoo 每步的核心瓶颈是计算 $\mathbf{L}^{-1/4}$ 和 $\mathbf{R}^{-1/4}$. 即使使用矩阵幂迭代来近似, 其收敛速度和数值稳定性也高度依赖于矩阵的条件数.
 
-Muon 每步的核心计算是 $K$ 次矩阵乘法 $\mathbf{X}_k^T \mathbf{X}_k$ 和矩阵-矩阵乘法 $\mathbf{X}_k (3\mathbf{I} - \mathbf{X}_k^T \mathbf{X}_k)$. 矩阵乘法是 GPU 上最优化,最成熟的算子, 能够高效利用 Tensor Core 进行混合精度加速.
+Muon 每步的核心计算是 $K$ 次矩阵乘法 $\mathbf{X}_k^T \mathbf{X}_k$ 和矩阵-矩阵乘法 $\mathbf{X}_k (3\mathbf{I} - \mathbf{X}_k^T \mathbf{X}_k)$. 矩阵乘法是 GPU 上最优化, 最成熟的算子, 能够高效利用 Tensor Core 进行混合精度加速.
 
-**差异三:去掉累积后两者重合**
+**差异三: 去掉累积后两者重合**
 
 两者的联系可以写成一个等式. 把式 (43) 的累积去掉, 令 $\mathbf{L}_t = \mathbf{G}_t\mathbf{G}_t^T$, $\mathbf{R}_t = \mathbf{G}_t^T\mathbf{G}_t$, 代入 $\mathbf{G}_t = \mathbf{U}\mathbf{\Sigma}\mathbf{V}^T$ ([Bernstein & Newhouse](https://arxiv.org/abs/2409.20325) 式 (15)–(16), Jordan 博客的 Shampoo 一节):
 
 $$
- (\mathbf{G}_t\mathbf{G}_t^T)^{-1/4}\,\mathbf{G}_t\,(\mathbf{G}_t^T\mathbf{G}_t)^{-1/4} = \mathbf{U}\mathbf{\Sigma}^{-1/2}\mathbf{U}^T \cdot \mathbf{U}\mathbf{\Sigma}\mathbf{V}^T \cdot \mathbf{V}\mathbf{\Sigma}^{-1/2}\mathbf{V}^T = \mathbf{U}\mathbf{V}^T \tag{43a}
+ (\mathbf{G}_t\mathbf{G}_t^T)^{-1/4}\, \mathbf{G}_t\, (\mathbf{G}_t^T\mathbf{G}_t)^{-1/4} = \mathbf{U}\mathbf{\Sigma}^{-1/2}\mathbf{U}^T \cdot \mathbf{U}\mathbf{\Sigma}\mathbf{V}^T \cdot \mathbf{V}\mathbf{\Sigma}^{-1/2}\mathbf{V}^T = \mathbf{U}\mathbf{V}^T \tag{43a}
 $$
 
 也就是说, 不做累积的 Shampoo 给出的正是正交化梯度; 在正交化之前再加上动量, 就得到 Muon 的更新, 只是用 $-1/4$ 次幂算比用 Newton-Schulz 慢. Jordan 因此把关掉动量的 Muon 称作「无累积的 Shampoo」. 实际训练中两者的区别在于 Shampoo 用历史外积的累积 (或 EMA) 做预条件, Muon 只对当前动量做正交化.
 
 **分布式挑战**
 
-**All-Gather 通信:每个 rank 只有部分梯度**
+**All-Gather 通信: 每个 rank 只有部分梯度**
 
 Muon 的矩阵级操作在分布式训练中带来了 Adam 没有的通信需求. 在现代大模型训练中, 模型并行(Tensor Parallelism)和数据并行(Data Parallelism)是标配. 考虑一个 $4096 \times 4096$ 的 Linear 层权重矩阵, 在 8 路张量并行下, 每个 GPU rank 只持有该矩阵的 $4096 \times 512$ 切片.
 
@@ -489,9 +489,9 @@ AdamW 的逐元素特性意味着每个 rank 可以完全独立地更新自己�
 
 假设一个权重矩阵的维度为 $m \times n$, 被切分到 $P$ 个 rank 上(沿列切分, 每个 rank 持有 $m \times (n/P)$).
 
-- **AdamW**:每个 rank 独立计算更新, 无需额外的矩阵级通信. 额外的优化器状态只有与参数同形的一阶矩和二阶矩.
+- **AdamW**: 每个 rank 独立计算更新, 无需额外的矩阵级通信. 额外的优化器状态只有与参数同形的一阶矩和二阶矩.
 
-- **Muon**:每个 rank 需要 All-Gather 完整的梯度矩阵 $\mathbf{G}$, 通信量为 $O(m \times n)$(每个 rank 发送自己的 $m \times (n/P)$ 切片, 接收 $(P-1)$ 个其他切片, 总接收量约为 $m \times n$).
+- **Muon**: 每个 rank 需要 All-Gather 完整的梯度矩阵 $\mathbf{G}$, 通信量为 $O(m \times n)$(每个 rank 发送自己的 $m \times (n/P)$ 切片, 接收 $(P-1)$ 个其他切片, 总接收量约为 $m \times n$).
 
 数据并行这一侧, [Muon is Scalable (arXiv:2502.16982)](https://arxiv.org/abs/2502.16982) §2.3 给出了一个已在生产中使用的方案, 叫 Distributed Muon. 它建立在 ZeRO-1 上: 优化器状态 (主权重, 动量) 按数据并行 (DP) 组切分, 每个设备只负责自己那一份参数. 和 ZeRO-1 版 AdamW 相比多了两步: 一是 DP Gather, 把本地负责的那部分参数对应的梯度切片收集成完整矩阵; 二是在完整矩阵上算 Newton-Schulz, 算完只保留本地那一份更新, 其余丢弃. 收集只发生在本地负责的参数上, 而且 Newton-Schulz 在 bf16 下运行, 收集的通信量是 fp32 的一半.
 
@@ -500,11 +500,11 @@ AdamW 的逐元素特性意味着每个 rank 可以完全独立地更新自己�
 ### FP8 梯度压缩对谱计算的影响
 
 如果梯度通信进一步用 FP8 (E4M3 或 E5M2 格式) 压缩以节省带宽, 会给 Muon 带来额外的数值问题. Newton-Schulz 迭代的收敛性依赖于归一化后的奇异值落在收敛域内. FP8 的低精度可能导致:
-- **奇异值截断**:过小的梯度元素被 FP8 的表示精度下限截断为零, 改变了矩阵的有效秩;
+- **奇异值截断**: 过小的梯度元素被 FP8 的表示精度下限截断为零, 改变了矩阵的有效秩;
 
-- **归一化误差**:谱范数 $\|\mathbf{G}\|_2$ 的估计在 FP8 精度下可能产生相对误差, 导致初始归一化后的最大奇异值偏离 1;
+- **归一化误差**: 谱范数 $\|\mathbf{G}\|_2$ 的估计在 FP8 精度下可能产生相对误差, 导致初始归一化后的最大奇异值偏离 1;
 
-- **收敛域被突破**:如果数值误差让某个归一化后的奇异值超过 $\sqrt{3} \approx 1.732$, 则 $f(s) \le 0$ ($f(\sqrt{3}) = 0$), 该方向的符号被翻转, 迭代不再收敛到 1; 超过 $\sqrt{5}$ 时 $|f(s)| > s$, 迭代发散.
+- **收敛域被突破**: 如果数值误差让某个归一化后的奇异值超过 $\sqrt{3} \approx 1.732$, 则 $f(s) \le 0$ ($f(\sqrt{3}) = 0$), 该方向的符号被翻转, 迭代不再收敛到 1; 超过 $\sqrt{5}$ 时 $|f(s)| > s$, 迭代发散.
 
 已公开的做法里, 精度要求落在正交化这一段. Jordan 的博客指出 Newton-Schulz 迭代可以在 bfloat16 下稳定运行, 而 Shampoo 实现里常用的耦合 Newton 迭代至少要 float32, 这是他选 Newton-Schulz 的原因之一; Distributed Muon 也在 bf16 下收集和迭代. 但 bf16 并不总是够用: Step-3.5-Flash 用 Polar Express 版本的迭代时在 bf16 下出现过不可恢复的 loss spike, 把这一段的状态和中间量转到 float16 后才解决, 细节见 [04 篇](../04-MuonClip与PolarExpress/04-MuonClip与PolarExpress.md) 的 Polar Express 落地部分.
 
@@ -611,7 +611,7 @@ $$
 **收敛过程汇总**
 
 | 迭代步 $k$ | $s_1^{(k)}$ | $s_2^{(k)}$ | $s_2$ 的误差 $\epsilon_k = 1 - s_2^{(k)}$ | 误差比率 $\epsilon_{k+1}/\epsilon_k^2$ |
-|:---:|:---:|:---:|:---:|:---:|
+|: ---: |: ---: |: ---: |: ---: |: ---: |
 | 0 | 1.000 | 0.472 | 0.528 | — |
 | 1 | 1.000 | 0.656 | 0.344 | $0.344 / 0.528^2 \approx 1.23$ |
 | 2 | 1.000 | 0.843 | 0.157 | $0.157 / 0.344^2 \approx 1.33$ |
@@ -887,7 +887,7 @@ if __name__ == "__main__":
 
 3. `spectral_norm = torch.linalg.matrix_norm(buf, ord=2)` 计算的是谱范数(最大奇异值). 在实际大规模训练中, 这一操作可以通过**幂迭代(Power Iteration)** 进一步近似, 避免调用成本较高的完整 SVD 例程.
 
-4. `distributed_muon_step` 展示了分布式训练的核心挑战:必须通过 `all_gather` 收集完整梯度. 这与 AdamW 的逐元素特性形成鲜明对比--AdamW 在每个 rank 上完全独立, 无需任何跨 rank 的矩阵级通信.
+4. `distributed_muon_step` 展示了分布式训练的核心挑战: 必须通过 `all_gather` 收集完整梯度. 这与 AdamW 的逐元素特性形成鲜明对比--AdamW 在每个 rank 上完全独立, 无需任何跨 rank 的矩阵级通信.
 
 **局限性与边界条件**
 
@@ -895,11 +895,11 @@ if __name__ == "__main__":
 
 Muon 的设计决定了它有明确的适用边界, 最根本的一条是参数形状. Newton-Schulz 迭代操作的输入必须是一个二维矩阵 $\mathbf{G} \in \mathbb{R}^{m \times n}$, 因为只有矩阵才拥有有意义的 SVD 和谱结构. 对于以下参数类型, Muon 要么无法定义, 要么没有意义:
 
-- **偏置(Bias)** :典型的形状为 $(d_{out},)$ 或 $(d_{out}, 1)$ 的向量. 虽然技术上可以把它看作 $d_{out} \times 1$ 的矩阵并执行 Newton-Schulz 迭代, 但此时 SVD 退化为平凡的标量归一化(因为秩最多为 1), 完全丧失了谱感知的优势. 对 bias 使用 Muon 等价于做了一个不必要的复杂归一化, 效果不如直接使用 AdamW.
+- **偏置(Bias)** : 典型的形状为 $(d_{out},)$ 或 $(d_{out}, 1)$ 的向量. 虽然技术上可以把它看作 $d_{out} \times 1$ 的矩阵并执行 Newton-Schulz 迭代, 但此时 SVD 退化为平凡的标量归一化(因为秩最多为 1), 完全丧失了谱感知的优势. 对 bias 使用 Muon 等价于做了一个不必要的复杂归一化, 效果不如直接使用 AdamW.
 
-- **词嵌入(Embedding)** :形状为 $(vocab\_size, d_{model})$, 通常是 $O(10^5) \times O(10^4)$ 的矩阵. 虽然它是一个矩阵, 但 embedding 矩阵的每一行代表一个独立 token 的向量表示, 行与行之间并不存在像 Linear 权重那样的结构化线性映射关系. 对 embedding 矩阵应用谱归一化会强行在语义无关的 token 向量之间引入耦合, 可能破坏已经学到的语义结构.
+- **词嵌入(Embedding)** : 形状为 $(vocab\_size, d_{model})$, 通常是 $O(10^5) \times O(10^4)$ 的矩阵. 虽然它是一个矩阵, 但 embedding 矩阵的每一行代表一个独立 token 的向量表示, 行与行之间并不存在像 Linear 权重那样的结构化线性映射关系. 对 embedding 矩阵应用谱归一化会强行在语义无关的 token 向量之间引入耦合, 可能破坏已经学到的语义结构.
 
-- **LayerNorm 参数**:包括 scale 参数 $\gamma$ 和 shift 参数 $\beta$, 都是形状 $(d_{model},)$ 的向量. 与 bias 类似, 对它们应用 Muon 没有意义.
+- **LayerNorm 参数**: 包括 scale 参数 $\gamma$ 和 shift 参数 $\beta$, 都是形状 $(d_{model},)$ 的向量. 与 bias 类似, 对它们应用 Muon 没有意义.
 
 **工程实践**: Jordan 的博客要求标量和向量参数, 以及网络的输入层和输出层都用 AdamW 这类标准方法优化, 即使输入输出层也是二维的; 训练 Transformer 时 embedding 和最终的分类头用 AdamW 效果最好. 他提到 embedding 层需要不同的优化动态可以由 modular norm 理论推出, 输出层的结论则来自实验. Muon is Scalable 的配置相同: RMSNorm, LM head 和 embedding 用 AdamW, 其余矩阵参数用 Muon. 这要求训练框架能为不同参数组分配不同的优化器逻辑.
 
@@ -908,7 +908,7 @@ Muon 的设计决定了它有明确的适用边界, 最根本的一条是参数�
 Newton-Schulz 的步数 $K$ 同时决定正交化精度和额外开销, 而需要几步取决于用哪个多项式. 下表把本文和相关工作里出现的三种方案放在一起:
 
 | 迭代方案 | 典型步数 | 奇异值最终落点 | 来源 |
-|:---|:---:|:---|:---|
+|: ---|: ---: |: ---|: ---|
 | 标准三次式 (16) | 小奇异值从 $10^{-3}$ 起步时约 15 步才进入二次收敛区 | 精确收敛到 1 | 3.2.3 节推导 |
 | Jordan 五次式 $(3.4445, -4.7750, 2.0315)$ | 5 | 约 $[0.7, 1.3]$, 不收敛到 1 | Jordan 博客 |
 | Polar Express (逐步换多项式) | Step-3.5-Flash 固定 6 步 | 约 $0.999998$ | Polar Express 论文 §3.4 |
@@ -966,13 +966,13 @@ Jordan 在博客末尾列了三个当时没有答案的问题: Muon 能否放大
 
 1. Jordan, K., Jin, Y., Boza, V., You, J., Cesista, F., Newhouse, L., & Bernstein, J. (2024). *Muon: An optimizer for hidden layers in neural networks*. https://kellerjordan.github.io/posts/muon/
 
-2. Liu, J., Su, J., Yao, X., et al. (2025). *Muon is Scalable for LLM Training*. arXiv:2502.16982. https://arxiv.org/abs/2502.16982
+2. Liu, J., Su, J., Yao, X., et al. (2025). *Muon is Scalable for LLM Training*. arXiv: 2502.16982. https://arxiv.org/abs/2502.16982
 
-3. Kimi Team (2025). *Kimi K2: Open Agentic Intelligence*. arXiv:2507.20534. https://arxiv.org/abs/2507.20534 (§2.1 MuonClip, §2.4.2 并行配置, §2.5 预训练配方, §3.1 SFT 使用 Muon)
+3. Kimi Team (2025). *Kimi K2: Open Agentic Intelligence*. arXiv: 2507.20534. https://arxiv.org/abs/2507.20534 (§2.1 MuonClip, §2.4.2 并行配置, §2.5 预训练配方, §3.1 SFT 使用 Muon)
 
-4. Bernstein, J., & Newhouse, L. (2024). *Old Optimizer, New Norm: An Anthology*. arXiv:2409.20325. https://arxiv.org/abs/2409.20325
+4. Bernstein, J., & Newhouse, L. (2024). *Old Optimizer, New Norm: An Anthology*. arXiv: 2409.20325. https://arxiv.org/abs/2409.20325
 
-5. Amsel, N., Persson, D., Musco, C., & Gower, R. M. (2025). *The Polar Express: Optimal Matrix Sign Methods and Their Application to the Muon Algorithm*. arXiv:2505.16932. https://arxiv.org/abs/2505.16932
+5. Amsel, N., Persson, D., Musco, C., & Gower, R. M. (2025). *The Polar Express: Optimal Matrix Sign Methods and Their Application to the Muon Algorithm*. arXiv: 2505.16932. https://arxiv.org/abs/2505.16932
 
 6. Gupta, V., Koren, T., & Singer, Y. (2018). *Shampoo: Preconditioned Stochastic Tensor Optimization*. ICML 2018. https://arxiv.org/abs/1802.09568
 
@@ -980,10 +980,10 @@ Jordan 在博客末尾列了三个当时没有答案的问题: Muon 能否放大
 
 8. Roberts, J. D. (1980). *Linear model reduction and solution of the Lyapunov and algebraic Riccati equations by use of the sign function*. International Journal of Control, 32(4), 677–687. https://doi.org/10.1080/00207178008922881
 
-9. Liu, H., Li, Z., Hall, D., Liang, P., & Ma, T. (2023). *Sophia: A Scalable Stochastic Second-order Optimizer for Language Model Pre-training*. arXiv:2305.14342. https://arxiv.org/abs/2305.14342
+9. Liu, H., Li, Z., Hall, D., Liang, P., & Ma, T. (2023). *Sophia: A Scalable Stochastic Second-order Optimizer for Language Model Pre-training*. arXiv: 2305.14342. https://arxiv.org/abs/2305.14342
 
-10. Zhang, Y., Chen, C., Li, Z., et al. (2024). *Adam-mini: Use Fewer Learning Rates To Gain More*. arXiv:2406.16793. https://arxiv.org/abs/2406.16793
+10. Zhang, Y., Chen, C., Li, Z., et al. (2024). *Adam-mini: Use Fewer Learning Rates To Gain More*. arXiv: 2406.16793. https://arxiv.org/abs/2406.16793
 
-11. Vyas, N., Morwani, D., Zhao, R., et al. (2024). *SOAP: Improving and Stabilizing Shampoo using Adam*. arXiv:2409.11321. https://arxiv.org/abs/2409.11321
+11. Vyas, N., Morwani, D., Zhao, R., et al. (2024). *SOAP: Improving and Stabilizing Shampoo using Adam*. arXiv: 2409.11321. https://arxiv.org/abs/2409.11321
 
 12. Loshchilov, I., & Hutter, F. (2019). *Decoupled Weight Decay Regularization*. ICLR 2019. https://arxiv.org/abs/1711.05101

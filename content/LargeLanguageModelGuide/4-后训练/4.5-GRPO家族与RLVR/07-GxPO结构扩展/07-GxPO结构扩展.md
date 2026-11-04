@@ -8,7 +8,7 @@ excerpt: "GRPO 之后的一串缩写都在优化同一个期望回报. 按改动
 
 > 相关阅读: [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md) · [01-GRPO](../01-GRPO/01-GRPO.md) · [04-GSPO](../04-GSPO/04-GSPO.md) · [05-GMPO](../05-GMPO/05-GMPO.md) · [04-PPO](../../4.4-强化学习基础/04-PPO/04-PPO.md) · [03-CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md) · [02-Dr.GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) · [OPD 基础原理](../../4.9-OPD/4.9.1-OPD方法与落地/01-OPD基础原理/01-OPD基础原理.md)
 
-材料是 Shen 等 (arXiv:2606.16733) 对策略梯度方法的分类, 以及 GRPO, DAPO, GSPO, GMPO, GHPO 各自的原论文. GxPO 指 GRPO 及其结构扩展这一族, 没有一个叫 GxPO 的算法; 问题是这些方法各自改动了期望回报中的哪一部分.
+材料是 Shen 等 (arXiv: 2606.16733) 对策略梯度方法的分类, 以及 GRPO, DAPO, GSPO, GMPO, GHPO 各自的原论文. GxPO 指 GRPO 及其结构扩展这一族, 没有一个叫 GxPO 的算法; 问题是这些方法各自改动了期望回报中的哪一部分.
 
 ## 同一个 $J$, 两根轴
 
@@ -23,26 +23,26 @@ $$
 $\tau$ 是一条完整回答, $p_\theta(\tau)$ 是当前策略生成它的概率, $R(\tau)$ 是给它的标量奖励. 对 $\theta$ 求导, 用 $\nabla p=p\,\nabla\log p$:
 
 $$
-\nabla_\theta J(\theta)=\mathbb{E}_{\tau\sim p_\theta}\bigl[R(\tau)\,\nabla_\theta\log p_\theta(\tau)\bigr],\qquad
-\log p_\theta(\tau)=\sum_{t=1}^{|o|}\log\pi_\theta(o_t\mid q,o_{<t}). \tag{2}
+\nabla_\theta J(\theta)=\mathbb{E}_{\tau\sim p_\theta}\bigl[R(\tau)\, \nabla_\theta\log p_\theta(\tau)\bigr], \qquad
+\log p_\theta(\tau)=\sum_{t=1}^{|o|}\log\pi_\theta(o_t\mid q, o_{<t}). \tag{2}
 $$
 
 $q$ 是问题, $o$ 是回答的 token 序列, $\pi_\theta$ 是逐 token 的策略. 自回归模型的序列概率是 token 概率之积, 所以序列级的得分函数拆成 token 对数概率梯度之和. 式 (2) 方差很大. 减去一个只依赖问题的基线 $b(q)$ 不改变期望, 因为 $\mathbb{E}_{\tau}[b(q)\nabla_\theta\log p_\theta(\tau)]=b(q)\nabla_\theta\sum_\tau p_\theta(\tau)=b(q)\nabla_\theta 1=0$:
 
 $$
-\nabla_\theta J(\theta)=\mathbb{E}_{\tau\sim p_\theta}\Bigl[\bigl(R(\tau)-b(q)\bigr)\sum_{t}\nabla_\theta\log\pi_\theta(o_t\mid q,o_{<t})\Bigr]. \tag{3}
+\nabla_\theta J(\theta)=\mathbb{E}_{\tau\sim p_\theta}\Bigl[\bigl(R(\tau)-b(q)\bigr)\sum_{t}\nabla_\theta\log\pi_\theta(o_t\mid q, o_{<t})\Bigr]. \tag{3}
 $$
 
 式 (3) 要求样本来自当前策略. 为了一批 rollout 能更新多步, PPO 系方法改用旧策略 $\pi_{\theta_{\mathrm{old}}}$ 的样本, 乘上重要性比率 $r_t(\theta)=\pi_\theta(o_t\mid q,o_{<t})/\pi_{\theta_{\mathrm{old}}}(o_t\mid q,o_{<t})$, 优化替代目标:
 
 $$
-L(\theta)=\mathbb{E}_{\tau\sim\pi_{\theta_{\mathrm{old}}}}\Bigl[\sum_{t}r_t(\theta)\,A_t\Bigr],\qquad
+L(\theta)=\mathbb{E}_{\tau\sim\pi_{\theta_{\mathrm{old}}}}\Bigl[\sum_{t}r_t(\theta)\, A_t\Bigr], \qquad
 \nabla_\theta L(\theta)\big|_{\theta=\theta_{\mathrm{old}}}=\nabla_\theta J(\theta)\big|_{\theta=\theta_{\mathrm{old}}}. \tag{4}
 $$
 
 $A_t$ 是优势, 即式 (3) 中 $R(\tau)-b(q)$ 的某种估计. 等号只在 $\theta=\theta_{\mathrm{old}}$ 处成立, 策略走远之后替代目标就不准, 于是要 clip 或 KL 把更新限制在附近. 从式 (2) 到式 (4), 每一步都留下一个可选项: 优势怎么估计, 基线取什么, 是否归一; 样本从哪个分布来, 比率按 token 还是按序列算, 越界时怎么处理. 前一组选项落在 $R$ 上, 后一组落在 $p_\theta$ 上, 于是改动可以按落点分两类.
 
-用组均值当基线时, $b(q)$ 里含有样本 $i$ 自己的奖励, 严格说已不独立于 $\tau_i$. RLOO 用其余 $G-1$ 条的均值当基线, 消掉这一项; Dr.GRPO 推导出组均值基线的优势乘以 $G/(G-1)$ 后与 RLOO 相同, 差别只是一个常数缩放.
+用组均值当基线时, $b(q)$ 里含有样本 $i$ 自己的奖励, 严格说已不独立于 $\tau_i$. RLOO 用其余 $G-1$ 条的均值当基线, 消掉这一项; Dr. GRPO 推导出组均值基线的优势乘以 $G/(G-1)$ 后与 RLOO 相同, 差别只是一个常数缩放.
 
 **轨迹侧与奖励侧**
 
@@ -56,19 +56,19 @@ $A_t$ 是优势, 即式 (3) 中 $R(\tau)-b(q)$ 的某种估计. 等号只在 $\t
 
 - **顶栏**: 式 (1) 的两个因子. 判断一个缩写改了什么, 先看它动的是 $p_\theta$ 还是 $R$.
 - **左列 (轨迹侧)**: GSPO 把比率收成序列级标量再 clip. DAPO 的 Clip-Higher 改信任域上界, Dynamic Sampling 改哪些组进 batch. GHPO 改 prompt 本身, 因而改了轨迹从哪个条件分布采出. GMPO 用几何平均压住 token 级比率的离群值.
-- **右列 (奖励侧)**: GRPO 的组内 $z$-score 只在这里出现一次. Dr.GRPO 去掉 $\sigma$ 与 $1/|o|$. DAPO 的软超长惩罚直接加在 $R$ 上.
+- **右列 (奖励侧)**: GRPO 的组内 $z$-score 只在这里出现一次. Dr. GRPO 去掉 $\sigma$ 与 $1/|o|$. DAPO 的软超长惩罚直接加在 $R$ 上.
 - **红框**: DPO 用偏好分类代替 rollout, 目标里没有 $J$ 了. 用散度做目标的 On-Policy Distillation (MiniLLM, GKD 一类) 把 $R$ 换成与教师分布的距离, 综述 §9.1 把它标为边界情况. 综述正文研究的是保留 $J$ 的 GRPO-OPD hybrid.
 
 **GRPO 与各变体的落点**
 
 ### GRPO: 组内相对优势
 
-DeepSeekMath (arXiv:2402.03300) 的动机很具体. PPO 的价值网络通常和策略同规模, 显存与算力都翻倍. LLM 的奖励往往只给在最终一个 token 上, 逐 token 训练价值函数 $V_\psi$ 很难. GRPO 对同一问题 $q$ 从旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采 $G$ 条输出 $\{o_i\}_{i=1}^{G}$, 用组内分数做基线.
+DeepSeekMath (arXiv: 2402.03300) 的动机很具体. PPO 的价值网络通常和策略同规模, 显存与算力都翻倍. LLM 的奖励往往只给在最终一个 token 上, 逐 token 训练价值函数 $V_\psi$ 很难. GRPO 对同一问题 $q$ 从旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采 $G$ 条输出 $\{o_i\}_{i=1}^{G}$, 用组内分数做基线.
 
 结果监督下, 组奖励 $\mathbf{r}=\{r_1,\ldots,r_G\}$ 减均值除标准差, 整条回答的每个 token 共享同一个优势:
 
 $$
-\hat{A}_{i,t}=\tilde{r}_{i}=\frac{r_i-\mathrm{mean}(\mathbf{r})}{\mathrm{std}(\mathbf{r})}. \tag{5}
+\hat{A}_{i, t}=\tilde{r}_{i}=\frac{r_i-\mathrm{mean}(\mathbf{r})}{\mathrm{std}(\mathbf{r})}. \tag{5}
 $$
 
 这就是组内 $z$-score. 下文的变体只要没动式 (5), 优势就还是这一套, 差别在轨迹侧怎么使用 $\hat{A}_i$.
@@ -80,13 +80,13 @@ $$
 $$
 \begin{aligned}
 \mathcal{J}_{\mathrm{GRPO}}(\theta)
-&=\mathbb{E}_{q\sim P(Q),\{o_i\}_{i=1}^{G}\sim\pi_{\theta_{\mathrm{old}}}}
+&=\mathbb{E}_{q\sim P(Q), \{o_i\}_{i=1}^{G}\sim\pi_{\theta_{\mathrm{old}}}}
 \Bigg[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\\
 &\quad\min\Big(
-r_{i,t}(\theta)\hat{A}_{i,t},\;
-\mathrm{clip}\bigl(r_{i,t}(\theta),1-\varepsilon,1+\varepsilon\bigr)\hat{A}_{i,t}
+r_{i, t}(\theta)\hat{A}_{i, t}, \;
+\mathrm{clip}\bigl(r_{i, t}(\theta), 1-\varepsilon, 1+\varepsilon\bigr)\hat{A}_{i, t}
 \Big)
--\beta\,\mathbb{D}_{\mathrm{KL}}[\pi_{\theta}\Vert\pi_{\mathrm{ref}}]\Bigg],
+-\beta\, \mathbb{D}_{\mathrm{KL}}[\pi_{\theta}\Vert\pi_{\mathrm{ref}}]\Bigg],
 \end{aligned} \tag{6}
 $$
 
@@ -105,7 +105,7 @@ DeepSeekMath 的 RL 设置: 学习率 $1\times10^{-6}$, KL 系数 0.04, 每题�
 **图 2 解析**
 
 - **Clip 列**: GRPO 与 PPO 默认对称 $1\pm\varepsilon$. DAPO 把上下界拆开. GSPO 的 $\varepsilon$ 作用在序列似然比上, 数量级从 0.2 降到 $10^{-4}$. GMPO 在对数空间按 token clip, 再做几何平均.
-- **优势聚合列**: 组内 $z$-score 只在 GRPO 处出现一次. Dr.GRPO 拆掉 $\sigma$ 与 $1/|o|$. GMPO 改的是重要性加权奖励的平均算子, 组统计本身没变.
+- **优势聚合列**: 组内 $z$-score 只在 GRPO 处出现一次. Dr. GRPO 拆掉 $\sigma$ 与 $1/|o|$. GMPO 改的是重要性加权奖励的平均算子, 组统计本身没变.
 - **采样列**: 只有 DAPO 在更新前丢掉准确率为 0 或 1 的组.
 - **Prompt 列**: 只有 GHPO 改题目文本.
 
@@ -116,7 +116,7 @@ DeepSeekMath 的 RL 设置: 学习率 $1\times10^{-6}$, KL 系数 0.04, 每题�
 | GSPO | 轨迹侧: 比率粒度 | 对序列标量 $s_i$ clip, 左右界 $3\times10^{-4}$, $4\times10^{-4}$ | 组内 $z$-score | 组全留 | 不动 |
 | GMPO | 轨迹侧: 比率聚合 | token 级, 对数空间, $(e^{-0.4},e^{0.4})$ | 几何平均 | 组全留 | 不动 |
 | GHPO | 轨迹侧: 条件分布 | GRPO 式 clip | 组内相对 | 组全留, 难题改写成 $q^*$ | $q$ 或 $q+\omega\cdot h$ |
-| Dr.GRPO | 奖励侧: 统计偏差 | 不改 | 去掉 $1/\lvert o_i\rvert$ 与 $\mathrm{std}(\mathbf{r})$ | 组全留 | 不动 |
+| Dr. GRPO | 奖励侧: 统计偏差 | 不改 | 去掉 $1/\lvert o_i\rvert$ 与 $\mathrm{std}(\mathbf{r})$ | 组全留 | 不动 |
 
 DAPO 的优势公式与 GRPO 相同. 段级优势属于 SPO 等信用分配方法, 和 DAPO 无关.
 
@@ -124,12 +124,12 @@ DAPO 的优势公式与 GRPO 相同. 段级优势属于 SPO 等信用分配方�
 
 ### 起点与 Clip-Higher
 
-**DAPO = Decoupled Clip and Dynamic sAmpling Policy Optimization** (Yu 等, arXiv:2503.14476), 实现基于 verl. 起点是 Qwen2.5-32B base 上的朴素 GRPO, AIME 2024 avg@32 只有 30 分, 而 DeepSeek-R1-Zero-Qwen-32B 是 47. 作者把差距拆成熵崩塌, 零优势组, 长 CoT 的样本级损失, 截断奖励噪声四个问题, 对应四项改动.
+**DAPO = Decoupled Clip and Dynamic sAmpling Policy Optimization** (Yu 等, arXiv: 2503.14476), 实现基于 verl. 起点是 Qwen2.5-32B base 上的朴素 GRPO, AIME 2024 avg@32 只有 30 分, 而 DeepSeek-R1-Zero-Qwen-32B 是 47. 作者把差距拆成熵崩塌, 零优势组, 长 CoT 的样本级损失, 截断奖励噪声四个问题, 对应四项改动.
 
 第一项针对熵崩塌. 对称 $\varepsilon=0.2$ 时, 旧概率 0.01 的 token 一步最多涨到 0.012, 旧概率 0.9 的 token 上界是 1.08, 实际上不受约束. 上界对低概率 token 卡得最紧, 作者统计被上界裁掉的 token, 平均概率低于 0.2 (Figure 3a). 结果是低概率的探索 token 很难被抬起来, 熵迅速下降. DAPO 把上下界拆开:
 
 $$
-\mathrm{clip}\bigl(r_{i,t}(\theta),\,1-\varepsilon_{\mathrm{low}},\,1+\varepsilon_{\mathrm{high}}\bigr),\qquad \varepsilon_{\mathrm{low}}=0.2,\;\varepsilon_{\mathrm{high}}=0.28. \tag{7}
+\mathrm{clip}\bigl(r_{i, t}(\theta), \, 1-\varepsilon_{\mathrm{low}}, \, 1+\varepsilon_{\mathrm{high}}\bigr), \qquad \varepsilon_{\mathrm{low}}=0.2, \; \varepsilon_{\mathrm{high}}=0.28. \tag{7}
 $$
 
 下界保持 0.2. 放大 $\varepsilon_{\mathrm{low}}$ 会把负优势 token 的概率一路压向 0, 采样空间跟着塌. DAPO 同时去掉 KL 项 (§2.3): 长 CoT 训练中策略本来就要离开初始化, 冻结的 $\pi_{\mathrm{ref}}$ 会拖住它.
@@ -139,7 +139,7 @@ $$
 组内全对或全错时, 式 (5) 的优势为零, 这道题对梯度没有贡献. 训练越往后, 准确率为 1 的题越多, 有效 batch 越小, 梯度方差越大. DAPO 要求每个进入更新的组满足
 
 $$
-0 < \bigl|\{o_i \mid \texttt{is\_equivalent}(a,o_i)\}\bigr| < G, \tag{8}
+0 < \bigl|\{o_i \mid \texttt{is\_equivalent}(a, o_i)\}\bigr| < G, \tag{8}
 $$
 
 $a$ 是标准答案. 不满足的组丢掉, 继续采样直到 buffer 装满有对有错的组. 过滤单位是 prompt 组. 采样量会随全对全错组的比例增加, 作者观察到收敛所需步数下降, 墙钟时间不一定变长. 这一点的前提是生成同步且未流水线化, 此时生成时间主要由长尾样本决定, 多采几组短样本的边际成本不高.
@@ -153,8 +153,8 @@ $$
 =\mathbb{E}\Biggl[
 \frac{1}{\sum_{i=1}^{G}|o_i|}
 \sum_{i=1}^{G}\sum_{t=1}^{|o_i|}
-\min\bigl(r_{i,t}\hat{A}_{i,t},\;
-\mathrm{clip}(r_{i,t},1-\varepsilon_{\mathrm{low}},1+\varepsilon_{\mathrm{high}})\hat{A}_{i,t}\bigr)
+\min\bigl(r_{i, t}\hat{A}_{i, t}, \;
+\mathrm{clip}(r_{i, t}, 1-\varepsilon_{\mathrm{low}}, 1+\varepsilon_{\mathrm{high}})\hat{A}_{i, t}\bigr)
 \Biggr]. \tag{9}
 $$
 
@@ -166,8 +166,8 @@ $$
 
 $$
 R_{\mathrm{length}}(y)=\begin{cases}
-0, & |y|\le L_{\max}-L_{\mathrm{cache}},\\
-\dfrac{(L_{\max}-L_{\mathrm{cache}})-|y|}{L_{\mathrm{cache}}}, & L_{\max}-L_{\mathrm{cache}}<|y|\le L_{\max},\\
+0, & |y|\le L_{\max}-L_{\mathrm{cache}}, \\
+\dfrac{(L_{\max}-L_{\mathrm{cache}})-|y|}{L_{\mathrm{cache}}}, & L_{\max}-L_{\mathrm{cache}}<|y|\le L_{\max}, \\
 -1, & |y|>L_{\max}.
 \end{cases} \tag{10}
 $$
@@ -198,7 +198,7 @@ Algorithm 1 的循环顺序是: 对 batch 里每道题采 $G$ 条回答, 用规�
 
 ### GSPO: 序列级重要性比率
 
-**GSPO = Group Sequence Policy Optimization** (Zheng 等, Qwen Team, arXiv:2507.18071). 主张是奖励给整条序列, 重要性校正也应该给整条序列.
+**GSPO = Group Sequence Policy Optimization** (Zheng 等, Qwen Team, arXiv: 2507.18071). 主张是奖励给整条序列, 重要性校正也应该给整条序列.
 
 GRPO 在每个 token 位置用单次采样的 $w_{i,t}=\pi_{\theta}/\pi_{\theta_{\mathrm{old}}}$ 做重要性权重. 重要性采样要靠多个样本的平均才能校正分布, 每个位置只有一个样本时, 这个权重起不到校正作用, 只往梯度里加高方差噪声. 序列一长, 噪声沿 token 累积, 再叠加 MoE 的路由变化, clip 会把它放大到训练崩溃.
 
@@ -208,7 +208,7 @@ $$
 s_i(\theta)
 =\Biggl(\frac{\pi_{\theta}(y_i\mid x)}{\pi_{\theta_{\mathrm{old}}}(y_i\mid x)}\Biggr)^{1/|y_i|}
 =\exp\Biggl(\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}
-\log\frac{\pi_{\theta}(y_{i,t}\mid x,y_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(y_{i,t}\mid x,y_{i,<t})}\Biggr). \tag{11}
+\log\frac{\pi_{\theta}(y_{i, t}\mid x, y_{i, <t})}{\pi_{\theta_{\mathrm{old}}}(y_{i, t}\mid x, y_{i, <t})}\Biggr). \tag{11}
 $$
 
 $x$ 是问题, $y_i$ 是第 $i$ 条回答, $1/|y_i|$ 次幂把不同长度的序列拉回同一数值范围. 目标对这个标量 clip, 优势仍是组内 $z$-score (原文式 (5)):
@@ -216,16 +216,16 @@ $x$ 是问题, $y_i$ 是第 $i$ 条回答, $1/|y_i|$ 次幂把不同长度的序
 $$
 \mathcal{J}_{\mathrm{GSPO}}(\theta)
 =\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}
-\min\bigl(s_i(\theta)\widehat{A}_i,\;
-\mathrm{clip}(s_i(\theta),1-\varepsilon,1+\varepsilon)\widehat{A}_i\bigr)\Biggr]. \tag{12}
+\min\bigl(s_i(\theta)\widehat{A}_i, \;
+\mathrm{clip}(s_i(\theta), 1-\varepsilon, 1+\varepsilon)\widehat{A}_i\bigr)\Biggr]. \tag{12}
 $$
 
 不考虑 clip 时, 两者的梯度可以并排写出. 对式 (11) 求导, 有 $\nabla_\theta s_i=s_i\cdot\frac{1}{|y_i|}\sum_t\nabla_\theta\log\pi_\theta(y_{i,t}\mid x,y_{i,<t})$, 于是
 
 $$
 \begin{aligned}
-\nabla_\theta\mathcal{J}_{\mathrm{GSPO}}&=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}s_i(\theta)\,\widehat{A}_i\cdot\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\nabla_\theta\log\pi_\theta(y_{i,t}\mid x,y_{i,<t})\Biggr],\\
-\nabla_\theta\mathcal{J}_{\mathrm{GRPO}}&=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\widehat{A}_i\cdot\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}w_{i,t}(\theta)\,\nabla_\theta\log\pi_\theta(y_{i,t}\mid x,y_{i,<t})\Biggr].
+\nabla_\theta\mathcal{J}_{\mathrm{GSPO}}&=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}s_i(\theta)\, \widehat{A}_i\cdot\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\nabla_\theta\log\pi_\theta(y_{i, t}\mid x, y_{i, <t})\Biggr], \\
+\nabla_\theta\mathcal{J}_{\mathrm{GRPO}}&=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\widehat{A}_i\cdot\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}w_{i, t}(\theta)\, \nabla_\theta\log\pi_\theta(y_{i, t}\mid x, y_{i, <t})\Biggr].
 \end{aligned} \tag{13}
 $$
 
@@ -252,14 +252,14 @@ $$
 
 **GMPO: 几何平均压离群比率**
 
-**GMPO = Geometric-Mean Policy Optimization** (Zhao, Liu 等, arXiv:2507.20673).
+**GMPO = Geometric-Mean Policy Optimization** (Zhao, Liu 等, arXiv: 2507.20673).
 
 GRPO 优化的是 token 级重要性加权奖励的算术平均. $\rho_{i,t}\hat{A}_i$ 对离群的 $\rho_{i,t}$ 很敏感, 训练中比率会冲到极端值, 只好用窄 clip 压住, 探索也一起被压住. $\rho_{i,t}$ 即式 (6) 的 $r_{i,t}$. GMPO 换成几何平均 (省略 clip 的核心形式):
 
 $$
 \mathcal{J}^{*}_{\mathrm{GMPO}}(\pi_{\theta})
 =\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}
-\Biggl(\prod_{t=1}^{|o_i|}\bigl|\rho_{i,t}(\theta)\hat{A}_i\bigr|\Biggr)^{1/|o_i|}
+\Biggl(\prod_{t=1}^{|o_i|}\bigl|\rho_{i, t}(\theta)\hat{A}_i\bigr|\Biggr)^{1/|o_i|}
 \cdot\mathrm{sgn}(\hat{A}_i)\Biggr]. \tag{14}
 $$
 
@@ -267,9 +267,9 @@ $\mathrm{sgn}(\hat{A}_i)$ 把符号放回去, 因为几何平均只能对非负�
 
 **GMPO 的 clip 与结果**
 
-实现上 GMPO 在 token 级, 对数空间 clip, 再做几何平均. 如果对 $\prod_t\rho_{i,t}$ 做序列级 clip, 一旦触发, 整句梯度全为零; Figure 3 还显示序列级 clip 下比率的范围比 token 级 clip 更宽, 更容易产生极端梯度. 推荐范围 $(e^{-0.4},e^{0.4})$, 比 GRPO 的 $(0.8,1.2)$ 和 DAPO 的 $(0.8,1.28)$ 都宽. Figure 1 中把 GMPO 的 clip 从 $(e^{-0.2},e^{0.2})$ 一直放到不 clip, 比率范围随之变宽, 更新变得不稳, $(e^{-0.4},e^{0.4})$ 是两者之间的折中. 训练过程中, GMPO 相对初始模型的 KL 比 GRPO 小, token 熵比 GRPO 高. 目标里沿用 Dr.GRPO 的做法, 不加 KL 项. 消融中去掉 $1/|o|$ 归一, 7B 均分从 52.7 降到 52.0.
+实现上 GMPO 在 token 级, 对数空间 clip, 再做几何平均. 如果对 $\prod_t\rho_{i,t}$ 做序列级 clip, 一旦触发, 整句梯度全为零; Figure 3 还显示序列级 clip 下比率的范围比 token 级 clip 更宽, 更容易产生极端梯度. 推荐范围 $(e^{-0.4},e^{0.4})$, 比 GRPO 的 $(0.8,1.2)$ 和 DAPO 的 $(0.8,1.28)$ 都宽. Figure 1 中把 GMPO 的 clip 从 $(e^{-0.2},e^{0.2})$ 一直放到不 clip, 比率范围随之变宽, 更新变得不稳, $(e^{-0.4},e^{0.4})$ 是两者之间的折中. 训练过程中, GMPO 相对初始模型的 KL 比 GRPO 小, token 熵比 GRPO 高. 目标里沿用 Dr. GRPO 的做法, 不加 KL 项. 消融中去掉 $1/|o|$ 归一, 7B 均分从 52.7 降到 52.0.
 
-**设置**: 训练数据 MATH Level 3 至 5, 共 8523 题; 每题 8 条 rollout, 最长 3000 token; 每轮 1024 条 rollout, 更新 8 次, batch 128, 8 张 A800. 评测协议沿用 Dr.GRPO: 语言任务温度 0.0, 每题一条, 报 Pass@1; 多模态任务温度 0.5, 每题 16 条.
+**设置**: 训练数据 MATH Level 3 至 5, 共 8523 题; 每题 8 条 rollout, 最长 3000 token; 每轮 1024 条 rollout, 更新 8 次, batch 128, 8 张 A800. 评测协议沿用 Dr. GRPO: 语言任务温度 0.0, 每题一条, 报 Pass@1; 多模态任务温度 0.5, 每题 16 条.
 
 Table 1 (Oly. 为 OlympiadBench):
 
@@ -290,7 +290,7 @@ GMPO 与 GSPO 都用了几何平均, 作用对象不同. GMPO 平均的是 $|\rh
 
 **问题与公式**
 
-**GHPO** (Liu, Gong 等, *GHPO: Adaptive Guidance for Stable and Efficient LLM Reinforcement Learning*, arXiv:2507.10628v2) 不改 clip 公式, 改的是轨迹从哪个条件分布采出.
+**GHPO** (Liu, Gong 等, *GHPO: Adaptive Guidance for Stable and Efficient LLM Reinforcement Learning*, arXiv: 2507.10628v2) 不改 clip 公式, 改的是轨迹从哪个条件分布采出.
 
 **问题**: RLVR 的奖励只在轨迹终点给出. 当前策略对某题 $G$ 次全错, 奖励全 0, 式 (5) 优势全 0, 这道题的算力白费. 作者在 NuminaMath-1.5 (约 90 万道竞赛题) 上测 Qwen2.5-7B-Instruct, 有 52% 的题做不出. DAPO 的处理是丢掉这些组; GHPO 留下它们, 但改 prompt.
 
@@ -298,8 +298,8 @@ GMPO 与 GSPO 都用了几何平均, 作用对象不同. GMPO 平均的是 $|\rh
 
 $$
 q^*=\begin{cases}
-q, & \sum_{i}f(a,o_i)>0,\\
-q+\omega\cdot h_{f,q}, & \text{otherwise.}
+q, & \sum_{i}f(a, o_i)>0, \\
+q+\omega\cdot h_{f, q}, & \text{otherwise. }
 \end{cases} \tag{15}
 $$
 
@@ -309,7 +309,7 @@ $f(a,o_i)$ 是规则判分, $h_{f,q}$ 是题 $q$ 的完整标准解, $\omega\cdo
 
 **设置与结果**
 
-**设置**: 奖励由规则正确性 ($+1/0$) 和格式 ($+1/0$) 组成, 权重 2:1. 训练学习率 $1\times10^{-6}$, cosine 调度, 10% warmup; batch 112, 每题 8 条, 8 步梯度累积; 温度 1.0, 最长 2048; 无 KL. 评测用 Lighteval, 温度 0.0 或 1.0 (随基准), 最长 4096, 不加 hint; 多数基准报 pass@1, AIME2024 报 avg@32.
+**设置**: 奖励由规则正确性 ($+1/0$) 和格式 ($+1/0$) 组成, 权重 2: 1. 训练学习率 $1\times10^{-6}$, cosine 调度, 10% warmup; batch 112, 每题 8 条, 8 步梯度累积; 温度 1.0, 最长 2048; 无 KL. 评测用 Lighteval, 温度 0.0 或 1.0 (随基准), 最长 4096, 不加 hint; 多数基准报 pass@1, AIME2024 报 avg@32.
 
 Table 1, 训练数据 Math3to5 (MATH Level 3 至 5, 8890 题), AVG 是六项算术平均:
 
@@ -342,21 +342,21 @@ AIME24 从 0.122 到 0.163. 课程学习 GRPO-CL 均分 0.415, 固定一半 hint
 
 **失效**: $\omega$ 过大时, 难题上的训练接近对标准解做 SFT. 数据集没有完整标准解时, 式 (15) 无从实施.
 
-## Dr.GRPO, CISPO 与失效对照
+## Dr. GRPO, CISPO 与失效对照
 
-### Dr.GRPO: 去掉两个归一
+### Dr. GRPO: 去掉两个归一
 
-**Dr.GRPO** (Liu 等, *Understanding R1-Zero-Like Training: A Critical Perspective*, arXiv:2503.20783) 在奖励侧拆掉式 (6) 和式 (5) 中的两个归一. 除以 $|o_i|$ 带来长度偏差: 正优势时短回答的每个 token 更新更大, 负优势时长回答的每个 token 罚得更轻, 错误回答于是越写越长. 除以组内 $\mathrm{std}$ 带来难度偏差: 几乎全对或几乎全错的题, 标准差小, 权重反而被放大. 去掉两项后用常数归一, 梯度与 RLOO 同形.
+**Dr. GRPO** (Liu 等, *Understanding R1-Zero-Like Training: A Critical Perspective*, arXiv: 2503.20783) 在奖励侧拆掉式 (6) 和式 (5) 中的两个归一. 除以 $|o_i|$ 带来长度偏差: 正优势时短回答的每个 token 更新更大, 负优势时长回答的每个 token 罚得更轻, 错误回答于是越写越长. 除以组内 $\mathrm{std}$ 带来难度偏差: 几乎全对或几乎全错的题, 标准差小, 权重反而被放大. 去掉两项后用常数归一, 梯度与 RLOO 同形.
 
 论文给出的最小配方是 Oat-Zero-7B: Qwen2.5-Math-7B, MATH Level 3 至 5, Qwen-Math 模板, 8 张 A100 约 27 小时; Table 4 五科均分 51.4 (AIME24 43.3, AMC 62.7, MATH500 80.0, Minerva 30.1, OlympiadBench 41.0), 生成上限 3000. 推导和实验细节见 [02 DrGRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md). 这组数字和 GMPO Table 1 的 52.7 来自不同论文的不同设置.
 
 ### CISPO: 只 clip 权重
 
-**CISPO** (Clipped IS-weight Policy Optimization) 出自 MiniMax-M1 (arXiv:2506.13585). 他们的设定是每批 rollout 做 16 轮 off-policy 更新. 此时 GRPO 和 DAPO 的做法, 即比率越出 clip 带就丢掉该 token 的梯度, 会把一些对长 CoT 关键的低概率 token (比如表示反思转折的词) 整批抹掉, 熵也稳不住. CISPO 把 clip 加在重要性权重上, 并对权重做 stop-gradient, 梯度仍从 $\log\pi_{\theta}$ 走:
+**CISPO** (Clipped IS-weight Policy Optimization) 出自 MiniMax-M1 (arXiv: 2506.13585). 他们的设定是每批 rollout 做 16 轮 off-policy 更新. 此时 GRPO 和 DAPO 的做法, 即比率越出 clip 带就丢掉该 token 的梯度, 会把一些对长 CoT 关键的低概率 token (比如表示反思转折的词) 整批抹掉, 熵也稳不住. CISPO 把 clip 加在重要性权重上, 并对权重做 stop-gradient, 梯度仍从 $\log\pi_{\theta}$ 走:
 
 $$
-\hat{r}_{i,t}(\theta)=\mathrm{clip}\bigl(r_{i,t}(\theta),\,1-\varepsilon_{\mathrm{low}}^{\mathrm{IS}},\,1+\varepsilon_{\mathrm{high}}^{\mathrm{IS}}\bigr),\qquad
-\mathcal{J}_{\mathrm{CISPO}}\propto \mathrm{sg}(\hat{r}_{i,t})\,\hat{A}_{i,t}\,\log\pi_{\theta}(o_{i,t}\mid q,o_{i,<t}). \tag{16}
+\hat{r}_{i, t}(\theta)=\mathrm{clip}\bigl(r_{i, t}(\theta), \, 1-\varepsilon_{\mathrm{low}}^{\mathrm{IS}}, \, 1+\varepsilon_{\mathrm{high}}^{\mathrm{IS}}\bigr), \qquad
+\mathcal{J}_{\mathrm{CISPO}}\propto \mathrm{sg}(\hat{r}_{i, t})\, \hat{A}_{i, t}\, \log\pi_{\theta}(o_{i, t}\mid q, o_{i, <t}). \tag{16}
 $$
 
 $\mathrm{sg}(\cdot)$ 是 stop-gradient. 不做权重 clip 时退回普通的重要性加权策略梯度. 实验中他们把 $\varepsilon_{\mathrm{low}}^{\mathrm{IS}}$ 设得很大, 相当于不设下界, 只调上界; 优势用 GRPO 组相对, 损失用 token 级分母, 沿用 DAPO 的动态采样与长度惩罚, 不加 KL. 在 Qwen2.5-32B-base 的受控对比中, CISPO 用 DAPO 50% 的步数达到 DAPO 的 AIME 2024 成绩, 相当于 2 倍加速 (Figure 2). 单篇见 [03-CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md).
@@ -369,7 +369,7 @@ $\mathrm{sg}(\cdot)$ 是 stop-gradient. 不做权重 clip 时退回普通的重�
 | --- | --- | --- |
 | 组内全对或全错 | 奖励侧式 (5) 退化 | DAPO 丢组; GHPO 补前缀; 不处理则梯度为零 |
 | 熵崩塌, 过早确定 | 轨迹侧对称上界 | Clip-Higher 放宽上界; 放宽下界会塌掉采样空间 |
-| 长 CoT 重复, 胡写 | 样本级 $\frac1G\sum_i\frac{1}{\lvert o_i\rvert}$ | DAPO 用 token 级分母; Dr.GRPO 去掉长度归一, 动机是无偏 |
+| 长 CoT 重复, 胡写 | 样本级 $\frac1G\sum_i\frac{1}{\lvert o_i\rvert}$ | DAPO 用 token 级分母; Dr. GRPO 去掉长度归一, 动机是无偏 |
 | MoE 一次更新换约 10% 专家 | 轨迹侧 token 级比率 | GSPO 用序列似然; GRPO 要 Routing Replay |
 | 比率离群把更新拉飞 | 轨迹侧算术平均 | GMPO 几何平均, 单科仍可能下降 |
 | 标准解泄漏进评测 | GHPO 的 $q^*$ | 评测关 hint; $\omega$ 过大近似 SFT |
@@ -384,5 +384,5 @@ $\mathrm{sg}(\cdot)$ 是 stop-gradient. 不做权重 clip 时退回普通的重�
 4. Zheng, Liu, Li, et al. *Group Sequence Policy Optimization*. [arXiv:2507.18071](https://arxiv.org/abs/2507.18071). 式 (5)(7)(13)(14), §5.
 5. Zhao, Liu, et al. *Geometric-Mean Policy Optimization*. [arXiv:2507.20673](https://arxiv.org/abs/2507.20673). Table 1, Table 2.
 6. Liu, Gong, et al. *GHPO: Adaptive Guidance for Stable and Efficient LLM Reinforcement Learning*. [arXiv:2507.10628](https://arxiv.org/abs/2507.10628). 式 (4) 至 (6), Table 1, Table 2, Figure 5, Figure 6.
-7. Liu, Chen, Li, et al. *Understanding R1-Zero-Like Training: A Critical Perspective*. [arXiv:2503.20783](https://arxiv.org/abs/2503.20783). Dr.GRPO, Table 4.
+7. Liu, Chen, Li, et al. *Understanding R1-Zero-Like Training: A Critical Perspective*. [arXiv:2503.20783](https://arxiv.org/abs/2503.20783). Dr. GRPO, Table 4.
 8. MiniMax. *MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*. [arXiv:2506.13585](https://arxiv.org/abs/2506.13585). CISPO, Figure 2.

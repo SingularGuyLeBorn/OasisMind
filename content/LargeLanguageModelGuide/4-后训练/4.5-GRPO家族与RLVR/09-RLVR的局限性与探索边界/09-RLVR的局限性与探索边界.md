@@ -8,7 +8,7 @@ excerpt: "RLVR 训练后 pass@1 普遍上升, 但大 k 下的 pass@k 常被基�
 
 > 相关阅读: [4.6 偏好优化](../../4.6-偏好优化/4.6-偏好优化.md) · [01-GRPO](../01-GRPO/01-GRPO.md) · [4.4 ReMax](../../4.4-强化学习基础/06-ReMax-贪婪基线/06-ReMax-贪婪基线.md) · [02-Dr.GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) · [08-JustRL](../08-JustRL-极简配方/08-JustRL-极简配方.md) · [4.8.3 SFT 与 RL 的融合](../../4.8-推理与Agent能力/4.8.3-SFT与RL的融合策略/4.8.3-SFT与RL的融合策略.md)
 
-材料是三组一手实验: DeepSeekMath (arXiv:2402.03300) §5.2.2 的 Maj@K 与 Pass@K 对比, Yue 等 (arXiv:2504.13837) 在数学, 代码, 视觉上的大 $k$ pass@$k$ 测量, 以及 NVIDIA 的 ProRL (arXiv:2505.24864). 问题是可验证奖励的 RL (RLVR) 提高的是「已经会的题更常做对」, 还是「基座做不出的题也能做出来」.
+材料是三组一手实验: DeepSeekMath (arXiv: 2402.03300) §5.2.2 的 Maj@K 与 Pass@K 对比, Yue 等 (arXiv: 2504.13837) 在数学, 代码, 视觉上的大 $k$ pass@$k$ 测量, 以及 NVIDIA 的 ProRL (arXiv: 2505.24864). 问题是可验证奖励的 RL (RLVR) 提高的是「已经会的题更常做对」, 还是「基座做不出的题也能做出来」.
 
 ## 1. 指标与早期观察
 
@@ -40,7 +40,7 @@ Shao 等在 DeepSeekMath §5.2.2 比较了 DeepSeekMath-Instruct 7B 和在它之
 
 ### 2.1 实验设置
 
-Yue 等 *Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?* 把同样的问题推到更大的 $k$ 和更多模型族. Table 1 列出设置:
+Yue 等 *Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model? * 把同样的问题推到更大的 $k$ 和更多模型族. Table 1 列出设置:
 
 | 任务 | 起点 | RL 框架 | 基准 |
 |------|------|---------|------|
@@ -81,7 +81,7 @@ Figure 2 的趋势在所有数学基准上一致: $k$ 小 (包括 $k=1$) 时 RL 
 **集合差**. Table 2 按「基座能否解出」和「RL 模型能否解出」把题分成四类, AIME24 取 $k=1024$, MATH500 取 $k=128$:
 
 | 类别 | AIME24 | MATH500 |
-|------|-------:|--------:|
+|------|-------: |--------: |
 | 两者都能解 | 63.3% | 92.4% |
 | 只有基座能解 | 13.3% | 3.6% |
 | 只有 RL 能解 | 0.0% | 1.0% |
@@ -98,7 +98,7 @@ AIME24 上没有一道题是只有 RL 模型能解的, MATH500 上这一类只�
 **六种算法**. Yue 等在 VeRL 中用同一套设置重新训练 PPO, GRPO, Reinforce++, RLOO, ReMax, DAPO: Qwen2.5-7B 基座, 去掉 KL, 学习率 $10^{-6}$ 恒定, prompt batch 256, 每题 8 条, 最长 8192 token, 温度 1.0, PPO mini-batch 256. 训练集是 Omni-MATH-Rule 的 2000 题, 域内测试 821 题, 域外用 MATH500. Table 3:
 
 | 方法 | 训练 p@1 | 训练 p@256 | 测试 p@1 | 测试 p@256 | MATH500 p@1 | MATH500 p@256 |
-|------|------:|------:|------:|------:|------:|------:|
+|------|------: |------: |------: |------: |------: |------: |
 | Base | 9.9 | 67.2 | 10.2 | 69.1 | 34.5 | 96.2 |
 | GRPO | 26.1 | 66.3 | 25.1 | 68.3 | 74.4 | 97.2 |
 | PPO | 27.2 | 65.8 | 26.8 | 69.2 | 75.2 | 97.2 |
@@ -118,7 +118,7 @@ $$
 **训练步数**. Table 4 是 GRPO 不同步数的检查点:
 
 | 步数 | 训练 p@1 | 训练 p@256 | 测试 p@1 | 测试 p@256 | MATH500 p@1 | MATH500 p@256 |
-|------|------:|------:|------:|------:|------:|------:|
+|------|------: |------: |------: |------: |------: |------: |
 | 150 | 26.1 | 66.3 | 25.1 | 68.3 | 74.4 | 97.2 |
 | 300 | 33.6 | 65.3 | 27.1 | 66.6 | 75.4 | 96.0 |
 | 450 | 42.5 | 64.3 | 28.3 | 63.9 | 76.3 | 95.4 |
@@ -136,13 +136,13 @@ $$
 一个自然的想法是把训练目标从 pass@1 换成 pass@$k$:
 
 $$
-J_k(\theta)=\mathbb{E}_{x}\left[1-\big(1-p_\theta(x)\big)^{k}\right],\qquad p_\theta(x)=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\big[V(x,y)\big]. \tag{3}
+J_k(\theta)=\mathbb{E}_{x}\left[1-\big(1-p_\theta(x)\big)^{k}\right], \qquad p_\theta(x)=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\big[V(x, y)\big]. \tag{3}
 $$
 
 对 $\theta$ 求导,
 
 $$
-\nabla_\theta J_k(\theta)=\mathbb{E}_{x}\left[k\big(1-p_\theta(x)\big)^{k-1}\,\nabla_\theta p_\theta(x)\right]. \tag{4}
+\nabla_\theta J_k(\theta)=\mathbb{E}_{x}\left[k\big(1-p_\theta(x)\big)^{k-1}\, \nabla_\theta p_\theta(x)\right]. \tag{4}
 $$
 
 式 (4) 说明三件事. 第一, 对每道题, pass@$k$ 的梯度方向与 pass@1 的梯度 $\nabla_\theta p_\theta(x)$ 相同, 只是乘了一个非负系数, 没有引入新的方向; 变化的只是不同题之间的相对权重. 第二, 系数 $k(1-p)^{k-1}$ 随 $p$ 增大迅速变小: $k=8$ 时, $p=0.1$ 的题系数约 3.83, $p=0.5$ 的题只有 0.0625, 相差约 60 倍; 在 $p$ 接近 1 时趋于 0, $k=8$, $p=0.9$ 时只有 $8\times0.1^{7}=8\times10^{-7}$; 训练把一道题做熟之后, 这道题对 $J_k$ 几乎不再贡献梯度. 第三, $p$ 为 0 的题, 采样中没有任何正确回答, 用采样估计的 $\nabla_\theta p_\theta(x)$ 为 0, 乘任何系数都还是 0. 所以 pass@$k$ 目标可以让训练更偏向低正确率的题, 但对完全采不到正确解的题无能为力, 而覆盖扩大恰恰需要从这一类题中得到信号.
@@ -152,7 +152,7 @@ $$
 Liu 等的 ProRL 认为 Yue 一类结论可能来自方法上的限制: 只在数学上评测, 而数学在预训练中已大量出现; RL 训练只有几百步就停. 他们的配方是 GRPO 加 KL 惩罚,
 
 $$
-L_{\mathrm{KL\text{-}RL}}(\theta)=L_{\mathrm{GRPO}}(\theta)-\beta\,D_{\mathrm{KL}}\big(\pi_\theta\,\|\,\pi_{\mathrm{ref}}\big), \tag{5}
+L_{\mathrm{KL\text{-}RL}}(\theta)=L_{\mathrm{GRPO}}(\theta)-\beta\, D_{\mathrm{KL}}\big(\pi_\theta\, \|\, \pi_{\mathrm{ref}}\big), \tag{5}
 $$
 
 并周期性地把参考策略 $\pi_{\mathrm{ref}}$ 重置为当前策略的快照, 同时重置优化器状态. 论文给出的理由是: KL 项把策略拉向参考策略, 随着训练进行, KL 项在损失中的比重会越来越大, 策略更新随之变小; 把参考策略换成较新的快照, 既保留了 KL 正则, 又让策略能继续远离基座. 重置的时机由一个从评测基准混合出的验证集决定, 验证集表现停滞或下降时就做一次硬重置. 附录 E 列出这个验证集的组成: AIME2024, Codeforces, GPQA-diamond, IFEval, 以及 Reasoning Gym 的 `graph_color`, 采样参数与正式评测相同, 只是上下文窗口与训练一致. 论文还提到, 每次硬重置也是调整超参数, 加入新训练数据和奖励塑形的时机. 第 1 段末期验证集表现出现不稳定和下降, 这是第 2 段重置的直接原因; 第 1 段中回答长度先短暂下降, 之后随验证分数上升而持续变长. 基座模型的序列长度是 128k, 第 1 段把回答长度限制在 8k 是为了避免过长的 rollout; 与 DeepScaleR 逐步加长最大长度的做法不同, ProRL 在第 2 段仍保持 8k, 理由是 8k 已经足够让验证分数继续上升. 其余采用 DAPO 的解耦 clip ($\varepsilon_{\mathrm{low}}=0.2$, $\varepsilon_{\mathrm{high}}=0.4$) 和动态采样. 起点是已经会长 CoT 的 DeepSeek-R1-Distill-Qwen-1.5B.
@@ -164,7 +164,7 @@ $$
 结果相对起点: 摘要报 pass@1 数学 +14.7, 代码 +13.9, 逻辑谜题 +54.8, STEM +25.1, 指令遵循 +18.1; §3 给的是另一组, 数学 +15.7, 代码 +14.4, STEM +25.9, 指令遵循 +22.0, 逻辑谜题 +54.8. Figure 1 左图显示 pass@1 和 pass@16 都随训练上升, 中图显示 ProRL 模型回答的 creativity index 更高. Figure 8 是各段训练的 KL 曲线, 每次重置后参考策略就等于当时的策略, 所以 KL 从 0 重新起算, 再随训练逐渐变大. Table 1 数学平均从 44.45 到 60.14 (DeepScaleR 54.54, 7B 模型 63.19); Table 2 代码平均从 23.08 到 37.49 (DeepCoder 30.96). Table 3:
 
 | 模型 | GPQA | IFEval | Reasoning Gym | acre | boxnet | game |
-|------|-----:|-------:|--------------:|-----:|-------:|-----:|
+|------|-----: |-------: |--------------: |-----: |-------: |-----: |
 | 起点 | 15.86 | 44.05 | 4.24 | 5.99 | 0.00 | 3.49 |
 | ProRL | 41.78 | 66.02 | 59.06 | 58.57 | 7.91 | 52.29 |
 
@@ -198,9 +198,9 @@ Yue 等在 Discussion 中给出解释. AlphaGo Zero 和 DQN 系列在围棋和 A
 
 从第 4.1 节看, 扩大覆盖的一条路是改变模型采样的分布, 让先验外的正确轨迹出现在训练数据里. 蒸馏是其中一种. 另一种是在 RL 过程中混入外部示范, [4.8.3](../../4.8-推理与Agent能力/4.8.3-SFT与RL的融合策略/4.8.3-SFT与RL的融合策略.md) 中的方法都属于这一类.
 
-Prefix-RFT (arXiv:2507.01679) 在一组 on-policy 回答中混入一条以示范前缀开头, 由模型续写的轨迹. 它的 Table 7 报 Pass@2048: AIME24 上基座 86.67, Prefix-RFT 96.67 (+10.0), 纯 RFT 和 LUFFY 都是 90.00; AIME25 上基座 70.00, Prefix-RFT 76.67 (+6.67). 在 $k=2048$ 这个量级上, 混入示范的方法高于基座, 与 Yue 等「大 $k$ 下基座反超」的结果方向相反. 两者的差别在于, Prefix-RFT 的训练混入了外部示范数据, 训练分布里出现了基座自己采不到的轨迹; Yue 等测的 RLVR 只用策略自己的采样.
+Prefix-RFT (arXiv: 2507.01679) 在一组 on-policy 回答中混入一条以示范前缀开头, 由模型续写的轨迹. 它的 Table 7 报 Pass@2048: AIME24 上基座 86.67, Prefix-RFT 96.67 (+10.0), 纯 RFT 和 LUFFY 都是 90.00; AIME25 上基座 70.00, Prefix-RFT 76.67 (+6.67). 在 $k=2048$ 这个量级上, 混入示范的方法高于基座, 与 Yue 等「大 $k$ 下基座反超」的结果方向相反. 两者的差别在于, Prefix-RFT 的训练混入了外部示范数据, 训练分布里出现了基座自己采不到的轨迹; Yue 等测的 RLVR 只用策略自己的采样.
 
-LUFFY (arXiv:2504.14945) 报告了纯 on-policy 训练的两种失败: on-policy 训练的熵约 200 步后趋近 0; Llama 在难题集上的 on-policy 奖励塌到 0, 即采不到正确解时 RL 无从学习. 第 3.1 节的式 (4) 给出了同一结论的梯度形式. 混入示范后, 难题上至少有一条正确轨迹进入梯度计算.
+LUFFY (arXiv: 2504.14945) 报告了纯 on-policy 训练的两种失败: on-policy 训练的熵约 200 步后趋近 0; Llama 在难题集上的 on-policy 奖励塌到 0, 即采不到正确解时 RL 无从学习. 第 3.1 节的式 (4) 给出了同一结论的梯度形式. 混入示范后, 难题上至少有一条正确轨迹进入梯度计算.
 
 ### 4.3 评测上的做法
 

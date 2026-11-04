@@ -43,16 +43,16 @@ Qwen3 的旗舰模型走四段后训练: 长 CoT 冷启动, 推理 RL, 思考模
 报告 Discussion 部分比较了 on-policy 蒸馏与直接 RL. 两者都从同一个 off-policy 蒸馏后的 Qwen3-8B 检查点出发, 为简化只用数学和代码相关的查询. 括号里是 pass@64.
 
 | 方法 | AIME'24 | AIME'25 | MATH500 | LiveCodeBench v5 | MMLU-Redux | GPQA-Diamond | GPU 小时 |
-|------|--------:|--------:|--------:|-----------------:|-----------:|-------------:|--------:|
+|------|--------: |--------: |--------: |-----------------: |-----------: |-------------: |--------: |
 | Off-policy 蒸馏 | 55.0 (90.0) | 42.8 (83.3) | 92.4 | 42.0 | 86.4 | 55.6 | - |
-| + RL | 67.6 (90.0) | 55.5 (83.3) | 94.8 | 52.9 | 86.9 | 61.3 | 17,920 |
-| + On-policy 蒸馏 | 74.4 (93.3) | 65.5 (86.7) | 97.0 | 60.3 | 88.3 | 63.3 | 1,800 |
+| + RL | 67.6 (90.0) | 55.5 (83.3) | 94.8 | 52.9 | 86.9 | 61.3 | 17, 920 |
+| + On-policy 蒸馏 | 74.4 (93.3) | 65.5 (86.7) | 97.0 | 60.3 | 88.3 | 63.3 | 1, 800 |
 
 可以读出三点.
 
-**成本**. 1,800 / 17,920 约等于 0.10, 即报告说的「约 1/10 GPU 小时」. 这个比值的条件是: 8B 学生, 起点是已经做过 off-policy 蒸馏的检查点, 只用数学与代码数据, 教师是更大的 Qwen3. 报告后训练概述 (第 4 章开头) 另有一处「1/10」, 比较对象是对每个小模型完整跑四段训练, 两处的分母不同.
+**成本**. 1, 800 / 17, 920 约等于 0.10, 即报告说的「约 1/10 GPU 小时」. 这个比值的条件是: 8B 学生, 起点是已经做过 off-policy 蒸馏的检查点, 只用数学与代码数据, 教师是更大的 Qwen3. 报告后训练概述 (第 4 章开头) 另有一处「1/10」, 比较对象是对每个小模型完整跑四段训练, 两处的分母不同.
 
-在同样 GPU 小时下的相对增量也可以从表里读出: 相对 RL, on-policy 蒸馏在 AIME'24 多 6.8, AIME'25 多 10.0, LiveCodeBench v5 多 7.4, MATH500 多 2.2. 表里没有「RL 跑到 1,800 GPU 小时」或「蒸馏跑到 17,920 GPU 小时」的对照点, 所以不能据此判断两条曲线在同等预算下的差距.
+在同样 GPU 小时下的相对增量也可以从表里读出: 相对 RL, on-policy 蒸馏在 AIME'24 多 6.8, AIME'25 多 10.0, LiveCodeBench v5 多 7.4, MATH500 多 2.2. 表里没有「RL 跑到 1, 800 GPU 小时」或「蒸馏跑到 17, 920 GPU 小时」的对照点, 所以不能据此判断两条曲线在同等预算下的差距.
 
 **pass@1 与 pass@64**. RL 把 AIME'24 的 pass@1 从 55.0 提到 67.6, pass@64 停在 90.0 不动, AIME'25 的 pass@64 也停在 83.3. On-policy 蒸馏把 pass@64 提到 93.3 和 86.7. 报告的解释是, 从教师 logits 蒸馏能扩大学生的探索空间, 而 RL 主要把已有的正确解推到更高概率. 这与「RL 提高 pass@1, 不提高 pass@k 上界」的观察一致. 蒸馏能提高上界, 前提是教师比学生强.
 
@@ -75,7 +75,7 @@ GLM-5 的 RL 用一个 GRPO 变体 (报告式 (1)): 带 PPO 式裁剪, 并用一
 跨阶段蒸馏沿用式 (1), 只把优势项换成 (报告式 (2)):
 
 $$
-\hat A_{i,t}=\mathrm{sg}\Bigl[\log\frac{\pi^{\mathrm{infer}}_{\theta_{\mathrm{teacher}}}(y_{i,t}\mid x,y_{i,<t})}{\pi^{\mathrm{train}}_{\theta}(y_{i,t}\mid x,y_{i,<t})}\Bigr] \tag{1}
+\hat A_{i, t}=\mathrm{sg}\Bigl[\log\frac{\pi^{\mathrm{infer}}_{\theta_{\mathrm{teacher}}}(y_{i, t}\mid x, y_{i, <t})}{\pi^{\mathrm{train}}_{\theta}(y_{i, t}\mid x, y_{i, <t})}\Bigr] \tag{1}
 $$
 
 学生在教师更看好的 token 上得到正优势. 上标 infer 和 train 表示概率分别来自推理引擎和训练引擎: 教师 logits 目前由推理引擎提供, 报告计划以后把推理后端迁到训练引擎, 并统一使用 MLA 的 MQA 模式做推理.
@@ -120,7 +120,7 @@ Baichuan-M3 (医疗模型) 的框架是三段: 任务专项 RL (TaskRL), 离线�
 第二段与其他几家不同, 先做一次离线蒸馏. 冻结所有教师, 在各自领域 rollout, 构成离线轨迹集 $\mathcal D$, 学生 off-policy 地学习. 为适应每个状态只有一个样本的离线数据, 损失用一个裁剪过的前向 KL (报告式 (2)):
 
 $$
-\mathcal L_{\mathrm{clip\text{-}FKL}}(\theta)=\mathbb E_{(s,a)\sim\mathcal D}\bigl[\mathbb I\bigl(\log\pi_\theta(a\mid s)<\log\pi_t(a\mid s)\bigr)\cdot(-\log\pi_\theta(a\mid s))\bigr] \tag{2}
+\mathcal L_{\mathrm{clip\text{-}FKL}}(\theta)=\mathbb E_{(s, a)\sim\mathcal D}\bigl[\mathbb I\bigl(\log\pi_\theta(a\mid s)<\log\pi_t(a\mid s)\bigr)\cdot(-\log\pi_\theta(a\mid s))\bigr] \tag{2}
 $$
 
 只在学生对该 token 的概率低于教师时才有梯度, 而梯度本身就是 SFT 的 $-\nabla\log\pi_\theta(a\mid s)$. 这相当于以教师概率为上限的 SFT: 只要求学生在教师的经验支撑上不低于教师, 不去拟合完整的条件分布. 报告的理由是避免单样本情形下把概率过度放大, 在数据支撑之外保留熵, 缓解模式坍缩, 给第三段留出探索空间.
@@ -128,7 +128,7 @@ $$
 附录 A.3 的 Table 4 给了这个裁剪项的消融. 学生从医学问诊专家初始化, 通过离线蒸馏并入一个健康咨询专家; 两组只差损失, 初始化, 数据和训练配置相同.
 
 | 损失 | ScanBench | HealthBench | HealthBench-Hard |
-|-----|---------:|-----------:|----------------:|
+|-----|---------: |-----------: |----------------: |
 | Forward-KL | 73.7 | 58.6 | 33.2 |
 | Clip-Forward-KL | 73.5 | 61.1 | 38.5 |
 
@@ -142,7 +142,7 @@ MiniCPM5-1B 的来源是 Hugging Face 模型卡, 不是技术报告. 后训练�
 
 OPD 的实现写得比较具体:
 
-- 基于 Thinking Machines Lab 的 on-policy distillation, 吸收了 Li 等 *Rethinking On-Policy Distillation* (arXiv:2604.13016) 的实现改进.
+- 基于 Thinking Machines Lab 的 on-policy distillation, 吸收了 Li 等 *Rethinking On-Policy Distillation* (arXiv: 2604.13016) 的实现改进.
 - 在 RL 框架里用 reverse KL 作为优势估计, 替换原来基于验证结果的优势.
 - 每个位置, 学生和教师各取 top-$k$ logits, 在两组 token 的并集上算 reverse KL, 在信号精度与训练效率之间折中.
 - 直接复用训练各 RL 教师时的领域内提示作为蒸馏数据, 不另外整理数据.
@@ -187,7 +187,7 @@ DeepSeek-V4 报告明确反对把采样 token 对数比当优势, 理由是梯�
 
 | 数字 | 出处 | 成立条件 |
 |-----|-----|--------|
-| 约 1/10 GPU 小时 (1,800 对 17,920) | Qwen3 Table 21 | 8B 学生, off-policy 蒸馏后的同一检查点, 只用数学与代码数据 |
+| 约 1/10 GPU 小时 (1, 800 对 17, 920) | Qwen3 Table 21 | 8B 学生, off-policy 蒸馏后的同一检查点, 只用数学与代码数据 |
 | pass@64 从 90.0 到 93.3 | Qwen3 Table 21 | 同上, AIME'24; 教师为 Qwen3-32B 或 235B-A22B |
 | AIME 2025 89.3 → 94.1 | MiMo-V2-Flash Table 7 | MOPD 前后学生对比最强教师, 不是成本数字 |
 | 归一化分 0.937 对 0.882 | Ma 等 Table 2 | Qwen3-30B-A3B, 三个域, 同一 SFT 起点 |
@@ -202,16 +202,16 @@ Step 3.5 Flash 报告只在 §7 局限与展望里写了一句: 为了把通才�
 
 **参考文献**
 
-1. Qwen Team. (2025). [Qwen3 Technical Report.](https://arxiv.org/abs/2505.09388) *arXiv:2505.09388*. §4.5 Strong-to-Weak Distillation, Table 21. 库内: [Qwen3](../../../../../model-library/03-模型家族/03-qwen/qwen3/qwen3-bi.md).
-2. GLM-5 Team. (2026). [GLM-5: from Vibe Coding to Agentic Engineering.](https://arxiv.org/abs/2602.15763) *arXiv:2602.15763*. §3.5 式 (2). 库内: [GLM-5](../../../../../model-library/03-模型家族/13-glm/glm-5/glm-5-bi.md).
+1. Qwen Team. (2025). [Qwen3 Technical Report.](https://arxiv.org/abs/2505.09388) *arXiv: 2505.09388*. §4.5 Strong-to-Weak Distillation, Table 21. 库内: [Qwen3](../../../../../model-library/03-模型家族/03-qwen/qwen3/qwen3-bi.md).
+2. GLM-5 Team. (2026). [GLM-5: from Vibe Coding to Agentic Engineering.](https://arxiv.org/abs/2602.15763) *arXiv: 2602.15763*. §3.5 式 (2). 库内: [GLM-5](../../../../../model-library/03-模型家族/13-glm/glm-5/glm-5-bi.md).
 3. DeepSeek-AI. (2026). DeepSeek-V4 技术报告. §5.1.2 式 (29), §5.2.2. 库内: [DeepSeek-V4](../../../../../model-library/03-模型家族/01-deepseek/deepseek-v4/deepseek-v4-bi.md).
 4. DeepSeek-AI. (2026). DeepSeek-V4.1-Flash 技术报告. §5.2.4. 库内: [DeepSeek-V4.1-Flash](../../../../../model-library/03-模型家族/01-deepseek/deepseek-v4-1-flash/deepseek-v4-1-flash-bi.md).
-5. Kimi Team. (2026). [Kimi K3: Open Frontier Intelligence.](https://arxiv.org/abs/2607.24653) *arXiv:2607.24653*. §4.1.3 式 (15). 库内: [Kimi K3](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md).
-6. Xiaomi LLM-Core. (2026). [MiMo-V2-Flash Technical Report.](https://arxiv.org/abs/2601.02780) *arXiv:2601.02780*. §4.1, §4.4, Table 7. 库内: [MiMo-V2-Flash](../../../../../model-library/03-模型家族/05-mimo/mimo-v2-flash/mimo-v2-flash-bi.md).
+5. Kimi Team. (2026). [Kimi K3: Open Frontier Intelligence.](https://arxiv.org/abs/2607.24653) *arXiv: 2607.24653*. §4.1.3 式 (15). 库内: [Kimi K3](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md).
+6. Xiaomi LLM-Core. (2026). [MiMo-V2-Flash Technical Report.](https://arxiv.org/abs/2601.02780) *arXiv: 2601.02780*. §4.1, §4.4, Table 7. 库内: [MiMo-V2-Flash](../../../../../model-library/03-模型家族/05-mimo/mimo-v2-flash/mimo-v2-flash-bi.md).
 7. Baidu. (2026). ERNIE 5.1 技术报告. 后训练四阶段. 库内: [ERNIE 5.1](../../../../../model-library/03-模型家族/10-ernie/5-1/5-1-bi.md).
-8. Baichuan. (2026). [Baichuan-M3 Technical Report.](https://arxiv.org/abs/2602.06570) *arXiv:2602.06570*. §2.3 三阶段训练, 式 (2). 库内: [Baichuan-M3](../../../../../model-library/03-模型家族/07-baichuan/m3-235b/m3-235b-bi.md).
+8. Baichuan. (2026). [Baichuan-M3 Technical Report.](https://arxiv.org/abs/2602.06570) *arXiv: 2602.06570*. §2.3 三阶段训练, 式 (2). 库内: [Baichuan-M3](../../../../../model-library/03-模型家族/07-baichuan/m3-235b/m3-235b-bi.md).
 9. OpenBMB. (2026). [MiniCPM5-1B 模型卡.](https://huggingface.co/openbmb/MiniCPM5-1B) Hugging Face. 库内: [MiniCPM5](../../../../../model-library/03-模型家族/17-minicpm/minicpm5/minicpm5-bi.md).
-10. StepFun. (2026). [Step 3.5 Flash.](https://arxiv.org/abs/2602.10604) *arXiv:2602.10604*. §7. 库内: [Step 3.5 Flash](../../../../../model-library/03-模型家族/04-stepfun/step3-5-flash/step3-5-flash-bi.md).
-11. Ma, W., Wei, J., Zhao, L., et al. (2026). [MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training.](https://arxiv.org/abs/2606.30406) *arXiv:2606.30406*.
-12. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv:2604.13016*.
+10. StepFun. (2026). [Step 3.5 Flash.](https://arxiv.org/abs/2602.10604) *arXiv: 2602.10604*. §7. 库内: [Step 3.5 Flash](../../../../../model-library/03-模型家族/04-stepfun/step3-5-flash/step3-5-flash-bi.md).
+11. Ma, W., Wei, J., Zhao, L., et al. (2026). [MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training.](https://arxiv.org/abs/2606.30406) *arXiv: 2606.30406*.
+12. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv: 2604.13016*.
 13. Lu, K., & Thinking Machines Lab. (2025). [On-Policy Distillation.](https://thinkingmachines.ai/blog/on-policy-distillation/) *Thinking Machines Lab: Connectionism*.

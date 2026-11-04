@@ -13,7 +13,7 @@ excerpt: "DeepSeekMoE 把宽专家切成窄专家并隔离出常驻的共享专�
 标准 Decoder 块先做注意力, 再把残差后的隐藏态送进 FFN. 第 $l$ 层, 序列长度 $T$, 隐藏维 $d$, 层归一化省略 (与论文写法一致):
 
 $$
-\mathbf{u}_{1:T}^{l}=\operatorname{Self\text{-}Att}(\mathbf{h}_{1:T}^{l-1})+\mathbf{h}_{1:T}^{l-1} \tag{1}
+\mathbf{u}_{1: T}^{l}=\operatorname{Self\text{-}Att}(\mathbf{h}_{1: T}^{l-1})+\mathbf{h}_{1: T}^{l-1} \tag{1}
 $$
 
 $$
@@ -23,19 +23,19 @@ $$
 其中 $\mathbf{u}_t^l\in\mathbb{R}^d$ 是第 $t$ 个位置在注意力子层之后的隐藏态. MoE 替换的是式 (2) 里的 $\operatorname{FFN}(\cdot)$, 注意力子层保持原样. GShard 与 Switch 一类做法准备 $N$ 个与标准 FFN 同宽的专家, 每个 token 只进入 Top-$K$ 个 ($K$ 常取 1 或 2):
 
 $$
-\mathbf{h}_{t}^{l}=\sum_{i=1}^{N} g_{i,t}\,\operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})+\mathbf{u}_{t}^{l} \tag{3}
+\mathbf{h}_{t}^{l}=\sum_{i=1}^{N} g_{i, t}\, \operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})+\mathbf{u}_{t}^{l} \tag{3}
 $$
 
 $$
-g_{i,t}=
+g_{i, t}=
 \begin{cases}
-s_{i,t}, & s_{i,t}\in\operatorname{Topk}(\{s_{j,t}\}_{j=1}^{N},K)\\
+s_{i, t}, & s_{i, t}\in\operatorname{Topk}(\{s_{j, t}\}_{j=1}^{N}, K)\\
 0, & \text{otherwise}
 \end{cases} \tag{4}
 $$
 
 $$
-s_{i,t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{5}
+s_{i, t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{5}
 $$
 
 $\mathbf{e}_{i}^{l}\in\mathbb{R}^d$ 是第 $l$ 层第 $i$ 个专家的可学习质心, $s_{i,t}$ 是 token 对专家的亲和度, $g_{i,t}$ 是门控. $g_{i,t}$ 只有 $K$ 个非零, 所以每 token 的专家计算量按 $K$ 计, 专家参数按 $N$ 计.
@@ -47,19 +47,19 @@ DeepSeekMoE 论文第 1 节把这条路的问题归成两类. 第一类是知识
 保持专家参数总量和每 token 的专家 FLOPs 不变, 把每个宽专家沿 FFN 中间维切成 $m$ 个窄专家, 每个窄专家的中间维是原来的 $1/m$. 专家数变成 $mN$, 激活数同步变成 $mK$:
 
 $$
-\mathbf{h}_{t}^{l}=\sum_{i=1}^{mN} g_{i,t}\,\operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})+\mathbf{u}_{t}^{l} \tag{6}
+\mathbf{h}_{t}^{l}=\sum_{i=1}^{mN} g_{i, t}\, \operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})+\mathbf{u}_{t}^{l} \tag{6}
 $$
 
 $$
-g_{i,t}=
+g_{i, t}=
 \begin{cases}
-s_{i,t}, & s_{i,t}\in\operatorname{Topk}(\{s_{j,t}\}_{j=1}^{mN},mK)\\
+s_{i, t}, & s_{i, t}\in\operatorname{Topk}(\{s_{j, t}\}_{j=1}^{mN}, mK)\\
 0, & \text{otherwise}
 \end{cases} \tag{7}
 $$
 
 $$
-s_{i,t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{8}
+s_{i, t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{8}
 $$
 
 一个专家 FFN 的参数量与中间维成正比. 切分后单个专家参数变为 $1/m$, 专家数变为 $m$ 倍, 总量不变; 每 token 激活 $mK$ 个窄专家, 激活的中间维总和仍是 $K$ 个宽专家的中间维总和, 矩阵 FLOPs 也不变. 变化的是激活组合数. 论文给的例子是 $N=16$, Top-2 只有 $\binom{16}{2}=120$ 种组合; 取 $m=4$ 后有 64 个窄专家, 激活 8 个, 组合数为 $\binom{64}{8}=4{,}426{,}165{,}368$. 路由器可以从更大的组合空间里为每个 token 拼出专家集合, 单个窄专家也只需覆盖更窄的一类模式.
@@ -77,20 +77,20 @@ $$
 $$
 \mathbf{h}_{t}^{l}
 =\sum_{i=1}^{K_{s}}\operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})
-+\sum_{i=K_{s}+1}^{mN} g_{i,t}\,\operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})
++\sum_{i=K_{s}+1}^{mN} g_{i, t}\, \operatorname{FFN}_{i}(\mathbf{u}_{t}^{l})
 +\mathbf{u}_{t}^{l} \tag{9}
 $$
 
 $$
-g_{i,t}=
+g_{i, t}=
 \begin{cases}
-s_{i,t}, & s_{i,t}\in\operatorname{Topk}(\{s_{j,t}\}_{j=K_{s}+1}^{mN},mK-K_{s})\\
+s_{i, t}, & s_{i, t}\in\operatorname{Topk}(\{s_{j, t}\}_{j=K_{s}+1}^{mN}, mK-K_{s})\\
 0, & \text{otherwise}
 \end{cases} \tag{10}
 $$
 
 $$
-s_{i,t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{11}
+s_{i, t}=\operatorname{Softmax}_{i}\bigl((\mathbf{u}_{t}^{l})^{\top}\mathbf{e}_{i}^{l}\bigr) \tag{11}
 $$
 
 记号对照: 共享专家个数 $K_{s}$ (V2/V3 写作 $N_{s}$), 路由专家总数 $mN-K_{s}$ (写作 $N_{r}$), 非零路由门控个数 $mK-K_{s}$ (写作 $K_{r}$). 式 (9) 中共享专家没有乘门控, 系数恒为 1. DeepSpeed-MoE 里也有常驻专家, DeepSeekMoE 论文说明那是从工程角度设计的; DeepSeekMoE 的出发点是把公共知识集中到共享参数里, 减少路由专家之间的重复.
@@ -134,7 +134,7 @@ $$
 \mathbf{h}'_{t}
 =\mathbf{u}_{t}
 +\sum_{i=1}^{N_{s}}\operatorname{FFN}^{(s)}_{i}(\mathbf{u}_{t})
-+\sum_{i=1}^{N_{r}} g_{i,t}\,\operatorname{FFN}^{(r)}_{i}(\mathbf{u}_{t}) \tag{12}
++\sum_{i=1}^{N_{r}} g_{i, t}\, \operatorname{FFN}^{(r)}_{i}(\mathbf{u}_{t}) \tag{12}
 $$
 
 下表来自 DeepSeekMoE 第 5 节与 Table 7, DeepSeek-V2 第 3.1.2 节与附录 B, DeepSeek-V3 第 4.2 节.
@@ -167,13 +167,13 @@ V3 报告第 4.2 节写的是每层 1 个共享专家加 256 个路由专家, $K
 V2 把式 (10)–(11) 写成与式 (12) 配套的形式 (层上标省略):
 
 $$
-g_{i,t}=
+g_{i, t}=
 \begin{cases}
-s_{i,t}, & s_{i,t}\in\operatorname{Topk}(\{s_{j,t}\}_{j=1}^{N_r},K_r)\\
+s_{i, t}, & s_{i, t}\in\operatorname{Topk}(\{s_{j, t}\}_{j=1}^{N_r}, K_r)\\
 0, & \text{otherwise}
 \end{cases},
 \qquad
-s_{i,t}=\operatorname{Softmax}_{i}(\mathbf{u}_{t}^{\top}\mathbf{e}_{i}) \tag{13}
+s_{i, t}=\operatorname{Softmax}_{i}(\mathbf{u}_{t}^{\top}\mathbf{e}_{i}) \tag{13}
 $$
 
 这一写法先对全部 $N_r$ 个专家做 Softmax, 再截断 Top-$K_r$, 门控直接用截断前的 Softmax 值, 选中门控之和小于 1. 数值例子: $N_r=4$, $K_r=2$, logits $\mathbf{u}^{\top}\mathbf{e}=(2.0,0.5,1.0,-1.0)$. Softmax 分母 $e^{2}+e^{0.5}+e^{1}+e^{-1}\approx12.124$, 得 $s\approx(0.6095,0.1360,0.2242,0.0303)$. Top-2 留下专家 1 与 3, $g\approx(0.6095,0,0.2242,0)$, 和约 0.8337. 两种门控顺序的比较见 [02 路由与 Top-K](../02-MoE路由与Top-K可导性/02-MoE路由与Top-K可导性.md) 第 1.4 节.
@@ -181,22 +181,22 @@ $$
 负载方面, V1 用专家级辅助损失, V2 再加设备级与通信级. 点积形式 $f_iP_i$ 的梯度方向与统计范围的推导见 [03 负载均衡与容量](../03-MoE负载均衡与容量/03-MoE负载均衡与容量.md) 第 2 节, 这里只写 DeepSeek 的取法. 专家级损失把 $f_i$ 乘了 $N_r/K_r$, 均匀时 $f_i=1$, 损失前不再乘专家数:
 
 $$
-\mathcal{L}_{\mathrm{ExpBal}}=\alpha_{1}\sum_{i=1}^{N_r} f_{i}P_{i},\qquad
-f_{i}=\frac{N_r}{K_r T}\sum_{t=1}^{T}\mathbb{1}(\text{token }t\text{ 选中专家 }i),\qquad
-P_{i}=\frac{1}{T}\sum_{t=1}^{T}s_{i,t} \tag{14}
+\mathcal{L}_{\mathrm{ExpBal}}=\alpha_{1}\sum_{i=1}^{N_r} f_{i}P_{i}, \qquad
+f_{i}=\frac{N_r}{K_r T}\sum_{t=1}^{T}\mathbb{1}(\text{token }t\text{ 选中专家 }i), \qquad
+P_{i}=\frac{1}{T}\sum_{t=1}^{T}s_{i, t} \tag{14}
 $$
 
 V2 把 $N_r$ 个路由专家均分到 $D$ 台设备上, 第 $i$ 台设备上的专家集合记为 $\mathcal{E}_i$. 设备级损失先在设备内聚合, 再做点积; 通信级损失统计每台设备收到的 token 比例, 其中 $M$ 是第 3.2 节的设备上限:
 
 $$
-\mathcal{L}_{\mathrm{DevBal}}=\alpha_{2}\sum_{i=1}^{D} f'_{i}P'_{i},\qquad
-f'_{i}=\frac{1}{|\mathcal{E}_i|}\sum_{j\in\mathcal{E}_i}f_j,\qquad
+\mathcal{L}_{\mathrm{DevBal}}=\alpha_{2}\sum_{i=1}^{D} f'_{i}P'_{i}, \qquad
+f'_{i}=\frac{1}{|\mathcal{E}_i|}\sum_{j\in\mathcal{E}_i}f_j, \qquad
 P'_{i}=\sum_{j\in\mathcal{E}_i}P_j \tag{15}
 $$
 
 $$
-\mathcal{L}_{\mathrm{CommBal}}=\alpha_{3}\sum_{i=1}^{D} f''_{i}P''_{i},\qquad
-f''_{i}=\frac{D}{MT}\sum_{t=1}^{T}\mathbb{1}(\text{token }t\text{ 发往设备 }i),\qquad
+\mathcal{L}_{\mathrm{CommBal}}=\alpha_{3}\sum_{i=1}^{D} f''_{i}P''_{i}, \qquad
+f''_{i}=\frac{D}{MT}\sum_{t=1}^{T}\mathbb{1}(\text{token }t\text{ 发往设备 }i), \qquad
 P''_{i}=\sum_{j\in\mathcal{E}_i}P_j \tag{16}
 $$
 
@@ -215,19 +215,19 @@ $$
 V3 仍用式 (12) 的共享加路由结构, 亲和度与门控改了三处:
 
 $$
-s_{i,t}=\operatorname{Sigmoid}(\mathbf{u}_{t}^{\top}\mathbf{e}_{i}) \tag{17}
+s_{i, t}=\operatorname{Sigmoid}(\mathbf{u}_{t}^{\top}\mathbf{e}_{i}) \tag{17}
 $$
 
 $$
-g'_{i,t}=
+g'_{i, t}=
 \begin{cases}
-s_{i,t}, & s_{i,t}+b_{i}\in\operatorname{Topk}(\{s_{j,t}+b_{j}\}_{j=1}^{N_r},K_r)\\
+s_{i, t}, & s_{i, t}+b_{i}\in\operatorname{Topk}(\{s_{j, t}+b_{j}\}_{j=1}^{N_r}, K_r)\\
 0, & \text{otherwise}
 \end{cases} \tag{18}
 $$
 
 $$
-g_{i,t}=\frac{g'_{i,t}}{\sum_{j=1}^{N_r}g'_{j,t}} \tag{19}
+g_{i, t}=\frac{g'_{i, t}}{\sum_{j=1}^{N_r}g'_{j, t}} \tag{19}
 $$
 
 Sigmoid 对每个专家独立映射到 $(0,1)$, 专家之间不再通过 Softmax 分母相互耦合; Top-$K_r$ 之后只在选中集合上归一化, 选中门控之和为 1. $b_i$ 只加在排序用的分数上, 乘到专家输出上的仍是不含 $b_i$ 的 $s_{i,t}$. 固定选中集合时, 落选专家的 logit 不在门控路径上, 三种门控构造的梯度对照见 [02](../02-MoE路由与Top-K可导性/02-MoE路由与Top-K可导性.md) 第 2.4 节. $K_r=8$, $N_r=256$ 时, Softmax 的分母由 256 项共同决定, 单个选中专家的门控值偏小; 改用 Sigmoid 加选中集合归一化后, 门控只取决于 8 个选中专家的相对分数. 报告没有单独给出这一改动的消融.
@@ -237,9 +237,9 @@ Sigmoid 对每个专家独立映射到 $(0,1)$, 专家之间不再通过 Softmax
 偏置的更新规则出自 Wang et al., 一般形式与更新速度的对照见 [03](../03-MoE负载均衡与容量/03-MoE负载均衡与容量.md) 第 4.2 节. V3 的取值是: 每个 step 结束时统计整个 batch 上各专家的负载, 过载专家的 $b_i$ 减 $\gamma$, 欠载专家加 $\gamma$; 预训练前 14.3T token 取 $\gamma=0.001$, 最终 500B token 取 $\gamma=0$. 主均衡交给偏置后, V3 仍保留一个系数极小的序列级均衡损失, 防止单条序列内的极端偏斜:
 
 $$
-\mathcal{L}_{\mathrm{Bal}}=\alpha\sum_{i=1}^{N_r}f_{i}P_{i},\qquad
-f_i=\frac{N_r}{K_rT}\sum_{t=1}^{T}\mathbb{1}\bigl(s_{i,t}\in\operatorname{Topk}(\{s_{j,t}\},K_r)\bigr),\qquad
-P_{i}=\frac{1}{T}\sum_{t=1}^{T}\frac{s_{i,t}}{\sum_{j}s_{j,t}} \tag{20}
+\mathcal{L}_{\mathrm{Bal}}=\alpha\sum_{i=1}^{N_r}f_{i}P_{i}, \qquad
+f_i=\frac{N_r}{K_rT}\sum_{t=1}^{T}\mathbb{1}\bigl(s_{i, t}\in\operatorname{Topk}(\{s_{j, t}\}, K_r)\bigr), \qquad
+P_{i}=\frac{1}{T}\sum_{t=1}^{T}\frac{s_{i, t}}{\sum_{j}s_{j, t}} \tag{20}
 $$
 
 这里 $T$ 是一条序列的 token 数, $P_i$ 先把 Sigmoid 分数在每个 token 上归一化再取平均, 因为 Sigmoid 分数本身不满足 $\sum_i s_{i,t}=1$. V3 取 $\alpha=0.0001$, 比 V2 的 $\alpha_1=0.003$ 小 30 倍. 负载稳定后, V3 训练和推理都不丢 token.
@@ -261,8 +261,8 @@ DeepSeekMoE 各版本都从头训练. 另一条构造路线是 Sparse Upcycling 
 复制初值能否保持原函数, 取决于门控的归一化. 记 $\mathbf{a}_t$ 为进入 FFN 的输入, $\mathcal{S}_t$ 为选中集合, 所有专家参数相同且关闭 dropout 时
 
 $$
-\sum_{i\in \mathcal{S}_t}g_{t,i}\operatorname{FFN}(\mathbf{a}_t;\theta_i^{(0)})
-=\Bigl(\sum_{i\in \mathcal{S}_t}g_{t,i}\Bigr)\operatorname{FFN}(\mathbf{a}_t;\theta_F^*) \tag{21}
+\sum_{i\in \mathcal{S}_t}g_{t, i}\operatorname{FFN}(\mathbf{a}_t; \theta_i^{(0)})
+=\Bigl(\sum_{i\in \mathcal{S}_t}g_{t, i}\Bigr)\operatorname{FFN}(\mathbf{a}_t; \theta_F^*) \tag{21}
 $$
 
 只有选中门控之和为 1 时, MoE 子层才与原稠密 FFN 输出相同. 数值例子: 4 个专家的全局概率 $p=(0.42,0.18,0.28,0.12)$, Top-2 选中专家 1 与 3. 按式 (13) 的先 Softmax 后截断, 门控和为 $0.42+0.28=0.70$, FFN 分支的输出被缩到原来的 0.70 倍; 在选中集合上归一化后门控为 $0.42/0.70=0.6$ 与 $0.28/0.70=0.4$, 和为 1, 输出等于原 FFN. 若某个 token 的派遣全部因容量被丢弃, 该 token 的 FFN 分支为 0, 只剩残差.

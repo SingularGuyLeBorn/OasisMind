@@ -23,7 +23,7 @@ MHA 的做法是准备 $H$ 套独立的投影 $W_Q^{(h)}, W_K^{(h)}, W_V^{(h)}$,
 这个改动的代价在原论文里被压到零: 把 $d_{model}$ 切成 $H$ 份, 每头 $d_h=d_{model}/H$, 总的投影参数和计算量与一个 $d_{model}$ 维的单头注意力相同. Table 3 (A) 行就是在这个约束下改 $H$ (base 模型, newstest2013 dev, 训练 100K 步):
 
 | $H$ | $d_k=d_v$ | PPL (dev) | BLEU (dev) |
-|:---:|:---:|:---:|:---:|
+|: ---: |: ---: |: ---: |: ---: |
 | 1 | 512 | 5.29 | 24.9 |
 | 4 | 128 | 5.00 | 25.5 |
 | 8 | 64 | 4.92 | 25.8 |
@@ -43,29 +43,29 @@ MHA 的做法是准备 $H$ 套独立的投影 $W_Q^{(h)}, W_K^{(h)}, W_V^{(h)}$,
 第 $h$ 个头 ($h=1,\dots,H$) 的三个投影矩阵为:
 
 $$
-W_Q^{(h)} \in \mathbb{R}^{d \times d_h},\quad
-W_K^{(h)} \in \mathbb{R}^{d \times d_h},\quad
+W_Q^{(h)} \in \mathbb{R}^{d \times d_h}, \quad
+W_K^{(h)} \in \mathbb{R}^{d \times d_h}, \quad
 W_V^{(h)} \in \mathbb{R}^{d \times d_h} \tag{1}
 $$
 
 这里取 $d_k=d_v=d_h$, 这是所有主流实现的设定. 投影得到该头的 Query, Key, Value:
 
 $$
-Q^{(h)} = XW_Q^{(h)},\quad
-K^{(h)} = XW_K^{(h)},\quad
-V^{(h)} = XW_V^{(h)},\qquad Q^{(h)},K^{(h)},V^{(h)}\in\mathbb{R}^{T\times d_h} \tag{2}
+Q^{(h)} = XW_Q^{(h)}, \quad
+K^{(h)} = XW_K^{(h)}, \quad
+V^{(h)} = XW_V^{(h)}, \qquad Q^{(h)}, K^{(h)}, V^{(h)}\in\mathbb{R}^{T\times d_h} \tag{2}
 $$
 
 每个头独立做一次缩放点积注意力:
 
 $$
-\mathrm{head}^{(h)} = \mathrm{softmax}\!\left(\frac{Q^{(h)}(K^{(h)})^\top}{\sqrt{d_h}} + M\right)V^{(h)} \in \mathbb{R}^{T\times d_h} \tag{3}
+\mathrm{head}^{(h)} = \mathrm{softmax}\! \left(\frac{Q^{(h)}(K^{(h)})^\top}{\sqrt{d_h}} + M\right)V^{(h)} \in \mathbb{R}^{T\times d_h} \tag{3}
 $$
 
 $M\in\mathbb{R}^{T\times T}$ 是因果掩码, 第 1.7 节展开. 最终拼接并做输出投影:
 
 $$
-\mathrm{MHA}(X)=\mathrm{Concat}\big(\mathrm{head}^{(1)},\dots,\mathrm{head}^{(H)}\big)\,W_O,\qquad W_O\in\mathbb{R}^{Hd_h\times d} \tag{4}
+\mathrm{MHA}(X)=\mathrm{Concat}\big(\mathrm{head}^{(1)}, \dots, \mathrm{head}^{(H)}\big)\, W_O, \qquad W_O\in\mathbb{R}^{Hd_h\times d} \tag{4}
 $$
 
 式 (2)–(4) 是原论文 §3.2.2 的形式. 下面把它拆到单个 token, 单个坐标, 看每一步具体在算什么.
@@ -75,14 +75,14 @@ $$
 把 $x_t$ 写成坐标 $x_t=[x_{t,1},\dots,x_{t,d}]$. 式 (2) 对位置 $t$, 头 $h$ 的 Query 第 $m$ 维是:
 
 $$
-q_{t,m}^{(h)} = \sum_{p=1}^{d} x_{t,p}\, W^{(h)}_{Q,p,m},\qquad m=1,\dots,d_h \tag{5}
+q_{t, m}^{(h)} = \sum_{p=1}^{d} x_{t, p}\, W^{(h)}_{Q, p, m}, \qquad m=1, \dots, d_h \tag{5}
 $$
 
 Key 和 Value 同理:
 
 $$
-k_{j,m}^{(h)} = \sum_{p=1}^{d} x_{j,p}\, W^{(h)}_{K,p,m}, \qquad
-v_{j,u}^{(h)} = \sum_{p=1}^{d} x_{j,p}\, W^{(h)}_{V,p,u} \tag{6}
+k_{j, m}^{(h)} = \sum_{p=1}^{d} x_{j, p}\, W^{(h)}_{K, p, m}, \qquad
+v_{j, u}^{(h)} = \sum_{p=1}^{d} x_{j, p}\, W^{(h)}_{V, p, u} \tag{6}
 $$
 
 式 (5)–(6) 说明 Q/K/V 的每一维都由整条 $x$ 线性组合而来, 组合系数是投影矩阵的一列. 头与头的差别只在这些列不同, 输入是同一个 $x_t$.
@@ -92,9 +92,9 @@ $$
 位置 $t$ 的 Query 与位置 $j$ 的 Key 做点积, 代入式 (5)–(6):
 
 $$
-S_{t,j}^{(h)} = \sum_{m=1}^{d_h} q_{t,m}^{(h)} k_{j,m}^{(h)}
-= \sum_{p=1}^{d}\sum_{p'=1}^{d} x_{t,p}\, x_{j,p'}
-\underbrace{\left(\sum_{m=1}^{d_h} W^{(h)}_{Q,p,m} W^{(h)}_{K,p',m}\right)}_{B^{(h)}_{p,p'}} \tag{7}
+S_{t, j}^{(h)} = \sum_{m=1}^{d_h} q_{t, m}^{(h)} k_{j, m}^{(h)}
+= \sum_{p=1}^{d}\sum_{p'=1}^{d} x_{t, p}\, x_{j, p'}
+\underbrace{\left(\sum_{m=1}^{d_h} W^{(h)}_{Q, p, m} W^{(h)}_{K, p', m}\right)}_{B^{(h)}_{p, p'}} \tag{7}
 $$
 
 交换求和顺序后, 分数变成 $x_t$ 与 $x_j$ 的双线性型 $x_t B^{(h)} x_j^\top$, 其中 $B^{(h)}=W_Q^{(h)}(W_K^{(h)})^\top\in\mathbb{R}^{d\times d}$. 这个矩阵的秩不超过 $d_h$. 也就是说, 每个头用一个秩至多 $d_h$ 的双线性型给 token 对打分, $H$ 个头就是 $H$ 个不同的低秩打分函数. 后面 MLA 篇的矩阵吸收, 用的正是这种「先把两个投影矩阵乘在一起」的写法.
@@ -102,7 +102,7 @@ $$
 缩放并做 softmax:
 
 $$
-\alpha_{t,j}^{(h)} = \frac{\exp\big(S_{t,j}^{(h)}/\sqrt{d_h}\big)}{\sum_{u\le t} \exp\big(S_{t,u}^{(h)}/\sqrt{d_h}\big)} \tag{8}
+\alpha_{t, j}^{(h)} = \frac{\exp\big(S_{t, j}^{(h)}/\sqrt{d_h}\big)}{\sum_{u\le t} \exp\big(S_{t, u}^{(h)}/\sqrt{d_h}\big)} \tag{8}
 $$
 
 分母只对同一行 $t$ 的可见位置求和, 所以 $\sum_{j\le t}\alpha_{t,j}^{(h)}=1$.
@@ -112,14 +112,14 @@ $$
 头 $h$ 在位置 $t$ 的输出 $o_t^{(h)}\in\mathbb{R}^{d_h}$ 的第 $u$ 维:
 
 $$
-o_{t,u}^{(h)} = \sum_{j\le t} \alpha_{t,j}^{(h)} v_{j,u}^{(h)}
-= \sum_{j\le t} \alpha_{t,j}^{(h)} \sum_{p=1}^{d} x_{j,p}\, W^{(h)}_{V,p,u} \tag{9}
+o_{t, u}^{(h)} = \sum_{j\le t} \alpha_{t, j}^{(h)} v_{j, u}^{(h)}
+= \sum_{j\le t} \alpha_{t, j}^{(h)} \sum_{p=1}^{d} x_{j, p}\, W^{(h)}_{V, p, u} \tag{9}
 $$
 
 交换求和顺序:
 
 $$
-o_{t,u}^{(h)} = \sum_{p=1}^{d} W^{(h)}_{V,p,u} \underbrace{\left( \sum_{j\le t} \alpha_{t,j}^{(h)} x_{j,p} \right)}_{\bar{x}^{(h)}_{t,p}} \tag{10}
+o_{t, u}^{(h)} = \sum_{p=1}^{d} W^{(h)}_{V, p, u} \underbrace{\left( \sum_{j\le t} \alpha_{t, j}^{(h)} x_{j, p} \right)}_{\bar{x}^{(h)}_{t, p}} \tag{10}
 $$
 
 括号里的 $\bar{x}^{(h)}_{t,p}$ 是第 $p$ 维隐藏坐标在所有可见 token 上的加权平均. 式 (10) 把注意力拆成两步: 先用 $\alpha^{(h)}$ 把历史隐藏状态混成一个向量 $\bar{x}_t^{(h)}$, 再用 $W_V^{(h)}$ 把它投影到 $d_h$ 维. 因为权重非负且和为 1, 输出落在历史 Value 的凸包里, 一般不会等于其中任何一个.
@@ -129,14 +129,14 @@ $$
 把 $W_O$ 按行切成 $H$ 块, 每块 $W_O^{(h)}\in\mathbb{R}^{d_h\times d}$ 对应一个头:
 
 $$
-W_O = \begin{bmatrix} W_O^{(1)} \\ \vdots \\ W_O^{(H)} \end{bmatrix},\qquad
-y_t = \big[o_t^{(1)};\dots;o_t^{(H)}\big] W_O = \sum_{h=1}^{H} o_t^{(h)} W_O^{(h)} \tag{11}
+W_O = \begin{bmatrix} W_O^{(1)} \\ \vdots \\ W_O^{(H)} \end{bmatrix}, \qquad
+y_t = \big[o_t^{(1)}; \dots; o_t^{(H)}\big] W_O = \sum_{h=1}^{H} o_t^{(h)} W_O^{(h)} \tag{11}
 $$
 
 写到坐标:
 
 $$
-y_{t,r} = \sum_{h=1}^{H} \sum_{u=1}^{d_h} o_{t,u}^{(h)}\, W_{O,\,(h-1)d_h + u,\, r} \tag{12}
+y_{t, r} = \sum_{h=1}^{H} \sum_{u=1}^{d_h} o_{t, u}^{(h)}\, W_{O, \, (h-1)d_h + u, \, r} \tag{12}
 $$
 
 式 (11) 说明 MHA 是 $H$ 个独立注意力的和, 每个注意力带一个自己的输出矩阵 $W_V^{(h)}W_O^{(h)}\in\mathbb{R}^{d\times d}$, 秩至多 $d_h$. [Shazeer (2019)](https://arxiv.org/abs/1911.02150) 和 [Michel et al. (2019)](https://arxiv.org/abs/1905.10650) 都直接用这种求和形式定义 MHA. 头与头之间唯一的交互就是这次相加; 在式 (3) 里, 各头互不可见.
@@ -158,7 +158,7 @@ $$
 decoder-only 模型在位置 $t$ 只能看 $j\le t$. 实现上在 softmax 之前加掩码:
 
 $$
-M_{t,j}=\begin{cases} 0, & j \le t \\ -\infty, & j > t \end{cases} \tag{13}
+M_{t, j}=\begin{cases} 0, & j \le t \\ -\infty, & j > t \end{cases} \tag{13}
 $$
 
 加上 $-\infty$ 后 $\exp$ 为 0, 未来位置的权重严格为零, 式 (8) 的分母自动只对 $j\le t$ 求和. 每个头用同一个掩码. 训练时整段序列并行计算, 掩码保证位置 $t$ 的输出不依赖 $t$ 之后的 token, 所以推理时逐个生成得到的结果与训练时的前向一致, 这也是第 4 节 KV Cache 能成立的前提: 历史位置的 $k_j, v_j$ 不会因为后面来了新 token 而改变.
@@ -174,7 +174,7 @@ $$
 原论文脚注 4 给的理由是: 设 $q$ 和 $k$ 的各分量是独立随机变量, 均值 0, 方差 1, 则
 
 $$
-\mathbb{E}[q\cdot k]=0,\qquad \mathrm{Var}(q\cdot k)=\sum_{m=1}^{d_h}\mathrm{Var}(q_m k_m)=d_h \tag{14}
+\mathbb{E}[q\cdot k]=0, \qquad \mathrm{Var}(q\cdot k)=\sum_{m=1}^{d_h}\mathrm{Var}(q_m k_m)=d_h \tag{14}
 $$
 
 点积的标准差是 $\sqrt{d_h}$. $d_h=128$ 时, 未缩放的分数标准差约 11.3. 一行里两个分数只要相差一个标准差, 它们的 softmax 权重之比就是 $e^{11.3}\approx8\times10^{4}$, 一行权重几乎全落在最大的那个位置上, softmax 接近 one-hot. 此时 softmax 对输入的雅可比矩阵 $\mathrm{diag}(\alpha)-\alpha\alpha^\top$ 的各项都接近 0, 梯度随之变小. 除以 $\sqrt{d_h}$ 把分数方差拉回 1. 论文同时提到, $d_k$ 小时加性注意力和点积注意力表现接近, $d_k$ 大时不缩放的点积注意力不如加性注意力, 他们把原因归到这个方差.
@@ -188,36 +188,36 @@ $$
 取 $T=3$, $d=4$, $H=2$, $d_h=2$. 省略 RoPE, 保留 $\sqrt{d_h}=\sqrt{2}$ 缩放. 权重只为看清计算链, 不是训练所得. 输入:
 
 $$
-x_1 = [1,0,0,0],\quad x_2 = [0,1,0,0],\quad x_3 = [0,0,1,0]
+x_1 = [1, 0, 0, 0], \quad x_2 = [0, 1, 0, 0], \quad x_3 = [0, 0, 1, 0]
 $$
 
 两个头共用同样的 $W_K$ 和 $W_V$ (都取前两维), 只有 $W_Q$ 不同:
 
 $$
-W_K^{(1)}=W_K^{(2)}=W_V^{(1)}=W_V^{(2)}=W_Q^{(1)}=\begin{bmatrix} 1 & 0 \\ 0 & 1 \\ 0 & 0 \\ 0 & 0 \end{bmatrix},\qquad
+W_K^{(1)}=W_K^{(2)}=W_V^{(1)}=W_V^{(2)}=W_Q^{(1)}=\begin{bmatrix} 1 & 0 \\ 0 & 1 \\ 0 & 0 \\ 0 & 0 \end{bmatrix}, \qquad
 W_Q^{(2)}=\begin{bmatrix} 0 & 1 \\ 1 & 0 \\ 0 & 0 \\ 0 & 0 \end{bmatrix}
 $$
 
 看位置 $t=2$, 它只能看 $j\in\{1,2\}$.
 
-**第 1 步, 投影 (式 (5)–(6)).** $k_1=v_1=[1,0]$, $k_2=v_2=[0,1]$. 头 1 的 Query $q_2^{(1)}=x_2W_Q^{(1)}=[0,1]$; 头 2 的 $W_Q^{(2)}$ 交换了两列, $q_2^{(2)}=[1,0]$.
+**第 1 步, 投影 (式 (5)–(6)). ** $k_1=v_1=[1,0]$, $k_2=v_2=[0,1]$. 头 1 的 Query $q_2^{(1)}=x_2W_Q^{(1)}=[0,1]$; 头 2 的 $W_Q^{(2)}$ 交换了两列, $q_2^{(2)}=[1,0]$.
 
-**第 2 步, 打分和 softmax (式 (7)–(8)).** 头 1: $S_{2,1}=0$, $S_{2,2}=1$, 除以 $\sqrt{2}$ 得 $[0,\ 0.7071]$, $e^{0.7071}=2.0281$:
+**第 2 步, 打分和 softmax (式 (7)–(8)). ** 头 1: $S_{2,1}=0$, $S_{2,2}=1$, 除以 $\sqrt{2}$ 得 $[0,\ 0.7071]$, $e^{0.7071}=2.0281$:
 
 $$
-\alpha_{2,\cdot}^{(1)}=\left[\frac{1}{3.0281},\ \frac{2.0281}{3.0281}\right]=[0.330,\ 0.670]
+\alpha_{2, \cdot}^{(1)}=\left[\frac{1}{3.0281}, \ \frac{2.0281}{3.0281}\right]=[0.330, \ 0.670]
 $$
 
 头 2: $S_{2,1}=1$, $S_{2,2}=0$, 结果正好反过来, $\alpha_{2,\cdot}^{(2)}=[0.670,\ 0.330]$. 同样的 Key, 两个头因为 Query 投影不同, 一个偏向当前 token, 一个偏向前一个 token.
 
-**第 3 步, 聚合 (式 (9)).**
+**第 3 步, 聚合 (式 (9)). **
 
 $$
-o_2^{(1)} = 0.330\,[1,0] + 0.670\,[0,1] = [0.330,\ 0.670],\qquad
-o_2^{(2)} = [0.670,\ 0.330]
+o_2^{(1)} = 0.330\, [1, 0] + 0.670\, [0, 1] = [0.330, \ 0.670], \qquad
+o_2^{(2)} = [0.670, \ 0.330]
 $$
 
-**第 4 步, 输出投影 (式 (11)).** 取
+**第 4 步, 输出投影 (式 (11)). ** 取
 
 $$
 W_O=\begin{bmatrix} W_O^{(1)} \\ W_O^{(2)} \end{bmatrix}=\begin{bmatrix} 1&0&0&0 \\ 0&1&0&0 \\ 1&0&0&0 \\ 0&1&0&0 \end{bmatrix}
@@ -234,7 +234,7 @@ $$
 一层 MHA 的四个投影共有
 
 $$
-3\cdot d\cdot Hd_h + Hd_h\cdot d = 4\,d\,Hd_h \;\xrightarrow{\;Hd_h=d\;}\; 4d^2 \tag{15}
+3\cdot d\cdot Hd_h + Hd_h\cdot d = 4\, d\, Hd_h \; \xrightarrow{\; Hd_h=d\; }\; 4d^2 \tag{15}
 $$
 
 个参数. 与 $H$ 无关, 只要 $Hd_h$ 固定. 这就是原论文所说的「total computational cost is similar to that of single-head attention with full dimensionality」.
@@ -262,8 +262,8 @@ $$
 式 (3) 对输入行的置换是等变的: 把 $X$ 的行打乱, 输出的行按同样方式打乱, 每一行的值不变. 不注入位置, MHA 分不清「狗咬人」和「人咬狗」. 原论文在嵌入层加正弦位置编码:
 
 $$
-PE_{(pos,2i)} = \sin\!\big(pos/10000^{2i/d}\big),\qquad
-PE_{(pos,2i+1)} = \cos\!\big(pos/10000^{2i/d}\big) \tag{16}
+PE_{(pos, 2i)} = \sin\! \big(pos/10000^{2i/d}\big), \qquad
+PE_{(pos, 2i+1)} = \cos\! \big(pos/10000^{2i/d}\big) \tag{16}
 $$
 
 Table 3 (E) 行把它换成可学习位置嵌入, 结果几乎相同 (PPL 4.92, BLEU 25.7 对 25.8); 论文选正弦版是因为它可能外推到比训练更长的序列.
@@ -305,7 +305,7 @@ $$
 系数 2 对应 Key 和 Value. 以 Llama-2-7B 的配置为例: $N=32$, $H=32$, $d_h=128$, FP16 时 $s=2$. 每 token 每层 $2\times32\times128=8192$ 个元素; 全模型每 token $8192\times32\times2=524{,}288$ 字节, 即 512 KiB. 单条 4096 token 的序列:
 
 $$
-2 \times 32 \times 1 \times 4096 \times 32 \times 128 \times 2 = 2{,}147{,}483{,}648\ \text{字节} = 2\ \text{GiB} \tag{18}
+2 \times 32 \times 1 \times 4096 \times 32 \times 128 \times 2 = 2{, }147{, }483{, }648\ \text{字节} = 2\ \text{GiB} \tag{18}
 $$
 
 KV Cache 与 $B$, $T$ 都是线性关系. 服务端要同时跑几十条长序列时, 这一项很快超过 7B 模型自己约 13 GB 的 FP16 权重. 13 GB 约合 12.1 GiB, 只够放 6 条 4096 长度序列的缓存; 到第 7 条, 缓存总量 14 GiB 就比权重大了. 能放下多少条序列, 直接决定 batch 能开多大.
@@ -315,7 +315,7 @@ KV Cache 与 $B$, $T$ 都是线性关系. 服务端要同时跑几十条长序�
 Shazeer (2019) §2.4.1 对逐步解码做了一个量级分析. 设 batch 为 $b$, 生成 $n$ 个 token, 隐藏维 $d$, 并假设 $n\le d$. 这 $n$ 步的总乘加次数是 $\Theta(bnd^2)$, 总访存量是 $\Theta(bn^2d + nd^2)$: 前一项是每步把 $K, V$ 整个读一遍, 后一项是每步读一遍投影权重. 两者相除:
 
 $$
-\frac{\text{访存}}{\text{计算}} = \Theta\!\left(\frac{n}{d} + \frac{1}{b}\right) \tag{19}
+\frac{\text{访存}}{\text{计算}} = \Theta\! \left(\frac{n}{d} + \frac{1}{b}\right) \tag{19}
 $$
 
 对比之下, 训练时整段并行的比值是 $\Theta(1/k + 1/(bn))$, 远小于 1. 现代加速器的算力比显存带宽高约两个数量级 (Shazeer 原文: 「two orders of magnitude」), 只有访存与计算之比远小于 1 才能吃满算力. 式 (19) 里 $1/b$ 一项可以靠增大 batch 压下去, 前提是显存放得下; $n/d$ 一项来自每步重读 $K,V$, 序列一长就接近 1.

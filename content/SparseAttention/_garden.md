@@ -6,9 +6,9 @@ tags: ["Sparse Attention", "Long Context", "Efficient Attention"]
 ---
 # Sparse Attention · 稀疏注意力机制
 
-第一次算 MHA 的计算量和 KV 读取量, 我真的不太敢相信: **Prompt 从 4K 拉到 128K, 长度只多 32 倍, 完整分数配对却多了 1024 倍.** 2017 年的 Transformer 让每层每个 head 都拿自己的 Q, K, V, 当前 query 与所有历史 key 做点积, 再用 softmax 权重加权所有 value. Decode 虽然每步只有一个新 query, 却要把每层历史 K/V 再读一遍.
+第一次算 MHA 的计算量和 KV 读取量, 我真的不太敢相信: **Prompt 从 4K 拉到 128K, 长度只多 32 倍, 完整分数配对却多了 1024 倍. ** 2017 年的 Transformer 让每层每个 head 都拿自己的 Q, K, V, 当前 query 与所有历史 key 做点积, 再用 softmax 权重加权所有 value. Decode 虽然每步只有一个新 query, 却要把每层历史 K/V 再读一遍.
 
-后面近十年的主线, 其实一直在追问四件事: **这一层的 Q 从哪来, K/V 是谁算的, Prompt 在 Prefill 到底走哪些层, Decode 时显存到底读了哪几份状态.** 「复用」「压缩」「线性」「稀疏」这些词如果不能落到张量生产者, 消费者和生命周期上, 就还没解释清楚.
+后面近十年的主线, 其实一直在追问四件事: **这一层的 Q 从哪来, K/V 是谁算的, Prompt 在 Prefill 到底走哪些层, Decode 时显存到底读了哪几份状态. ** 「复用」「压缩」「线性」「稀疏」这些词如果不能落到张量生产者, 消费者和生命周期上, 就还没解释清楚.
 
 ## 一条从少存 KV 到少跑 Prompt 的时间线
 
@@ -44,11 +44,11 @@ tags: ["Sparse Attention", "Long Context", "Efficient Attention"]
 
 同月的 [DeepSeek-V4.1-Flash](https://arxiv.org/abs/2609.19969) 把 CED 与 CSA2 放到一起. 因果 encoder 处理 Prompt, 产生 decoder 后续读取的 memory; decoder 当前层仍用自己的输入 hidden state 计算 Q. CSA2 又把层分成 Full, Reindex, Reuse: Full 生产主 KV, indexer K 与候选, Reindex 读取同一主 KV, 但用当前层 query 重算索引; Reuse 继续沿用候选 positions. 这样, 多个消费者直接引用同一个生产者状态, 无须为每层复制主 KV. CED 省去 Prompt 在传统 decoder 路径中的逐层重演, CSA2 继续减少主 KV, 索引 K 与 top-k 结果的重复存算, FP4 则降低每个元素的字节数. 代价是层间表示必须对齐, 复用的候选可能陈旧, 服务状态机也更复杂.
 
-这条主线不是「新论文依次消灭旧论文」. MQA/GQA压head轴, MLA压每token表示, NSA/MoBA/DSA压可见token集合, KDA压成递推状态, HCA/CSA先压token再决定是否选择, HySparse2与CED/CSA2继续压层轴和Prefill执行路径. 它们可以叠加, 也可能互相冲突. 每看到「复用」, 都应该追问: **复用的是投影权重, 投影后的KV, indexer K, 还是最终top-k positions? 生产者是谁? 当前层自己的Q从哪来?**
+这条主线不是「新论文依次消灭旧论文」. MQA/GQA压head轴, MLA压每token表示, NSA/MoBA/DSA压可见token集合, KDA压成递推状态, HCA/CSA先压token再决定是否选择, HySparse2与CED/CSA2继续压层轴和Prefill执行路径. 它们可以叠加, 也可能互相冲突. 每看到「复用」, 都应该追问: **复用的是投影权重, 投影后的KV, indexer K, 还是最终top-k positions? 生产者是谁? 当前层自己的Q从哪来? **
 
 回到最初的成本问题. Transformer 把任意两个 token 之间的直接交互写成一个稠密矩阵. 训练要保存或重算中间量, Prefill要处理整段Prompt, Decode要逐步读取不断增长的KV cache. 于是「支持长上下文」同时受计算, 显存容量, 显存带宽, 通信和信息损失约束, 单个上下文窗口数字无法概括.
 
-**Sparse Attention 是对允许发生的 token 交互施加结构约束, 使实际计算的边集合远小于完整的 $n^2$ 条边.** 稀疏可以在训练前固定, 也可以由当前输入动态决定; 可以删去注意力分数, 也可以继续删 KV cache; 可以只在部分层使用, 也可以与全局 token, 局部窗口和低频稠密层组合. 不同方法共享「少算一些连接」这一表面特征, 却未必降低同一种成本.
+**Sparse Attention 是对允许发生的 token 交互施加结构约束, 使实际计算的边集合远小于完整的 $n^2$ 条边. ** 稀疏可以在训练前固定, 也可以由当前输入动态决定; 可以删去注意力分数, 也可以继续删 KV cache; 可以只在部分层使用, 也可以与全局 token, 局部窗口和低频稠密层组合. 不同方法共享「少算一些连接」这一表面特征, 却未必降低同一种成本.
 
 设第 $i$ 个 query 允许访问的 key 集合为 $N(i)$, 每个 head 的输出是
 
@@ -70,7 +70,7 @@ $q_i,k_j,v_j\in\mathbb{R}^{d_h}$ 分别是 query, key 和 value, $d_h$ 是单个
 
 一个二值 mask 把大部分 logits 改成负无穷, 并不自动节省计算. 若实现仍先完成稠密的 $QK^\top$, 再应用 mask, FLOPs, 访存和临时张量几乎没有下降. 可兑现的稀疏需要块化, 规则化或索引结构, 使 kernel 跳过无效块. 块太小会让索引, 分支和调度开销吞掉节省; 块太大又会计算许多逻辑上无效的位置.
 
-算法复杂度与硬件可实现性需要分开计算. 论文中的边数决定渐近上限, 块大小, 数据布局, head 维度, batch, 序列长度和硬件决定墙钟时间. **「稀疏率 90%」只描述 mask, 不等于吞吐提高 10 倍.**
+算法复杂度与硬件可实现性需要分开计算. 论文中的边数决定渐近上限, 块大小, 数据布局, head 维度, batch, 序列长度和硬件决定墙钟时间. **「稀疏率 90%」只描述 mask, 不等于吞吐提高 10 倍. **
 
 ## 2. 拓扑决定信息怎样传播
 
@@ -112,7 +112,7 @@ KV cache 压缩与 Sparse Attention 有交集, 但两者不相同. 淘汰方法�
 
 复杂度离不开原始假设, 实验数字也离不开任务, 模型规模和上下文长度. 硬件吞吐还会随 kernel, 精度, batch 和设备改变. 脱离这些条件, 单个 benchmark 的提升无法回答另一种负载是否也会受益.
 
-「某模型使用 Sparse Attention」至少包含一组可检验问题: 哪几层稀疏, mask 是静态还是动态, 每个 query 访问多少块, 训练与 decode 是否采用同一拓扑, KV 是否保留, 路由错误能否恢复, 实际 kernel 是否跳过了无效工作. **邻接关系, 状态生命周期和执行路径共同决定这个标签对应的真实设计.**
+「某模型使用 Sparse Attention」至少包含一组可检验问题: 哪几层稀疏, mask 是静态还是动态, 每个 query 访问多少块, 训练与 decode 是否采用同一拓扑, KV 是否保留, 路由错误能否恢复, 实际 kernel 是否跳过了无效工作. **邻接关系, 状态生命周期和执行路径共同决定这个标签对应的真实设计. **
 
 逻辑 mask 而没有对应 kernel, 只能证明模型结构成立; kernel 吞吐而没有长依赖质量, 只能证明执行效率. 模型证据与系统证据同时成立, 才足以判断方法能否用于真实长上下文负载.
 

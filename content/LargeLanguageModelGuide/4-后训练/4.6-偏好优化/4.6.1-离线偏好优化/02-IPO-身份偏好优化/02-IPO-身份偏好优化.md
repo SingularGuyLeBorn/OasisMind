@@ -19,7 +19,7 @@ excerpt: "IPO 把 ΨPO 里的映射 Ψ 取成恒等, 损失是把对数似然比
 标准 RLHF 依赖两层近似. 第一层: 成对偏好可以换成逐点奖励 (Elo 分), 由 Bradley-Terry 模型连接:
 
 $$
-p(y\succ y'|x)=\sigma\bigl(r(x,y)-r(x,y')\bigr).
+p(y\succ y'|x)=\sigma\bigl(r(x, y)-r(x, y')\bigr).
 \tag{1}
 $$
 
@@ -30,7 +30,7 @@ $$
 RLHF 学到奖励之后优化
 
 $$
-J(\pi)=\mathbb{E}_{\pi}[r(x,y)]-\tau\,D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
+J(\pi)=\mathbb{E}_{\pi}[r(x, y)]-\tau\, D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
 \tag{2}
 $$
 
@@ -38,7 +38,7 @@ $$
 
 $$
 \min_{\pi}
-\mathbb{E}_{(x,y_w,y_l)\sim\mathcal{D}}
+\mathbb{E}_{(x, y_w, y_l)\sim\mathcal{D}}
 \Bigl[
 -\log\sigma\Bigl(
 \tau\log\frac{\pi(y_w|x)}{\pi(y_l|x)}
@@ -56,15 +56,15 @@ $$
 
 $$
 \max_{\pi}
-\mathbb{E}_{x\sim\rho,\,y\sim\pi(\cdot|x),\,y'\sim\mu(\cdot|x)}
+\mathbb{E}_{x\sim\rho, \, y\sim\pi(\cdot|x), \, y'\sim\mu(\cdot|x)}
 \bigl[\Psi\bigl(p^*(y\succ y'|x)\bigr)\bigr]
--\tau\,D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
+-\tau\, D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
 \tag{4}
 $$
 
 $y$ 来自正在学的策略, $y'$ 来自行为策略. 被最大化的量是偏好概率经过 $\Psi$ 后的期望. 下文省略 $x$, 所有结论对每个 $x\in\mathrm{Supp}(\rho)$ 分别成立.
 
-**命题 1.** 若 $\Psi(q)=\log(q/(1-q))$, 且 $p^*$ 服从 Bradley-Terry, 则式 (4), 式 (2) 和 DPO 总体目标的最优策略相同. 证明是一步代数: $\Psi(\sigma(r(y)-r(y')))=r(y)-r(y')$, 对 $y'\sim\mu$ 取期望得到 $r(y)-\mathbb{E}_{y'\sim\mu}[r(y')]$, 与式 (2) 的奖励只差一个与 $\pi$ 无关的常数. DPO 与式 (2) 同最优由 Rafailov 等给出. 附录 B 的命题 4 进一步说明: 即使 $p^*$ 不服从 Bradley-Terry, 只要 BT 损失存在有限最小点, DPO 和「先拟合 BT 奖励再优化式 (2)」的最优策略仍然相同. 这个前提排除了奖励必须取到 $\pm\infty$ 的情形.
+**命题 1. ** 若 $\Psi(q)=\log(q/(1-q))$, 且 $p^*$ 服从 Bradley-Terry, 则式 (4), 式 (2) 和 DPO 总体目标的最优策略相同. 证明是一步代数: $\Psi(\sigma(r(y)-r(y')))=r(y)-r(y')$, 对 $y'\sim\mu$ 取期望得到 $r(y)-\mathbb{E}_{y'\sim\mu}[r(y')]$, 与式 (2) 的奖励只差一个与 $\pi$ 无关的常数. DPO 与式 (2) 同最优由 Rafailov 等给出. 附录 B 的命题 4 进一步说明: 即使 $p^*$ 不服从 Bradley-Terry, 只要 BT 损失存在有限最小点, DPO 和「先拟合 BT 奖励再优化式 (2)」的最优策略仍然相同. 这个前提排除了奖励必须取到 $\pm\infty$ 的情形.
 
 命题 4 的证明利用了奖励与策略之间的对应. 对任意奖励 $r$, 式 (2) 的最优策略是 $\pi^*_r\propto\pi_{\mathrm{ref}}\exp(\tau^{-1}r)$, 反过来 $r(x,y)=\tau\log(\pi^*_r(y|x)/\pi_{\mathrm{ref}}(y|x))$ 加上任意只依赖 $x$ 的项. 把这个关系代进 BT 损失, 得到的正好是 DPO 总体损失在 $\pi^*_r$ 处的值. 映射 $r\mapsto\pi^*_r$ 是满射, 所以两个最优化问题的最优点一一对应: 若 $\pi^*_r$ 对 DPO 并非最优, 就存在 $\pi'$ 的 DPO 损失更低, 它对应的 $r'=\tau\log(\pi'/\pi_{\mathrm{ref}})$ 的 BT 损失也更低, 与 $r$ 最优矛盾. 反方向同理.
 
@@ -109,7 +109,7 @@ logit 是高度非线性的变换. 偏好从 0.99 提高到 0.999, logit 增加�
 问题来自 $\Psi$ 无界加上没有显式奖励模型. 论文因此选有界的 $\Psi$, 最自然的是恒等映射. 式 (4) 变成
 
 $$
-\max_{\pi}\ p^*_{\rho}(\pi\succ\mu)-\tau\,D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
+\max_{\pi}\ p^*_{\rho}(\pi\succ\mu)-\tau\, D_{\mathrm{KL}}(\pi\Vert\pi_{\mathrm{ref}}).
 \tag{6}
 $$
 
@@ -121,7 +121,7 @@ $$
 
 ### 3.1. 根寻找方程与唯一性
 
-**根寻找方程.** 由式 (5), 对任意 $y,y'\in\mathrm{Supp}(\pi_{\mathrm{ref}})$,
+**根寻找方程. ** 由式 (5), 对任意 $y,y'\in\mathrm{Supp}(\pi_{\mathrm{ref}})$,
 
 $$
 \frac{\pi^*(y)}{\pi^*(y')}
@@ -133,29 +133,29 @@ $$
 对任意策略 $\pi$ 定义
 
 $$
-h_{\pi}(y,y')
-=\log\frac{\pi(y)\,\pi_{\mathrm{ref}}(y')}{\pi(y')\,\pi_{\mathrm{ref}}(y)}
+h_{\pi}(y, y')
+=\log\frac{\pi(y)\, \pi_{\mathrm{ref}}(y')}{\pi(y')\, \pi_{\mathrm{ref}}(y)}
 =\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)}-\log\frac{\pi(y')}{\pi_{\mathrm{ref}}(y')}.
 \tag{8}
 $$
 
 式 (7) 两边取对数得到 $h^*(y,y')=\tau^{-1}(g(y)-g(y'))$. 训练的目标就是让当前策略满足 $h_\pi(y,y')=\tau^{-1}(g(y)-g(y'))$. 恒等映射下右端是 $\tau^{-1}(p^*(y\succ\mu)-p^*(y'\succ\mu))$.
 
-**总体损失.** 把所有方程合成一个最小二乘问题:
+**总体损失. ** 把所有方程合成一个最小二乘问题:
 
 $$
-L(\pi)=\mathbb{E}_{y,y'\sim\mu}
+L(\pi)=\mathbb{E}_{y, y'\sim\mu}
 \Bigl[
-\Bigl(h_{\pi}(y,y')-\frac{p^*(y\succ\mu)-p^*(y'\succ\mu)}{\tau}\Bigr)^2
+\Bigl(h_{\pi}(y, y')-\frac{p^*(y\succ\mu)-p^*(y'\succ\mu)}{\tau}\Bigr)^2
 \Bigr].
 \tag{9}
 $$
 
 $\pi^*$ 让每一项为 0, 所以 $L(\pi^*)=0$, 是全局最小.
 
-**定理 2 (唯一性).** 若 $\mathrm{Supp}(\mu)=\mathrm{Supp}(\pi_{\mathrm{ref}})$, 并在支撑与 $\mu$ 相同的策略集合 $\Pi$ 里搜索, 则 $L$ 在 $\Pi$ 上只有一个局部最小, 也就是全局最小 $\pi^*$. 证明把 $\pi$ 写成 softmax logits $s\in\mathbb{R}^J$, $J=\mathrm{Supp}(\mu)$. $L$ 关于 $s$ 是二次函数, 二次部分为 $\sum_{y,y'\in J}\mu(y)\mu(y')(s(y)-s(y'))^2$, 半正定, 所以凸, 局部最小都是全局最小. 二次型不增加的唯一方向是 $(1,\dots,1)$, 沿这个方向平移 logits 不改变 softmax 后的策略. 因此在策略空间里最小点唯一.
+**定理 2 (唯一性). ** 若 $\mathrm{Supp}(\mu)=\mathrm{Supp}(\pi_{\mathrm{ref}})$, 并在支撑与 $\mu$ 相同的策略集合 $\Pi$ 里搜索, 则 $L$ 在 $\Pi$ 上只有一个局部最小, 也就是全局最小 $\pi^*$. 证明把 $\pi$ 写成 softmax logits $s\in\mathbb{R}^J$, $J=\mathrm{Supp}(\mu)$. $L$ 关于 $s$ 是二次函数, 二次部分为 $\sum_{y,y'\in J}\mu(y)\mu(y')(s(y)-s(y'))^2$, 半正定, 所以凸, 局部最小都是全局最小. 二次型不增加的唯一方向是 $(1,\dots,1)$, 沿这个方向平移 logits 不改变 softmax 后的策略. 因此在策略空间里最小点唯一.
 
-**支撑不重合的反例 (附录 A.2).** 单个状态, 三个动作 $y_1,y_2,y_3$. $\pi_{\mathrm{ref}}$ 在三个动作上均匀, $\mu$ 只在 $y_1,y_2$ 上各放 $1/2$. 此时损失只约束 $\pi(y_1)/\pi(y_2)$:
+**支撑不重合的反例 (附录 A.2). ** 单个状态, 三个动作 $y_1,y_2,y_3$. $\pi_{\mathrm{ref}}$ 在三个动作上均匀, $\mu$ 只在 $y_1,y_2$ 上各放 $1/2$. 此时损失只约束 $\pi(y_1)/\pi(y_2)$:
 
 $$
 L(\pi)=2\Bigl(\tau^{-1}\bigl(p^*(y_1\succ\mu)-p^*(y_2\succ\mu)\bigr)-\log\frac{\pi(y_1)}{\pi(y_2)}\Bigr)^2.
@@ -166,20 +166,20 @@ $$
 
 ### 3.2. 从伯努利标签到 IPO 损失
 
-**采样损失 (命题 3).** 式 (9) 的右端含 $p^*(y\succ\mu)$, 数据里没有. 论文用伯努利标签替换它:
+**采样损失 (命题 3). ** 式 (9) 的右端含 $p^*(y\succ\mu)$, 数据里没有. 论文用伯努利标签替换它:
 
 $$
-\mathbb{E}_{y,y'\sim\mu}\Bigl[\bigl(h_{\pi}(y,y')-\tau^{-1}I(y,y')\bigr)^2\Bigr].
+\mathbb{E}_{y, y'\sim\mu}\Bigl[\bigl(h_{\pi}(y, y')-\tau^{-1}I(y, y')\bigr)^2\Bigr].
 \tag{11}
 $$
 
 命题 3 证明式 (11) 与式 (9) 只差一个与 $\pi$ 无关的常数. 这一步需要证明: 给定 $(y,y')$ 时, $I(y,y')$ 的条件期望是 $p^*(y\succ y')$, 与式 (9) 括号里的 $p^*(y\succ\mu)-p^*(y'\succ\mu)$ 一般不相等. 证明比较两边平方展开后的交叉项, 用到两条结构: $h_\pi$ 对 $y$ 和 $y'$ 加性可分; $y,y'$ 独立同分布于 $\mu$, 且 $\mathbb{E}_{y\sim\mu}[p^*(y\succ\mu)]=1/2$. 记 $\pi_y=\log\pi(y)$, $\pi^{\mathrm{R}}_y=\log\pi_{\mathrm{ref}}(y)$, $p_y=p^*(y\succ\mu)$, 两边的交叉项都化成 $\mathbb{E}_{y\sim\mu}[(2p_y-1)(\pi_y-\pi^{\mathrm{R}}_y)]$. 左边还要用 $\mathbb{E}_{y'\sim\mu}I(y,y')=p_y$ 和 $\mathbb{E}_{y\sim\mu}I(y,y')=1-p_{y'}$.
 
-**经验损失.** 数据集 $\mathcal{D}$ 里每条 $(y_w,y_l)$ 给式 (11) 贡献两项: $(y,y',I)=(y_w,y_l,1)$ 和 $(y_l,y_w,0)$. 论文指出利用这个对称性可以降低损失的方差. 由 $h_\pi(y_l,y_w)=-h_\pi(y_w,y_l)$,
+**经验损失. ** 数据集 $\mathcal{D}$ 里每条 $(y_w,y_l)$ 给式 (11) 贡献两项: $(y,y',I)=(y_w,y_l,1)$ 和 $(y_l,y_w,0)$. 论文指出利用这个对称性可以降低损失的方差. 由 $h_\pi(y_l,y_w)=-h_\pi(y_w,y_l)$,
 
 $$
 \frac12\mathbb{E}_{\mathcal{D}}
-\Bigl[\bigl(h_{\pi}(y_w,y_l)-\tau^{-1}\bigr)^2+h_{\pi}(y_w,y_l)^2\Bigr],
+\Bigl[\bigl(h_{\pi}(y_w, y_l)-\tau^{-1}\bigr)^2+h_{\pi}(y_w, y_l)^2\Bigr],
 \tag{12}
 $$
 
@@ -187,8 +187,8 @@ $$
 
 $$
 \mathcal{L}_{\mathrm{IPO}}
-=\mathbb{E}_{(x,y_w,y_l)\sim\mathcal{D}}
-\Bigl[\Bigl(h_{\theta}(y_w,y_l)-\frac{\tau^{-1}}{2}\Bigr)^2\Bigr],
+=\mathbb{E}_{(x, y_w, y_l)\sim\mathcal{D}}
+\Bigl[\Bigl(h_{\theta}(y_w, y_l)-\frac{\tau^{-1}}{2}\Bigr)^2\Bigr],
 \tag{13}
 $$
 
@@ -217,11 +217,11 @@ $$
 
 ### 4.1. 平方展开与梯度对比
 
-**常数怎么消掉.** 记 $h=h_\theta(y_w,y_l)$, $a=\tau^{-1}$. 式 (12) 括号内是 $\frac12[(h-a)^2+h^2]=h^2-ah+\frac12a^2$. 式 (13) 括号内是 $(h-a/2)^2=h^2-ah+\frac14a^2$. 两者只差 $\frac14a^2$, 与 $\theta$ 无关, 最小点相同. 目标值 $a/2$ 是两个回归标签 $0$ 和 $\tau^{-1}$ 的中点, 来自每条偏好对的对称使用.
+**常数怎么消掉. ** 记 $h=h_\theta(y_w,y_l)$, $a=\tau^{-1}$. 式 (12) 括号内是 $\frac12[(h-a)^2+h^2]=h^2-ah+\frac12a^2$. 式 (13) 括号内是 $(h-a/2)^2=h^2-ah+\frac14a^2$. 两者只差 $\frac14a^2$, 与 $\theta$ 无关, 最小点相同. 目标值 $a/2$ 是两个回归标签 $0$ 和 $\tau^{-1}$ 的中点, 来自每条偏好对的对称使用.
 
-**损失值.** 取 $\tau=0.1$, 目标值为 $5$. $h=0$ 时损失 $25$; $h=5$ 时损失 $0$; $h=10$ 时损失又回到 $25$. 同样 $\tau=0.1$ 下 DPO 的 $-\log\sigma(\tau h)$: $h=0$ 时 $\log 2\approx0.693$, $h=10$ 时 $-\log\sigma(1)\approx0.313$, $h=50$ 时 $-\log\sigma(5)\approx0.0067$, 单调下降, 在有限 $h$ 处没有最小点.
+**损失值. ** 取 $\tau=0.1$, 目标值为 $5$. $h=0$ 时损失 $25$; $h=5$ 时损失 $0$; $h=10$ 时损失又回到 $25$. 同样 $\tau=0.1$ 下 DPO 的 $-\log\sigma(\tau h)$: $h=0$ 时 $\log 2\approx0.693$, $h=10$ 时 $-\log\sigma(1)\approx0.313$, $h=50$ 时 $-\log\sigma(5)\approx0.0067$, 单调下降, 在有限 $h$ 处没有最小点.
 
-**梯度.** IPO 对 $h$ 的导数是 $2(h-\tau^{-1}/2)$; DPO 是 $-\tau\,\sigma(-\tau h)$. 仍取 $\tau=0.1$:
+**梯度. ** IPO 对 $h$ 的导数是 $2(h-\tau^{-1}/2)$; DPO 是 $-\tau\,\sigma(-\tau h)$. 仍取 $\tau=0.1$:
 
 | $h$ | IPO 导数 $2(h-5)$ | DPO 导数 $-0.1\,\sigma(-0.1h)$ |
 |---|---|---|
@@ -238,24 +238,24 @@ $$
 
 两种损失的梯度尺度相差很大, 这组数字说明的是方向和驻点, 学习率需要分别调.
 
-**$\tau$ 与目标值.** $\tau=0.1$ 时目标值 $5$; $\tau=1$ 时 $0.5$; $\tau=10$ 时 $0.05$. Hugging Face TRL 的 `DPOTrainer` 提供 `loss_type="ipo"`, 文档写明此时 `beta` 表示论文里的 $\tau$, `beta` 默认值为 $0.1$. 直接沿用默认值, 对应的目标是对数比之差 $5$ nat.
+**$\tau$ 与目标值. ** $\tau=0.1$ 时目标值 $5$; $\tau=1$ 时 $0.5$; $\tau=10$ 时 $0.05$. Hugging Face TRL 的 `DPOTrainer` 提供 `loss_type="ipo"`, 文档写明此时 `beta` 表示论文里的 $\tau$, `beta` 默认值为 $0.1$. 直接沿用默认值, 对应的目标是对数比之差 $5$ nat.
 
 语言模型里 $\log\pi(y|x)$ 是整条序列各 token 对数概率之和, $h_\theta$ 也是序列级的量. 目标值 $5$ nat 摊到一条 200 token 的回复上, 平均每个 token 的对数比之差只有 $0.025$ nat; 摊到 20 token 的短回复上是 $0.25$ nat. 同一个 $\tau$ 对长短回复的约束强度因此不同. 论文只在三动作老虎机上做实验, 没有讨论序列长度对 $\tau$ 选取的影响; 这段换算是按式 (13)(14) 做的算术.
 
 ### 4.2. 两动作闭式解与命题 3 的验证
 
-**两动作闭式解 (论文 5.3.1 节).** 两个动作, $p^*(y_1\succ y_2)=1$, $\pi_{\mathrm{ref}}=\mu$ 均匀. 2.1 节已给出 DPO 的最优是 $(1,0)$, 与 $\tau$ 无关. IPO 这边, $p^*(y_1\succ\mu)=\frac12\cdot\frac12+\frac12\cdot1=3/4$ (与自身比较按 $1/2$ 计), $p^*(y_2\succ\mu)=1/4$. 代入式 (5):
+**两动作闭式解 (论文 5.3.1 节). ** 两个动作, $p^*(y_1\succ y_2)=1$, $\pi_{\mathrm{ref}}=\mu$ 均匀. 2.1 节已给出 DPO 的最优是 $(1,0)$, 与 $\tau$ 无关. IPO 这边, $p^*(y_1\succ\mu)=\frac12\cdot\frac12+\frac12\cdot1=3/4$ (与自身比较按 $1/2$ 计), $p^*(y_2\succ\mu)=1/4$. 代入式 (5):
 
 $$
-\pi^*(y_1)=\frac{e^{0.75\tau^{-1}}}{e^{0.75\tau^{-1}}+e^{0.25\tau^{-1}}}=\sigma(0.5\,\tau^{-1}),
+\pi^*(y_1)=\frac{e^{0.75\tau^{-1}}}{e^{0.75\tau^{-1}}+e^{0.25\tau^{-1}}}=\sigma(0.5\, \tau^{-1}),
 \qquad
-\pi^*(y_2)=\sigma(-0.5\,\tau^{-1}).
+\pi^*(y_2)=\sigma(-0.5\, \tau^{-1}).
 \tag{15}
 $$
 
 $\tau\to+\infty$ 时 $\pi^*$ 回到均匀; $\tau\to0$ 时 $\pi^*(y_1)\to1$. 按式 (15) 算几个点: $\tau=0.1$ 时 $\sigma(5)\approx0.993$; $\tau=0.5$ 时 $\sigma(1)\approx0.731$; $\tau=1$ 时 $\sigma(0.5)\approx0.622$; $\tau=10$ 时 $\sigma(0.05)\approx0.512$. 均匀参考下 $h^*(y_1,y_2)=\log(\pi^*(y_1)/\pi^*(y_2))=0.5\,\tau^{-1}$, 正好等于式 (13) 的目标值.
 
-**在同一例子上验证命题 3.** 记 $h=h_\pi(y_1,y_2)$. $y,y'$ 从均匀 $\mu$ 独立抽取, 四种组合各占 $1/4$; 自己与自己比较时 $h=0$, $p^*=1/2$.
+**在同一例子上验证命题 3. ** 记 $h=h_\pi(y_1,y_2)$. $y,y'$ 从均匀 $\mu$ 独立抽取, 四种组合各占 $1/4$; 自己与自己比较时 $h=0$, $p^*=1/2$.
 
 - 总体损失式 (9): $(y_1,y_1)$ 和 $(y_2,y_2)$ 两项的目标都是 0, 损失为 0; $(y_1,y_2)$ 的目标是 $(3/4-1/4)/\tau=0.5\tau^{-1}$, $(y_2,y_1)$ 是它的相反数. 合计 $L=\frac12(h-0.5\tau^{-1})^2=\frac12h^2-\frac{h}{2\tau}+\frac{1}{8\tau^2}$.
 - 采样损失式 (11): 自比较时 $I$ 以 $1/2$ 概率为 1, 每项期望 $\frac{1}{2\tau^2}$; $(y_1,y_2)$ 时 $I=1$, 损失 $(h-\tau^{-1})^2$; $(y_2,y_1)$ 时 $I=0$, 损失 $h^2$. 合计 $\frac14\bigl[\frac{1}{\tau^2}+(h-\tau^{-1})^2+h^2\bigr]=\frac12h^2-\frac{h}{2\tau}+\frac{1}{2\tau^2}$.
@@ -264,7 +264,7 @@ $\tau\to+\infty$ 时 $\pi^*$ 回到均匀; $\tau\to0$ 时 $\pi^*(y_1)\to1$. 按�
 
 ### 4.3. 全序与循环数据的经验最优解
 
-**全序数据.** 下面用式 (13) 手算 4.4 节 $\mathcal{D}_1$ 的极限解. 这是本文的推导, 论文正文没有报告这组数值. $\pi_{\mathrm{ref}}$ 均匀时 $h_\theta$ 就是 logits 之差. 记 $u=\theta_a-\theta_b$, $v=\theta_b-\theta_c$, $t=\tau^{-1}/2$. 三条偏好 $(y_a,y_b),(y_b,y_c),(y_a,y_c)$ 的损失和为
+**全序数据. ** 下面用式 (13) 手算 4.4 节 $\mathcal{D}_1$ 的极限解. 这是本文的推导, 论文正文没有报告这组数值. $\pi_{\mathrm{ref}}$ 均匀时 $h_\theta$ 就是 logits 之差. 记 $u=\theta_a-\theta_b$, $v=\theta_b-\theta_c$, $t=\tau^{-1}/2$. 三条偏好 $(y_a,y_b),(y_b,y_c),(y_a,y_c)$ 的损失和为
 
 $$
 (u-t)^2+(v-t)^2+(u+v-t)^2.
@@ -287,7 +287,7 @@ $$
 
 同样的数据用 DPO 损失 $-\log\sigma(\tau u)-\log\sigma(\tau v)-\log\sigma(\tau(u+v))$, 三项都随 $u,v$ 增大单调下降, 没有有限最小点, 优化会让 $u,v\to+\infty$, $\pi(y_a)\to1$, 与 $\tau$ 无关. 这与论文对 Fig. 1 的描述一致.
 
-**循环数据.** 再看 $\mathcal{D}_2=\{(y_a,y_b),(y_b,y_c),(y_c,y_a)\}$. 第三条偏好的对数比之差是 $\theta_c-\theta_a=-(u+v)$, IPO 损失为 $(u-t)^2+(v-t)^2+(-u-v-t)^2$. 对 $u$ 求导得 $4u+2v=0$, 对 $v$ 求导得 $2u+4v=0$, 唯一解 $u=v=0$, 也就是均匀策略. DPO 损失 $-\log\sigma(\tau u)-\log\sigma(\tau v)-\log\sigma(-\tau(u+v))$ 是凸函数, 在 $u=v=0$ 处两个偏导都等于 $-\tau/2+\tau/2=0$, 最优也是均匀策略. 循环偏好里没有传递的赢家, 两种损失都停在参考策略上. 这一段同样是本文的推导.
+**循环数据. ** 再看 $\mathcal{D}_2=\{(y_a,y_b),(y_b,y_c),(y_c,y_a)\}$. 第三条偏好的对数比之差是 $\theta_c-\theta_a=-(u+v)$, IPO 损失为 $(u-t)^2+(v-t)^2+(-u-v-t)^2$. 对 $u$ 求导得 $4u+2v=0$, 对 $v$ 求导得 $2u+4v=0$, 唯一解 $u=v=0$, 也就是均匀策略. DPO 损失 $-\log\sigma(\tau u)-\log\sigma(\tau v)-\log\sigma(-\tau(u+v))$ 是凸函数, 在 $u=v=0$ 处两个偏导都等于 $-\tau/2+\tau/2=0$, 最优也是均匀策略. 循环偏好里没有传递的赢家, 两种损失都停在参考策略上. 这一段同样是本文的推导.
 
 ### 4.4. 三动作玩具实验
 
@@ -299,12 +299,12 @@ $$
 - 每组超参 10 个随机种子, 报均值和 95% 置信区间.
 - 实现用 Flax, 优化器来自 Optax, 在 4 核 32GB 内存的云虚拟机上运行.
 
-**$\mathcal{D}_1$: IPO 避免贪心策略 (论文 Fig. 1).** 每个动作对各采一次, 共 3 条偏好. 由于成对偏好的对称性, 不计动作置换只有两种结果: 全序 $\mathcal{D}_1=\{(y_a,y_b),(y_b,y_c),(y_a,y_c)\}$ 和循环 $\mathcal{D}_2=\{(y_a,y_b),(y_b,y_c),(y_c,y_a)\}$. 论文只看全序 $\mathcal{D}_1$. 读数:
+**$\mathcal{D}_1$: IPO 避免贪心策略 (论文 Fig. 1). ** 每个动作对各采一次, 共 3 条偏好. 由于成对偏好的对称性, 不计动作置换只有两种结果: 全序 $\mathcal{D}_1=\{(y_a,y_b),(y_b,y_c),(y_a,y_c)\}$ 和循环 $\mathcal{D}_2=\{(y_a,y_b),(y_b,y_c),(y_c,y_a)\}$. 论文只看全序 $\mathcal{D}_1$. 读数:
 
 - DPO 在扫过的所有 $\tau$ 下都收敛到确定性策略, 概率全部集中到数据中胜出的 $y_a$. 正则项再强, 参考策略也被忽略. 论文的解释是 $y_a$ 严格压过其余动作, DPO 损失一直推高它的似然, 直到概率饱和.
 - IPO 在正则强时不变成贪心策略, 三个动作的概率随 $\tau$ 保持在 $\pi_{\mathrm{ref}}$ 附近.
 
-**$\mathcal{D}_3$: IPO 不排除动作 (论文 Fig. 2).** 数据集 $\mathcal{D}_3=\{(y_a,y_b),(y_b,y_a)\}$, 涉及 $y_c$ 的对完全没有观察到. 论文的动机是: 某个动作在数据里一次都没赢过时, DPO 会把它的概率压到 0, 与 $\tau$ 无关. 与 $\mathcal{D}_1$ 相比, 这里只有一个概率被扭曲, 但这种情况在真实数据里更常见: 动作空间大, 数据集小, 很多动作只被采到一两次, 很可能一次胜利都没有. 没有它们的表现数据, 稳妥的做法是让 $\pi$ 留在 $\pi_{\mathrm{ref}}$ 附近. 读数:
+**$\mathcal{D}_3$: IPO 不排除动作 (论文 Fig. 2). ** 数据集 $\mathcal{D}_3=\{(y_a,y_b),(y_b,y_a)\}$, 涉及 $y_c$ 的对完全没有观察到. 论文的动机是: 某个动作在数据里一次都没赢过时, DPO 会把它的概率压到 0, 与 $\tau$ 无关. 与 $\mathcal{D}_1$ 相比, 这里只有一个概率被扭曲, 但这种情况在真实数据里更常见: 动作空间大, 数据集小, 很多动作只被采到一两次, 很可能一次胜利都没有. 没有它们的表现数据, 稳妥的做法是让 $\pi$ 留在 $\pi_{\mathrm{ref}}$ 附近. 读数:
 
 - DPO 在所有正则强度下都忽略先验 $\pi_{\mathrm{ref}}$.
 - IPO 对未观察动作的概率随 $\tau$ 逐步变化, 不会直接压到 0.

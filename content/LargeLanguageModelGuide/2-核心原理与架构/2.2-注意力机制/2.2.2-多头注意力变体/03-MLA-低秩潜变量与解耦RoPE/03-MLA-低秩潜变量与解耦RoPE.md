@@ -50,7 +50,7 @@ GQA-8 在 MMLU 上比 MHA 低 4 个点, C-Eval 低 5.2 个点. 这组结果说�
 MHA 的基线 (论文式 (1)–(8)) 写成行向量形式是
 
 $$
-q_t=h_tW^Q,\quad k_t=h_tW^K,\quad v_t=h_tW^V,\qquad W^Q,W^K,W^V\in\mathbb{R}^{d\times n_hd_h} \tag{1}
+q_t=h_tW^Q, \quad k_t=h_tW^K, \quad v_t=h_tW^V, \qquad W^Q, W^K, W^V\in\mathbb{R}^{d\times n_hd_h} \tag{1}
 $$
 
 每个头取其中第 $i$ 段 $d_h$ 维, 每 token 每层要缓存 $k_t, v_t$ 共 $2n_hd_h$ 个元素.
@@ -62,17 +62,17 @@ $$
 ### Key 和 Value 的联合低秩压缩
 
 $$
-c_t^{KV}=h_tW^{DKV},\qquad W^{DKV}\in\mathbb{R}^{d\times d_c} \tag{2}
+c_t^{KV}=h_tW^{DKV}, \qquad W^{DKV}\in\mathbb{R}^{d\times d_c} \tag{2}
 $$
 
 $$
-k_t^C=c_t^{KV}W^{UK},\qquad v_t^C=c_t^{KV}W^{UV},\qquad W^{UK},W^{UV}\in\mathbb{R}^{d_c\times n_hd_h} \tag{3}
+k_t^C=c_t^{KV}W^{UK}, \qquad v_t^C=c_t^{KV}W^{UV}, \qquad W^{UK}, W^{UV}\in\mathbb{R}^{d_c\times n_hd_h} \tag{3}
 $$
 
 $c_t^{KV}$ 是压缩后的潜变量, 上标 $D$ 表示下投影 (down), $U$ 表示上投影 (up), $C$ 表示内容 (content). 第 $i$ 个头的 Key 和 Value 是
 
 $$
-k_{t,i}^C=c_t^{KV}W_i^{UK},\qquad v_{t,i}^C=c_t^{KV}W_i^{UV},\qquad W_i^{UK},W_i^{UV}\in\mathbb{R}^{d_c\times d_h} \tag{4}
+k_{t, i}^C=c_t^{KV}W_i^{UK}, \qquad v_{t, i}^C=c_t^{KV}W_i^{UV}, \qquad W_i^{UK}, W_i^{UV}\in\mathbb{R}^{d_c\times d_h} \tag{4}
 $$
 
 $W_i^{UK}$ 是 $W^{UK}$ 的第 $i$ 段列. 「联合」指 Key 和 Value 共用同一个 $c_t^{KV}$. 如果分开压缩, Key 压到 $d_k'$ 维, Value 压到 $d_v'$ 维, 缓存就是 $d_k'+d_v'$; 联合压缩时一个 $d_c$ 维向量同时服务两边. DeepSeek-V2 里 512 维的 $c_t^{KV}$ 要生成 16384 维的 Key 和 16384 维的 Value. MHA 里 Key 和 Value 本来也都是同一个 $h_t$ 的线性函数, 联合压缩只是在 $h_t$ 和它们之间多加了一个共同的瓶颈.
@@ -96,7 +96,7 @@ $W_i^{UK}$ 是 $W^{UK}$ 的第 $i$ 段列. 「联合」指 Key 和 Value 共用�
 **Query 的低秩压缩**
 
 $$
-c_t^Q=h_tW^{DQ},\qquad q_t^C=c_t^QW^{UQ},\qquad W^{DQ}\in\mathbb{R}^{d\times d_c'},\ W^{UQ}\in\mathbb{R}^{d_c'\times n_hd_h} \tag{5}
+c_t^Q=h_tW^{DQ}, \qquad q_t^C=c_t^QW^{UQ}, \qquad W^{DQ}\in\mathbb{R}^{d\times d_c'}, \ W^{UQ}\in\mathbb{R}^{d_c'\times n_hd_h} \tag{5}
 $$
 
 Query 不进缓存, 压缩它不会减少 KV Cache. 论文给出的理由是减少训练时的激活显存: $c_t^Q$ 只有 1536 维, 反向传播需要保存的中间量比 $n_hd_h=16384$ 维的 $q_t$ 小得多. DeepSeek-V2-Lite (27 层, 16 头, $d_c=512$, $d_h^R=64$) 没有压缩 Query, 说明这一步对 MLA 不是必需的.
@@ -126,13 +126,13 @@ Query 不进缓存, 压缩它不会减少 KV Cache. 论文给出的理由是减�
 DeepSeek-V2 沿用了 DeepSeek 67B 的 RoPE, 所以必须让低秩压缩和 RoPE 共存. RoPE 在第 $t$ 个位置把 Query 或 Key 乘上一个正交旋转矩阵 $R_t$, 满足 $R_tR_j^\top=R_{t-j}$, 打分只依赖相对位置 $t-j$ (见 [2.1.4 位置编码](../../../2.1-深度学习基础组件/2.1.4-位置编码/2.1.4-位置编码.md)). 假设直接对内容 Query 和内容 Key 施加 RoPE:
 
 $$
-q_{t,i}=c_t^QW_i^{UQ}R_t,\qquad k_{j,i}=c_j^{KV}W_i^{UK}R_j \tag{6}
+q_{t, i}=c_t^QW_i^{UQ}R_t, \qquad k_{j, i}=c_j^{KV}W_i^{UK}R_j \tag{6}
 $$
 
 第 $i$ 个头对第 $j$ 个位置的打分是
 
 $$
-q_{t,i}k_{j,i}^\top=c_t^Q\,W_i^{UQ}\,R_tR_j^\top\,(W_i^{UK})^\top\,(c_j^{KV})^\top=c_t^Q\,\underbrace{W_i^{UQ}R_{t-j}(W_i^{UK})^\top}_{\text{随 }t-j\text{ 变化}}\,(c_j^{KV})^\top \tag{7}
+q_{t, i}k_{j, i}^\top=c_t^Q\, W_i^{UQ}\, R_tR_j^\top\, (W_i^{UK})^\top\, (c_j^{KV})^\top=c_t^Q\, \underbrace{W_i^{UQ}R_{t-j}(W_i^{UK})^\top}_{\text{随 }t-j\text{ 变化}}\, (c_j^{KV})^\top \tag{7}
 $$
 
 没有 RoPE 时, 中间那段是固定的 $W_i^{UQ}(W_i^{UK})^\top$, 可以预先乘好, 推理时 Query 乘上它就能直接和缓存里的 $c_j^{KV}$ 做点积. 有了 RoPE, 中间夹着 $R_{t-j}$. 矩阵乘法不满足交换律, $R_{t-j}$ 不能移到两边, 而 $t-j$ 对每个历史位置都不同, 无法用一个固定矩阵代替.
@@ -152,19 +152,19 @@ $$
 解耦的做法是让内容部分完全不带位置信息, 另外开一小段维度专门承载 RoPE (论文式 (14)–(19)):
 
 $$
-q_t^R=\mathrm{RoPE}\!\left(c_t^QW^{QR}\right),\qquad W^{QR}\in\mathbb{R}^{d_c'\times n_hd_h^R} \tag{8}
+q_t^R=\mathrm{RoPE}\! \left(c_t^QW^{QR}\right), \qquad W^{QR}\in\mathbb{R}^{d_c'\times n_hd_h^R} \tag{8}
 $$
 
 $$
-k_t^R=\mathrm{RoPE}\!\left(h_tW^{KR}\right),\qquad W^{KR}\in\mathbb{R}^{d\times d_h^R} \tag{9}
+k_t^R=\mathrm{RoPE}\! \left(h_tW^{KR}\right), \qquad W^{KR}\in\mathbb{R}^{d\times d_h^R} \tag{9}
 $$
 
 $$
-q_{t,i}=\left[q_{t,i}^C;\,q_{t,i}^R\right],\qquad k_{j,i}=\left[k_{j,i}^C;\,k_j^R\right] \tag{10}
+q_{t, i}=\left[q_{t, i}^C; \, q_{t, i}^R\right], \qquad k_{j, i}=\left[k_{j, i}^C; \, k_j^R\right] \tag{10}
 $$
 
 $$
-o_{t,i}=\sum_{j=1}^{t}\mathrm{softmax}_j\!\left(\frac{q_{t,i}k_{j,i}^\top}{\sqrt{d_h+d_h^R}}\right)v_{j,i}^C,\qquad u_t=\left[o_{t,1};\dots;o_{t,n_h}\right]W^O \tag{11}
+o_{t, i}=\sum_{j=1}^{t}\mathrm{softmax}_j\! \left(\frac{q_{t, i}k_{j, i}^\top}{\sqrt{d_h+d_h^R}}\right)v_{j, i}^C, \qquad u_t=\left[o_{t, 1}; \dots; o_{t, n_h}\right]W^O \tag{11}
 $$
 
 几个细节:
@@ -178,7 +178,7 @@ $$
 把式 (10) 代入点积:
 
 $$
-q_{t,i}k_{j,i}^\top=\underbrace{q_{t,i}^C(k_{j,i}^C)^\top}_{\text{内容项}}+\underbrace{q_{t,i}^R(k_j^R)^\top}_{\text{位置项}} \tag{12}
+q_{t, i}k_{j, i}^\top=\underbrace{q_{t, i}^C(k_{j, i}^C)^\top}_{\text{内容项}}+\underbrace{q_{t, i}^R(k_j^R)^\top}_{\text{位置项}} \tag{12}
 $$
 
 内容项里没有旋转矩阵, 可以按 3.1 节的方式把 $W_i^{UQ}(W_i^{UK})^\top$ 预先合并, 直接与缓存的 $c_j^{KV}$ 做点积. 位置项里 $k_j^R$ 已经旋转过, 推理时直接缓存旋转后的结果; 每个历史 token 只有一份 $d_h^R$ 维, 128 个头共用, 读取方式与 MQA 相同.
@@ -186,7 +186,7 @@ $$
 位置项本身满足 RoPE 的相对位置性质. 设旋转前的向量为 $\tilde q_{t,i}^R$ 和 $\tilde k_j^R$, 则
 
 $$
-q_{t,i}^R(k_j^R)^\top=\tilde q_{t,i}^R\,R_tR_j^\top\,(\tilde k_j^R)^\top=\tilde q_{t,i}^R\,R_{t-j}\,(\tilde k_j^R)^\top \tag{13}
+q_{t, i}^R(k_j^R)^\top=\tilde q_{t, i}^R\, R_tR_j^\top\, (\tilde k_j^R)^\top=\tilde q_{t, i}^R\, R_{t-j}\, (\tilde k_j^R)^\top \tag{13}
 $$
 
 只依赖 $t-j$. 这里不存在吸收问题, 因为 $k_j^R$ 本身就在缓存里, 不需要从潜变量还原.
@@ -198,7 +198,7 @@ Decode 每步读缓存时, 两项分别读两块: 内容项读 $t$ 个 512 维�
 每 token 每层缓存 $c_t^{KV}$ 和 $k_t^R$:
 
 $$
-\text{MLA 每 token 缓存}=(d_c+d_h^R)\,l \tag{14}
+\text{MLA 每 token 缓存}=(d_c+d_h^R)\, l \tag{14}
 $$
 
 DeepSeek-V2 取 $d_c=4d_h$, $d_h^R=d_h/2$, 所以 $(d_c+d_h^R)l=\frac{9}{2}d_hl$. GQA 每 token 缓存 $2n_gd_hl$, 令两者相等得 $n_g=2.25$. 这就是论文「等于 2.25 组 GQA」的来源. 代回去验算, $2\times2.25\times128=576$, 正好是每层的缓存元素数.
@@ -218,7 +218,7 @@ DeepSeek-V2 取 $d_c=4d_h$, $d_h^R=d_h/2$, 所以 $(d_c+d_h^R)l=\frac{9}{2}d_hl$
 取一个头, $d=3$, $d_c=2$, $d_h=2$, $d_h^R=2$. 三个 token 的隐藏状态取单位向量 $h_1=[1,0,0]$, $h_2=[0,1,0]$, $h_3=[0,0,1]$.
 
 $$
-W^{DKV}=\begin{bmatrix}1&0\\0&1\\1&1\end{bmatrix},\quad W^{UK}=\begin{bmatrix}1&1\\0&1\end{bmatrix},\quad W^{UV}=\begin{bmatrix}1&0\\1&1\end{bmatrix}
+W^{DKV}=\begin{bmatrix}1&0\\0&1\\1&1\end{bmatrix}, \quad W^{UK}=\begin{bmatrix}1&1\\0&1\end{bmatrix}, \quad W^{UV}=\begin{bmatrix}1&0\\1&1\end{bmatrix}
 $$
 
 由式 (2), $c_1=[1,0]$, $c_2=[0,1]$, $c_3=[1,1]$. 由式 (3):
@@ -248,7 +248,7 @@ RoPE 部分取二维, 旋转角 $\theta=\pi/2$ 每个位置. 设旋转前 $\tild
 取 $q_3^C=[1,0]$, 内容项为 $q_3^C(k_j^C)^\top=[1,0,1]$. 两项相加得 $[0,0,2]$, 除以 $\sqrt{d_h+d_h^R}=2$ 得 $[0,0,1]$. softmax:
 
 $$
-\alpha=\frac{[e^0,e^0,e^1]}{2+e}=[0.212,\ 0.212,\ 0.576]
+\alpha=\frac{[e^0, e^0, e^1]}{2+e}=[0.212, \ 0.212, \ 0.576]
 $$
 
 输出 $o_3=0.212\,[1,0]+0.212\,[1,1]+0.576\,[2,1]=[1.576,\ 0.788]$.
@@ -284,8 +284,8 @@ DeepSeek-V3 的 MLA 维度与 V2 相同 ($n_h=128$, $d_h=128$, $d_c=512$, $d_c'=
 
 论文摘要说 DeepSeek-V2 相对 DeepSeek 67B 的 KV Cache 减少 93.3%, 正文没有给出计算式. 部署时 DeepSeek-V2 的权重转成 FP8, KV Cache 平均量化到 6 bit. 按下面的口径可以得到同样的数:
 
-- DeepSeek 67B: 95 层, GQA 8 个 KV 头, $d_h=128$, 每 token $2\times8\times128\times95=194{,}560$ 个元素, 按 2 字节存是 389,120 B.
-- DeepSeek-V2: 每 token $60\times576=34{,}560$ 个元素, 按 6 bit (0.75 字节) 是 25,920 B.
+- DeepSeek 67B: 95 层, GQA 8 个 KV 头, $d_h=128$, 每 token $2\times8\times128\times95=194{,}560$ 个元素, 按 2 字节存是 389, 120 B.
+- DeepSeek-V2: 每 token $60\times576=34{,}560$ 个元素, 按 6 bit (0.75 字节) 是 25, 920 B.
 - $25920/389120=6.66\%$, 即减少 93.3%.
 
 如果 V2 也按 2 字节算, 比值是 $69120/389120=17.8\%$, 减少约 82%. 所以 93.3% 里包含了 KV 量化的贡献, 其中 MLA 结构本身的贡献对应元素数之比 $34560/194560=17.8\%$. 同理, 论文报告的生成吞吐 5.76 倍 (单节点 8 卡 H800, 超过 50K token/s) 是 MLA, MoE, FP8 权重和 KV 量化共同作用的结果, 论文没有拆分各自的贡献. 论文对吞吐提升的解释是: 部署后的 DeepSeek-V2 所需 KV Cache 远小于 DeepSeek 67B, 因此能用大得多的 batch. 吞吐测试按 DeepSeek 67B 线上服务的真实输入输出长度分布进行, 同一节点上的 prompt 输入吞吐超过 100K token/s. 训练成本降低 42.5% (每 T token 172.8K 对 300.6K GPU 小时) 主要来自 MoE 激活参数少, 与 MLA 的缓存无关.

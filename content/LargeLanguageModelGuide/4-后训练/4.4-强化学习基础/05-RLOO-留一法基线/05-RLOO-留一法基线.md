@@ -9,7 +9,7 @@ excerpt: "RLOO 对同一 prompt 采 k 条回复, 第 i 条的基线取其余 k-1
 
 > 相关阅读: [04 PPO](../04-PPO/04-PPO.md) · [01 GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) · [04 RAFT](../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) · [02 序列级 REINFORCE](../02-REINFORCE-序列级策略梯度/02-REINFORCE-序列级策略梯度.md) · [ReMax](../06-ReMax-贪婪基线/06-ReMax-贪婪基线.md) · [Dr. GRPO](../../4.5-GRPO家族与RLVR/02-DrGRPO-去标准差/02-DrGRPO-去标准差.md)
 
-材料是 Ahmadian 等的 *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs* (ACL 2024, arXiv:2402.14740). 问题是 RLHF 里 PPO 的价值网络, GAE 和比率裁剪是否必要, 以及同一 prompt 的多条样本能否直接充当基线.
+材料是 Ahmadian 等的 *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs* (ACL 2024, arXiv: 2402.14740). 问题是 RLHF 里 PPO 的价值网络, GAE 和比率裁剪是否必要, 以及同一 prompt 的多条样本能否直接充当基线.
 
 ## PPO 在 RLHF 里有哪些部件用不上
 
@@ -18,7 +18,7 @@ excerpt: "RLOO 对同一 prompt 采 k 条回复, 第 i 条的基线取其余 k-1
 RLHF 的常规流程分三段 (Ziegler 等): 先做 SFT; 再用人类偏好对训练奖励模型 $r_\phi(x,y)$; 最终让奖励模型在线打分, 优化策略. 第三段的目标是带 KL 罚的期望奖励, 等价于最大化 KL 塑形后的奖励 (论文式 (3)):
 
 $$
-R(x,y)=r_\phi(x,y)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
+R(x, y)=r_\phi(x, y)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
 \tag{1}
 $$
 
@@ -30,13 +30,13 @@ Ahmadian 等认为 PPO 的设计前提来自传统 Deep-RL: 策略从随机初�
 
 ### 四个方面的检查
 
-**偏差和方差.** 价值网络和 GAE 用偏差换方差. GAE 的 $\lambda\in[0,1]$ 决定换多少: $\lambda$ 接近 0 时优势主要靠价值网络自举, 方差小, 偏差大; $\lambda=1$ 时优势退化成从当前 token 往后的完整回报减去基线, 偏差最小, 方差最大. $\lambda$ 取多少取决于环境: 随机性很强的环境里, 用偏差换方差是划算的; 环境本身稳定, 方差已经低时, 引入偏差没有必要. 论文在 Llama-7B 和 Anthropic-HH 上扫了 $\lambda\in\{0,0.5,0.95,1.0\}$ (Figure 1 左): $\lambda=1.0$ 的奖励最高, 随 $\lambda$ 变小单调下降. 作者据此判断, 这个环境本身的方差已经不高, 再用偏差去换方差没有收益.
+**偏差和方差. ** 价值网络和 GAE 用偏差换方差. GAE 的 $\lambda\in[0,1]$ 决定换多少: $\lambda$ 接近 0 时优势主要靠价值网络自举, 方差小, 偏差大; $\lambda=1$ 时优势退化成从当前 token 往后的完整回报减去基线, 偏差最小, 方差最大. $\lambda$ 取多少取决于环境: 随机性很强的环境里, 用偏差换方差是划算的; 环境本身稳定, 方差已经低时, 引入偏差没有必要. 论文在 Llama-7B 和 Anthropic-HH 上扫了 $\lambda\in\{0,0.5,0.95,1.0\}$ (Figure 1 左): $\lambda=1.0$ 的奖励最高, 随 $\lambda$ 变小单调下降. 作者据此判断, 这个环境本身的方差已经不高, 再用偏差去换方差没有收益.
 
-**输出分布的集中程度.** 附录 A 统计了 HH 实验所用 Llama SFT 模型 (词表 32k) 每一步的输出分布. 生成第一个 token 之后, 概率质量明显集中: 每一步约 60% 落在 top-1 token 上, 超过 90% 落在 top-16 上, 扩到 top-32 和 top-64 增加很少. 归一化熵在第一个 token 之后降幅最大, 后面只小幅回升. 名义上每一步有 32k 个可选动作, 实际有机会被采到的只有十几个. 早期 NLP 文献 (Ranzato 等 2016, Bahdanau 等 2017, Ding 和 Soricut 2017, Korbak 等 2022 等) 报告 REINFORCE 方差高, 在大动作空间里会失败. 作者认为这些结论来自随机初始化或弱初始化的训练, 从强预训练模型出发时不成立.
+**输出分布的集中程度. ** 附录 A 统计了 HH 实验所用 Llama SFT 模型 (词表 32k) 每一步的输出分布. 生成第一个 token 之后, 概率质量明显集中: 每一步约 60% 落在 top-1 token 上, 超过 90% 落在 top-16 上, 扩到 top-32 和 top-64 增加很少. 归一化熵在第一个 token 之后降幅最大, 后面只小幅回升. 名义上每一步有 32k 个可选动作, 实际有机会被采到的只有十几个. 早期 NLP 文献 (Ranzato 等 2016, Bahdanau 等 2017, Ding 和 Soricut 2017, Korbak 等 2022 等) 报告 REINFORCE 方差高, 在大动作空间里会失败. 作者认为这些结论来自随机初始化或弱初始化的训练, 从强预训练模型出发时不成立.
 
-**裁剪.** PPO 的比率裁剪限制 $\pi_\theta/\pi_{\mathrm{old}}$ 偏离 1 的幅度. 论文统计, 所有数据集和基座组合上, 每个 batch 平均被 clip 的损失项不到 5%. 训练基本是 on-policy 的, 相邻两次迭代之间策略变化很慢. 在 $\lambda=1$ 下关掉 clip (价值网络的 clip 也关掉; Engstrom 等 2020 观察到, 价值网络的 clip 在传统 Deep-RL 环境里对学习有明显影响), 再去掉比率 $\pi_\theta/\pi_{\mathrm{old}}$, PPO 的损失就退化成 Vanilla Policy Gradient. 这样改之后奖励没有下降, 还略有提升 (Figure 1 右). 作者的结论是, 大步长的离策略更新在这个设定里很少出现, 也不会像传统 Deep-RL 那样破坏学习.
+**裁剪. ** PPO 的比率裁剪限制 $\pi_\theta/\pi_{\mathrm{old}}$ 偏离 1 的幅度. 论文统计, 所有数据集和基座组合上, 每个 batch 平均被 clip 的损失项不到 5%. 训练基本是 on-policy 的, 相邻两次迭代之间策略变化很慢. 在 $\lambda=1$ 下关掉 clip (价值网络的 clip 也关掉; Engstrom 等 2020 观察到, 价值网络的 clip 在传统 Deep-RL 环境里对学习有明显影响), 再去掉比率 $\pi_\theta/\pi_{\mathrm{old}}$, PPO 的损失就退化成 Vanilla Policy Gradient. 这样改之后奖励没有下降, 还略有提升 (Figure 1 右). 作者的结论是, 大步长的离策略更新在这个设定里很少出现, 也不会像传统 Deep-RL 那样破坏学习.
 
-**状态建模.** 奖励只在整段生成结束时出现, 中间 token 的逐步奖励只有 KL 项. 状态转移是确定的: 在 $s_t=\{y_{<t},x\}$ 写下 $y_t$, 下一个状态就是拼上 $y_t$ 的前缀, 转移概率恒为 1. 这样的 MDP 里有实际作用的只有两个状态: 由 prompt 决定的初始状态, 和生成结束后到达的终止状态. 论文因此把整段生成看作一个动作, 问题化为 contextual bandit, 这与 Kreutzer 等 2017, Nguyen 等 2017 在机器翻译上的做法一致.
+**状态建模. ** 奖励只在整段生成结束时出现, 中间 token 的逐步奖励只有 KL 项. 状态转移是确定的: 在 $s_t=\{y_{<t},x\}$ 写下 $y_t$, 下一个状态就是拼上 $y_t$ 的前缀, 转移概率恒为 1. 这样的 MDP 里有实际作用的只有两个状态: 由 prompt 决定的初始状态, 和生成结束后到达的终止状态. 论文因此把整段生成看作一个动作, 问题化为 contextual bandit, 这与 Kreutzer 等 2017, Nguyen 等 2017 在机器翻译上的做法一致.
 
 四点合在一起, 要求的优化器是: 不对部分序列建模, 不训练价值网络, 不需要裁剪. 序列级 REINFORCE 满足这些条件. RLOO 在它的基础上换了一个更好的基线.
 
@@ -47,8 +47,8 @@ Ahmadian 等认为 PPO 的设计前提来自传统 Deep-RL: 策略从随机初�
 把整段回复 $y$ 看作一个动作, REINFORCE (Williams 1992) 给出期望奖励的梯度 (论文式 (6)):
 
 $$
-\nabla_\theta\,\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x,y)\bigr]
-=\mathbb{E}_{x\sim\mathcal{D},\,y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x,y)\,\nabla_\theta\log\pi_\theta(y\mid x)\bigr]
+\nabla_\theta\, \mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x, y)\bigr]
+=\mathbb{E}_{x\sim\mathcal{D}, \, y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x, y)\, \nabla_\theta\log\pi_\theta(y\mid x)\bigr]
 \tag{2}
 $$
 
@@ -57,24 +57,24 @@ $$
 单样本估计的方差大, 常见做法是减去一个基线 $b$ (论文式 (7)):
 
 $$
-\mathbb{E}_{x,\,y}\bigl[(R(x,y)-b)\,\nabla_\theta\log\pi_\theta(y\mid x)\bigr]
+\mathbb{E}_{x, \, y}\bigl[(R(x, y)-b)\, \nabla_\theta\log\pi_\theta(y\mid x)\bigr]
 \tag{3}
 $$
 
 只要 $b$ 不依赖被求导的那条 $y$, 减掉它就不改变期望. 推导只有一行:
 
 $$
-\mathbb{E}_{y\sim\pi_\theta}\bigl[b\,\nabla_\theta\log\pi_\theta(y\mid x)\bigr]
+\mathbb{E}_{y\sim\pi_\theta}\bigl[b\, \nabla_\theta\log\pi_\theta(y\mid x)\bigr]
 =b\sum_{y}\pi_\theta(y\mid x)\frac{\nabla_\theta\pi_\theta(y\mid x)}{\pi_\theta(y\mid x)}
-=b\,\nabla_\theta\sum_{y}\pi_\theta(y\mid x)
-=b\,\nabla_\theta 1=0
+=b\, \nabla_\theta\sum_{y}\pi_\theta(y\mid x)
+=b\, \nabla_\theta 1=0
 \tag{4}
 $$
 
 $b$ 可以依赖 $x$, 也可以依赖其他独立采到的样本, 式 (4) 都成立. 论文的 REINFORCE 基线取训练过程中所有奖励的滑动平均 (论文式 (8)):
 
 $$
-b_{\mathrm{MA}}=\frac{1}{S}\sum_{s}R(x^{s},y^{s})
+b_{\mathrm{MA}}=\frac{1}{S}\sum_{s}R(x^{s}, y^{s})
 \tag{5}
 $$
 
@@ -85,14 +85,14 @@ $S$ 是训练步数, $(x^s,y^s)$ 是第 $s$ 步的 prompt 和回复. $b_{\mathrm
 留一法估计器来自 Kool, van Hoof 和 Welling 2019 年的工作坊论文, Ahmadian 等把它用到 RLHF 上. RLOO 对每个 prompt 独立采 $k$ 条回复 $y_{(1)},\dots,y_{(k)}\sim\pi_\theta(\cdot\mid x)$, 每条回复用其余 $k-1$ 条的平均奖励作基线:
 
 $$
-b_i=\frac{1}{k-1}\sum_{j\ne i}R(x,y_{(j)})
+b_i=\frac{1}{k-1}\sum_{j\ne i}R(x, y_{(j)})
 \tag{6}
 $$
 
 梯度估计是 $k$ 条单样本估计的平均 (论文 §2.3, 原文未编号):
 
 $$
-\hat g=\frac{1}{k}\sum_{i=1}^{k}\bigl[R(x,y_{(i)})-b_i\bigr]\,\nabla_\theta\log\pi_\theta(y_{(i)}\mid x)
+\hat g=\frac{1}{k}\sum_{i=1}^{k}\bigl[R(x, y_{(i)})-b_i\bigr]\, \nabla_\theta\log\pi_\theta(y_{(i)}\mid x)
 \tag{7}
 $$
 
@@ -174,7 +174,7 @@ RLOO 给出的优势只有百分之一量级, 这个 prompt 对梯度几乎没�
 式 (1) 里的 KL 项是对整段回复算的, 实现中把它拆成 token 级的和:
 
 $$
-\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}=\sum_{t=1}^{T}\Bigl[\log\pi_\theta(y_t\mid x,y_{<t})-\log\pi_{\mathrm{ref}}(y_t\mid x,y_{<t})\Bigr]
+\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}=\sum_{t=1}^{T}\Bigl[\log\pi_\theta(y_t\mid x, y_{<t})-\log\pi_{\mathrm{ref}}(y_t\mid x, y_{<t})\Bigr]
 \tag{12}
 $$
 
@@ -241,7 +241,7 @@ assert torch.allclose(adv, 4 / 3 * (r - r.mean(dim=1, keepdim=True)))
 
 ### 多样本基线的几种用法与开销
 
-表里后三列都为同一 prompt 采多条样本, 区别在样本怎么用. GRPO (Shao 等, arXiv:2402.03300) 与 RLOO 论文都在 2024 年 2 月公开, 两者都用同一 prompt 的多条样本代替 Critic. GRPO 保留了 PPO 的比率裁剪和 token 级损失, 优势用组内 $z$ 分; RLOO 去掉裁剪, 基线只用其余样本. 后来 Dr. GRPO 针对的标准差偏置和长度偏置, 在 RLOO 里不出现, 因为 RLOO 既不除标准差, 也不按 token 数归一.
+表里后三列都为同一 prompt 采多条样本, 区别在样本怎么用. GRPO (Shao 等, arXiv: 2402.03300) 与 RLOO 论文都在 2024 年 2 月公开, 两者都用同一 prompt 的多条样本代替 Critic. GRPO 保留了 PPO 的比率裁剪和 token 级损失, 优势用组内 $z$ 分; RLOO 去掉裁剪, 基线只用其余样本. 后来 Dr. GRPO 针对的标准差偏置和长度偏置, 在 RLOO 里不出现, 因为 RLOO 既不除标准差, 也不按 token 数归一.
 
 RAFT (Dong 等 2023) 同样每个 prompt 采 $k$ 条, 保留奖励最高的一条做 SFT, 其余 $k-1$ 条丢弃. 它只用到排序, 不用奖励的大小, 也没有负样本. RLOO 每条样本都进梯度, 高于留一均值的被推高, 低于的被压低.
 
@@ -253,13 +253,13 @@ ReMax (Li 等 2023) 也为基线多采样本: 它用贪婪解码回复的奖励�
 
 ### 设定
 
-**数据.** TL;DR 摘要 (Stiennon 等 2020): 116k 条人写摘要用于 SFT, 93k 对人工偏好用于训练奖励模型. Anthropic-HH (Bai 等 2022): 112k 条训练偏好对. HH 没有单独的 SFT 集, SFT 用偏好对里被选中的回复, 与 Yuan 等, Dong 等, Rafailov 等的做法一致. 偏好训练阶段的 rollout 沿用 SFT 阶段的 prompt.
+**数据. ** TL; DR 摘要 (Stiennon 等 2020): 116k 条人写摘要用于 SFT, 93k 对人工偏好用于训练奖励模型. Anthropic-HH (Bai 等 2022): 112k 条训练偏好对. HH 没有单独的 SFT 集, SFT 用偏好对里被选中的回复, 与 Yuan 等, Dong 等, Rafailov 等的做法一致. 偏好训练阶段的 rollout 沿用 SFT 阶段的 prompt.
 
-**模型.** 两个任务都用 Pythia-6.9B 作基座; HH 上另跑 Llama-7B, 这组的 SFT 和奖励模型沿用 Dong 等 2023 (RAFT 论文) 的检查点. 上下文长度 512; 过滤掉 prompt 超过 448 token (TL;DR) 和 348 token (HH) 的样本, 给生成留出空间.
+**模型. ** 两个任务都用 Pythia-6.9B 作基座; HH 上另跑 Llama-7B, 这组的 SFT 和奖励模型沿用 Dong 等 2023 (RAFT 论文) 的检查点. 上下文长度 512; 过滤掉 prompt 超过 448 token (TL; DR) 和 348 token (HH) 的样本, 给生成留出空间.
 
-**训练.** Pythia 的 SFT 训 2 个 epoch, 学习率 $2\times10^{-5}$; Llama 的 SFT 训 1 个 epoch. 奖励模型训 1 个 epoch, 学习率 $10^{-5}$. 两者都用余弦衰减, 前 3% 线性预热. 偏好训练阶段:
+**训练. ** Pythia 的 SFT 训 2 个 epoch, 学习率 $2\times10^{-5}$; Llama 的 SFT 训 1 个 epoch. 奖励模型训 1 个 epoch, 学习率 $10^{-5}$. 两者都用余弦衰减, 前 3% 线性预热. 偏好训练阶段:
 
-| 设置 | TL;DR (Pythia) | HH (Pythia) | HH (Llama) |
+| 设置 | TL; DR (Pythia) | HH (Pythia) | HH (Llama) |
 |---|---|---|---|
 | 训练步数 | 600 | 393 | 2 个 epoch |
 | rollout batch / step batch | 512 / 256 | 512 / 256 | 2048 / 2048 |
@@ -267,11 +267,11 @@ ReMax (Li 等 2023) 也为基线多采样本: 它用贪婪解码回复的奖励�
 
 学习率固定, 前 3% 线性预热. 学习率在 $\{10^{-6},10^{-5},2\times10^{-5}\}$ (RAFT, RLOO) 和 $\{10^{-6},10^{-5}\}$ (PPO, Vanilla PG) 中扫, 最终各方法都取 $10^{-6}$. 每个 batch 做 2 步梯度更新.
 
-**评估.** 用测试集 1000 条样本上的平均奖励 (训练用的同一个奖励模型) 和模拟胜率. 胜率用 AlpacaFarm 框架, GPT-4 作裁判: TL;DR 和 SFT 时用的参考摘要比, HH 和偏好数据里被选中的回复比. 生成用贪婪解码. 每个方法取测试奖励最高的检查点.
+**评估. ** 用测试集 1000 条样本上的平均奖励 (训练用的同一个奖励模型) 和模拟胜率. 胜率用 AlpacaFarm 框架, GPT-4 作裁判: TL; DR 和 SFT 时用的参考摘要比, HH 和偏好数据里被选中的回复比. 生成用贪婪解码. 每个方法取测试奖励最高的检查点.
 
 **胜率**
 
-| 方法 | TL;DR | HH (Pythia) | HH (Llama) |
+| 方法 | TL; DR | HH (Pythia) | HH (Llama) |
 |---|---|---|---|
 | RLOO $k=4$ | **77.9** | 43.7 | **64.1** |
 | RAFT $k=4$ | 73.2 | 42.1 | 63.3 |
@@ -287,7 +287,7 @@ ReMax (Li 等 2023) 也为基线多采样本: 它用贪婪解码回复的奖励�
 - RLOO $k=4$ 比 PPO 高 10.3, 14.5, 32.1 个点. PPO 在三组里都排末尾或接近末尾; 在 HH (Llama) 上只有 32.0, 低于所有 REINFORCE 系方法.
 - 同一 $k$ 下 RLOO 都高于 RAFT. 三组取平均, RLOO $k=2$ 和 $k=4$ 为 61.3 和 61.9, RAFT 为 56.1 和 59.5. 单组差距最大的是 HH (Pythia) 的 $k=2$, 47.6 对 37.7, 差 9.9 个点.
 - 一般 $k=4$ 好于 $k=2$. 唯一例外是 HH (Pythia), $k=2$ 的 RLOO 是这一列最高.
-- DPO 在 TL;DR 上是全表最低, 66.6; 在 HH (Llama) 上为 61.9, 和 RLOO $k=2$ 接近.
+- DPO 在 TL; DR 上是全表最低, 66.6; 在 HH (Llama) 上为 61.9, 和 RLOO $k=2$ 接近.
 
 训练过程中的测试奖励 (Figure 2) 给出相近的排序. RLOO 全程最高; Vanilla PG 始终高于 PPO; 不对部分序列建模的 REINFORCE 和 RLOO, 又都高于把每个 token 当动作的 Vanilla PG 和 PPO. Vanilla PG 仍用一个学出来的 token 级基线 $b_\phi(s_t)$, 所以它和 PPO 一样要多加载一份模型. 论文把这组对比当作「在 RLHF 里对部分序列建模没有必要」的证据.
 
@@ -314,13 +314,13 @@ RLOO 和 RAFT 的多样性指标基本一样, RLOO 困惑度略低. PPO 的多�
 
 论文鲁棒性实验的出发点是 RAFT 只用排名第一的样本: 凡是会让「哪条最好」判断出错的因素, 都会直接影响 RAFT 的学习. 作者用两类因素检验这一点.
 
-**KL 系数.** 在 HH (Pythia) 上取 $k=2$, 比较默认的 $\beta=0.1$ 和更大的 $\beta\in\{0.25,0.5,1.0\}$ (Figure 5). $\beta=0.1$ 时两者到达的 KL 相近, RLOO 的奖励更高. $\beta$ 调大以后, RAFT 优化奖励更差, 离参考策略也更远. 式 (1) 里 KL 项是奖励的一部分, $\beta$ 越大, 排序越受 KL 项左右.
+**KL 系数. ** 在 HH (Pythia) 上取 $k=2$, 比较默认的 $\beta=0.1$ 和更大的 $\beta\in\{0.25,0.5,1.0\}$ (Figure 5). $\beta=0.1$ 时两者到达的 KL 相近, RLOO 的奖励更高. $\beta$ 调大以后, RAFT 优化奖励更差, 离参考策略也更远. 式 (1) 里 KL 项是奖励的一部分, $\beta$ 越大, 排序越受 KL 项左右.
 
-**奖励噪声.** 奖励模型本身是人类偏好的有噪声代理. 论文对每个 prompt, 往奖励模型二分类器的输出 logit 上加高斯噪声 $\epsilon\sim\mathcal{N}(0,\sigma^2)$, $\sigma\in\{1,3,5\}$ (Figure 6). 两种方法的训练奖励都下降, $\sigma=3$ 和 $5$ 时 RAFT 下降得多得多. 论文的解释是噪声打乱了组内的相对排名; RLOO 用奖励的差值加权全部样本, 排名错一位的影响小得多.
+**奖励噪声. ** 奖励模型本身是人类偏好的有噪声代理. 论文对每个 prompt, 往奖励模型二分类器的输出 logit 上加高斯噪声 $\epsilon\sim\mathcal{N}(0,\sigma^2)$, $\sigma\in\{1,3,5\}$ (Figure 6). 两种方法的训练奖励都下降, $\sigma=3$ 和 $5$ 时 RAFT 下降得多得多. 论文的解释是噪声打乱了组内的相对排名; RLOO 用奖励的差值加权全部样本, 排名错一位的影响小得多.
 
 ### $k$ 取多大
 
-Table 1 里 $k$ 从 2 增加到 4, RLOO 在 TL;DR 上涨 3.7 个点 (74.2 到 77.9), 在 HH (Llama) 上涨 1.9 个点 (62.2 到 64.1), 在 HH (Pythia) 上反而跌 3.9 个点 (47.6 到 43.7). RAFT 三组都随 $k$ 上涨, 涨幅是 1.1, 4.4, 4.9 个点. 每个 prompt 的生成次数随 $k$ 线性增加, $k=4$ 的生成量是 $k=2$ 的两倍.
+Table 1 里 $k$ 从 2 增加到 4, RLOO 在 TL; DR 上涨 3.7 个点 (74.2 到 77.9), 在 HH (Llama) 上涨 1.9 个点 (62.2 到 64.1), 在 HH (Pythia) 上反而跌 3.9 个点 (47.6 到 43.7). RAFT 三组都随 $k$ 上涨, 涨幅是 1.1, 4.4, 4.9 个点. 每个 prompt 的生成次数随 $k$ 线性增加, $k=4$ 的生成量是 $k=2$ 的两倍.
 
 可以这样读这组数字: RLOO 在 $k=2$ 时已经用上了两条样本的全部信息, 再加样本主要是降低基线的方差, 式 (9) 的第二项从 $\mathrm{Var}(R\mid x)$ 降到三分之一; RAFT 的 $k$ 决定最高分样本能有多好, $k$ 越大, 被选中的样本奖励越高, 收益更直接. 论文只测了 $k=2$ 和 $k=4$, 没有给出更大 $k$ 的结果. DeepSeekMath 的 GRPO 每题采 64 条, 那是可验证奖励的数学题, 设定不同.
 
@@ -340,19 +340,19 @@ Table 1 里 $k$ 从 2 增加到 4, RLOO 在 TL;DR 上涨 3.7 个点 (74.2 到 77
 
 ### 论文没有覆盖的部分
 
-论文在第 7 节写明了几处没有覆盖的内容: 没有研究奖励模型过优化 (策略在代理奖励上得分上升, 真实效用下降) 在 REINFORCE 系方法上的表现; 没有在有中间奖励的设定里测试留一法; 胜率只用 GPT-4 模拟, 没有人工评估; 也没有试验 ROUGE, BLEU 这类规则型奖励. 实验规模停在 7B, 数据只有 TL;DR 和 HH 两个.
+论文在第 7 节写明了几处没有覆盖的内容: 没有研究奖励模型过优化 (策略在代理奖励上得分上升, 真实效用下降) 在 REINFORCE 系方法上的表现; 没有在有中间奖励的设定里测试留一法; 胜率只用 GPT-4 模拟, 没有人工评估; 也没有试验 ROUGE, BLEU 这类规则型奖励. 实验规模停在 7B, 数据只有 TL; DR 和 HH 两个.
 
 奖励模型过优化的一般现象, 可以对照 [Best-of-N 与奖励模型过优化](../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/01-Best-of-N-奖励模型过优化/01-Best-of-N-奖励模型过优化.md); RLOO 与 GRPO 后续变体的关系见 [4.5 GRPO 家族与 RLVR](../../4.5-GRPO家族与RLVR/4.5-GRPO家族与RLVR.md).
 
 **参考文献**
 
-1. Ahmadian, A., Cremer, C., Gallé, M., Fadaee, M., Kreutzer, J., Pietquin, O., Üstün, A., Hooker, S. *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv:2402.14740.
-2. Kool, W., van Hoof, H., Welling, M. *Buy 4 REINFORCE Samples, Get a Baseline for Free!* ICLR 2019 Workshop on Deep Reinforcement Learning Meets Structured Prediction.
+1. Ahmadian, A., Cremer, C., Gallé, M., Fadaee, M., Kreutzer, J., Pietquin, O., Üstün, A., Hooker, S. *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv: 2402.14740.
+2. Kool, W., van Hoof, H., Welling, M. *Buy 4 REINFORCE Samples, Get a Baseline for Free! * ICLR 2019 Workshop on Deep Reinforcement Learning Meets Structured Prediction.
 3. Williams, R. J. *Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning*. Machine Learning, 8, 229–256, 1992.
-4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv:1707.06347, 2017.
-5. Shao, Z. 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300, 2024.
-6. Dong, H. 等. *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. TMLR, 2023. arXiv:2304.06767.
-7. Li, Z. 等. *ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models*. arXiv:2310.10505, 2023.
-8. Ziegler, D. M. 等. *Fine-Tuning Language Models from Human Preferences*. arXiv:1909.08593, 2019.
+4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347, 2017.
+5. Shao, Z. 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300, 2024.
+6. Dong, H. 等. *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. TMLR, 2023. arXiv: 2304.06767.
+7. Li, Z. 等. *ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models*. arXiv: 2310.10505, 2023.
+8. Ziegler, D. M. 等. *Fine-Tuning Language Models from Human Preferences*. arXiv: 1909.08593, 2019.
 9. Stiennon, N. 等. *Learning to Summarize from Human Feedback*. NeurIPS 2020.
-10. Bai, Y. 等. *Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback*. arXiv:2204.05862, 2022.
+10. Bai, Y. 等. *Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback*. arXiv: 2204.05862, 2022.

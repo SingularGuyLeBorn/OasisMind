@@ -9,7 +9,7 @@ excerpt: "RAFT 每轮对每个 prompt 采 K 条回复, 用奖励模型排序, �
 
 > 相关阅读: [04 PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) · [05 RLOO](../../../4.4-强化学习基础/05-RLOO-留一法基线/05-RLOO-留一法基线.md) · [Best-of-N 与奖励模型过优化](../01-Best-of-N-奖励模型过优化/01-Best-of-N-奖励模型过优化.md) · [BOND](../02-BOND-Best-of-N蒸馏/02-BOND-Best-of-N蒸馏.md) · [RRHF](../../../4.6-偏好优化/4.6.1-离线偏好优化/07-RRHF-排序响应对齐/07-RRHF-排序响应对齐.md)
 
-材料是 Dong 等的 *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment* (TMLR 2023, arXiv:2304.06767). 问题是能否只用奖励模型筛选模型自己的样本, 再做 SFT, 来代替 RLHF 第三段的 PPO.
+材料是 Dong 等的 *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment* (TMLR 2023, arXiv: 2304.06767). 问题是能否只用奖励模型筛选模型自己的样本, 再做 SFT, 来代替 RLHF 第三段的 PPO.
 
 ## 问题与目标
 
@@ -26,16 +26,16 @@ SFT 稳定, 快, 超参少. 问题是在一份事先准备好的数据上做 SFT
 记初始生成模型 $G_0=g(w_0,x)$, 参数为 $w_0$, 对输入 $x$ 按 $p^{1/\lambda}_{G_0}(y\mid w_0,x)$ 生成 $y$, $\lambda$ 是温度. 当前参数为 $w$ 时的条件分布记 $p_g(y\mid w,x)$, 训练 prompt 来自分布 $\mathcal{D}$. 目标是最大化期望奖励 (论文式 (1)):
 
 $$
-\max_{w}\ \mathbb{E}_{x\sim\mathcal{D},\ y\sim p_g(\cdot\mid w,x)}\ r(x,y)
+\max_{w}\ \mathbb{E}_{x\sim\mathcal{D}, \ y\sim p_g(\cdot\mid w, x)}\ r(x, y)
 \tag{1}
 $$
 
 假设模型容量足够大, 能对每个 $x$ 单独取最优, 那么最优策略在每个 prompt 上把全部概率放在奖励最高的回复上 (论文式 (2)):
 
 $$
-p_g(y\mid w^{*},x)=
+p_g(y\mid w^{*}, x)=
 \begin{cases}
-1, & y=\arg\max_{y'\in\mathcal{Y}} r(x,y')\\
+1, & y=\arg\max_{y'\in\mathcal{Y}} r(x, y')\\
 0, & \text{其他}
 \end{cases}
 \tag{2}
@@ -49,21 +49,21 @@ $$
 
 每一轮 $t+1$ 分三步 (论文 §3.2).
 
-**第 1 步, 采样.** 取一批 prompt $\mathcal{D}_t=\{x_1^t,\dots,x_b^t\}$. 对每个 $x_i^t$, 从当前模型独立采 $K$ 条回复 $y_1,\dots,y_K\sim p^{1/\lambda}_{G_t}(\cdot\mid w_t,x_i^t)$.
+**第 1 步, 采样. ** 取一批 prompt $\mathcal{D}_t=\{x_1^t,\dots,x_b^t\}$. 对每个 $x_i^t$, 从当前模型独立采 $K$ 条回复 $y_1,\dots,y_K\sim p^{1/\lambda}_{G_t}(\cdot\mid w_t,x_i^t)$.
 
-**第 2 步, 排序.** 用奖励模型给这 $K$ 条打分, 只保留最高分的一条:
+**第 2 步, 排序. ** 用奖励模型给这 $K$ 条打分, 只保留最高分的一条:
 
 $$
-y^{\star}(x)=\arg\max_{y_j\in\{y_1,\dots,y_K\}} r(x,y_j)
+y^{\star}(x)=\arg\max_{y_j\in\{y_1, \dots, y_K\}} r(x, y_j)
 \tag{3}
 $$
 
 $b$ 个 prompt 处理完, 得到大小为 $b$ 的过滤集 $\mathcal{B}$.
 
-**第 3 步, 微调.** 在 $\mathcal{B}$ 上对当前模型做标准 SFT, 得到 $G_{t+1}$:
+**第 3 步, 微调. ** 在 $\mathcal{B}$ 上对当前模型做标准 SFT, 得到 $G_{t+1}$:
 
 $$
-\mathcal{L}_{\mathrm{RAFT}}(w)=-\mathbb{E}_{(x,\,y^{\star})\sim\mathcal{B}}\ \log p_g(y^{\star}\mid w,x)
+\mathcal{L}_{\mathrm{RAFT}}(w)=-\mathbb{E}_{(x, \, y^{\star})\sim\mathcal{B}}\ \log p_g(y^{\star}\mid w, x)
 \tag{4}
 $$
 
@@ -104,7 +104,7 @@ RAFT 的梯度里只有 $y_1$. 第 3 条的奖励 1.5 和第 1 条只差 0.5, �
 $K$ 越大, 选出的样本奖励越高. 论文给出的界是 (§3.2):
 
 $$
-\mathbb{E}_{y\sim p_g}\,r(x,y)\ \le\ \mathbb{E}_{y_1,\dots,y_K\sim p_g}\,\max_{i\le K} r(x,y_i)\ \le\ \mathbb{E}_{y\sim p_g}\,r(x,y)+\sqrt{\frac{B^{2}}{2}\log K}
+\mathbb{E}_{y\sim p_g}\, r(x, y)\ \le\ \mathbb{E}_{y_1, \dots, y_K\sim p_g}\, \max_{i\le K} r(x, y_i)\ \le\ \mathbb{E}_{y\sim p_g}\, r(x, y)+\sqrt{\frac{B^{2}}{2}\log K}
 \tag{5}
 $$
 
@@ -154,21 +154,21 @@ def raft_round(policy, reward_model, prompts, K, temperature):
 只优化奖励, 流畅性和多样性往往会下降, 文献里称为对齐税 (alignment tax). 论文给目标加一个正则项 $Q(w)$ (论文式 (3)):
 
 $$
-\max_{w}\ \Bigl[\mathbb{E}_{x\sim\mathcal{D},\ y\sim p_g(\cdot\mid w,x)}\ r(x,y)-\beta\,Q(w)\Bigr]
+\max_{w}\ \Bigl[\mathbb{E}_{x\sim\mathcal{D}, \ y\sim p_g(\cdot\mid w, x)}\ r(x, y)-\beta\, Q(w)\Bigr]
 \tag{7}
 $$
 
 $Q$ 取到初始模型 $G_0$ 的 KL (论文式 (4)):
 
 $$
-Q(w)=\mathbb{E}_{x\sim\mathcal{D}}\ \mathrm{KL}\bigl(p_g(\cdot\mid w,x)\ \|\ p_{G_0}(\cdot\mid w_0,x)\bigr)
+Q(w)=\mathbb{E}_{x\sim\mathcal{D}}\ \mathrm{KL}\bigl(p_g(\cdot\mid w, x)\ \|\ p_{G_0}(\cdot\mid w_0, x)\bigr)
 \tag{8}
 $$
 
 论文说明选这个方向的原因: 要让式 (8) 小, 当前模型就不能在初始模型概率很小的回复上放太多概率; 某条回复在初始模型下几乎不可能出现, 这一项也会阻止更新后的模型生成它. 对称的 JS 散度和反方向的 KL 都没有这个性质. 把式 (8) 并入逐条奖励 (论文式 (5)):
 
 $$
-\tilde r(x,y)=r(x,y)-\beta\log\frac{p_g(y\mid w,x)}{p_{G_0}(y\mid w_0,x)}
+\tilde r(x, y)=r(x, y)-\beta\log\frac{p_g(y\mid w, x)}{p_{G_0}(y\mid w_0, x)}
 \tag{9}
 $$
 
@@ -204,23 +204,23 @@ on-policy 的 PPO 每一步都要拿到当前策略的 log 概率, 参考模型�
 
 ### 同样筛选样本再训练的做法
 
-**RRHF.** Yuan 等同期独立提出的 RRHF 也是筛选高奖励样本再微调, 但数据来自多种来源. RAFT 的主路径用当前模型自己在线生成的样本, 收集数据的行为策略随模型一起改进, 和 RL 的设定一致.
+**RRHF. ** Yuan 等同期独立提出的 RRHF 也是筛选高奖励样本再微调, 但数据来自多种来源. RAFT 的主路径用当前模型自己在线生成的样本, 收集数据的行为策略随模型一起改进, 和 RL 的设定一致.
 
-**Self-Instruct.** Wang 等 2022 也用模型自己的输出提升模型, 场景是指令微调, 筛选主要靠启发式规则: 指令太长或太短, 输出重复了输入, 指令和已有指令太像. RLHF 里已有从比较数据训出来的偏好奖励, RAFT 用它来筛选.
+**Self-Instruct. ** Wang 等 2022 也用模型自己的输出提升模型, 场景是指令微调, 筛选主要靠启发式规则: 指令太长或太短, 输出重复了输入, 指令和已有指令太像. RLHF 里已有从比较数据训出来的偏好奖励, RAFT 用它来筛选.
 
-**Best-of-N 与 BOND.** 推理阶段的 best-of-$N$ 不更新参数. BOND 把 best-of-$N$ 分布用 Jeffreys 散度蒸馏回策略. RAFT 用交叉熵学每轮的最高分样本, 每轮的目标分布随模型变化.
+**Best-of-N 与 BOND. ** 推理阶段的 best-of-$N$ 不更新参数. BOND 把 best-of-$N$ 分布用 Jeffreys 散度蒸馏回策略. RAFT 用交叉熵学每轮的最高分样本, 每轮的目标分布随模型变化.
 
 **和策略梯度, DPO 的分界**
 
 下面几种方法都用奖励或偏好直接改梯度, RAFT 只改训练数据.
 
-**PPO.** 按 token 建模动作, 用 Critic 和 GAE 估优势, 用比率裁剪限制步长. 论文的 PPO 基线: 裁剪 0.2, GAE $\lambda=0.95$, 折扣 1, KL 系数在 $\{0.01,0.05,0.1\}$ 里搜 (主表取 0.1), 学习率在 $\{5\times10^{-6},10^{-5}\}$ 里搜, LoRA 秩 16, $\alpha$ 32, dropout 0.05, KL 系数按 Ziegler 等的做法动态调整 (TRL 默认).
+**PPO. ** 按 token 建模动作, 用 Critic 和 GAE 估优势, 用比率裁剪限制步长. 论文的 PPO 基线: 裁剪 0.2, GAE $\lambda=0.95$, 折扣 1, KL 系数在 $\{0.01,0.05,0.1\}$ 里搜 (主表取 0.1), 学习率在 $\{5\times10^{-6},10^{-5}\}$ 里搜, LoRA 秩 16, $\alpha$ 32, dropout 0.05, KL 系数按 Ziegler 等的做法动态调整 (TRL 默认).
 
-**RLOO.** 同样每个 prompt 采 $k$ 条, 但 $k$ 条都进入梯度, 第 $i$ 条的基线是其余 $k-1$ 条奖励的均值. RLOO 用到了奖励的数值, 低于基线的回复会被压低概率. RAFT 只用排序, 也没有负样本. Ahmadian 等在 TL;DR 和 HH 上把两者放在同一设定里比较 (RLOO 论文 Table 1): $k=4$ 时 GPT-4 胜率 RLOO 为 77.9, 43.7, 64.1, RAFT 为 73.2, 42.1, 63.3; $k=2$ 时 RLOO 为 74.2, 47.6, 62.2, RAFT 为 72.1, 37.7, 58.4. 那篇论文还发现, KL 系数调大到 $\beta\in\{0.25,0.5,1.0\}$ 时, RAFT 的奖励比 RLOO 低, 离参考策略也更远.
+**RLOO. ** 同样每个 prompt 采 $k$ 条, 但 $k$ 条都进入梯度, 第 $i$ 条的基线是其余 $k-1$ 条奖励的均值. RLOO 用到了奖励的数值, 低于基线的回复会被压低概率. RAFT 只用排序, 也没有负样本. Ahmadian 等在 TL; DR 和 HH 上把两者放在同一设定里比较 (RLOO 论文 Table 1): $k=4$ 时 GPT-4 胜率 RLOO 为 77.9, 43.7, 64.1, RAFT 为 73.2, 42.1, 63.3; $k=2$ 时 RLOO 为 74.2, 47.6, 62.2, RAFT 为 72.1, 37.7, 58.4. 那篇论文还发现, KL 系数调大到 $\beta\in\{0.25,0.5,1.0\}$ 时, RAFT 的奖励比 RLOO 低, 离参考策略也更远.
 
-**GRPO.** 去掉了 Critic, 组内减均值再除标准差, 保留 PPO 式裁剪. 组内奖励几乎相同时, 除以标准差会把很小的差别放大. RAFT 在这种情况下只是随机留下一条, 损失还是普通 SFT.
+**GRPO. ** 去掉了 Critic, 组内减均值再除标准差, 保留 PPO 式裁剪. 组内奖励几乎相同时, 除以标准差会把很小的差别放大. RAFT 在这种情况下只是随机留下一条, 损失还是普通 SFT.
 
-**DPO.** 不训练单独的奖励模型, 也不在线采样, 偏好对直接进损失. RAFT 需要奖励模型和在线采样. 只有奖励模型, 没有成对偏好数据时, DPO 无法直接用, RAFT 可以.
+**DPO. ** 不训练单独的奖励模型, 也不在线采样, 偏好对直接进损失. RAFT 需要奖励模型和在线采样. 只有奖励模型, 没有成对偏好数据时, DPO 无法直接用, RAFT 可以.
 
 | | PPO | GRPO | RLOO | RAFT |
 |---|---|---|---|---|
@@ -236,11 +236,11 @@ on-policy 的 PPO 每一步都要拿到当前策略的 log 概率, 参考模型�
 
 ### 设定
 
-**数据和模型.** LLaMA-7B, HH-RLHF (112K 训练, 12.5K 测试), 每条样本是一个 prompt 加 chosen 和 rejected 两条回复. 先在 chosen 回复上做 1 个 epoch 的 SFT, 得到 LLaMA-7B-SFT, 作为 RAFT 和 PPO 的共同起点. 奖励模型用 Bradley-Terry 成对损失训练, 底座 Open-LLaMA-3B, 正文报告验证准确率 75.48%, 公开的 GPT-J-6B 奖励模型为 68%. 训练奖励模型时还用了测试集的前 6275 对, 其余测试数据留作评估. prompt 截在 256 token, 超长的丢弃, prompt 集从 112K 降到 82147 条.
+**数据和模型. ** LLaMA-7B, HH-RLHF (112K 训练, 12.5K 测试), 每条样本是一个 prompt 加 chosen 和 rejected 两条回复. 先在 chosen 回复上做 1 个 epoch 的 SFT, 得到 LLaMA-7B-SFT, 作为 RAFT 和 PPO 的共同起点. 奖励模型用 Bradley-Terry 成对损失训练, 底座 Open-LLaMA-3B, 正文报告验证准确率 75.48%, 公开的 GPT-J-6B 奖励模型为 68%. 训练奖励模型时还用了测试集的前 6275 对, 其余测试数据留作评估. prompt 截在 256 token, 超长的丢弃, prompt 集从 112K 降到 82147 条.
 
-**训练.** RAFT 每轮 $b=2048$, SFT 学习率 $2\times10^{-5}$, 每轮训练 2 个 epoch, 线性衰减. 生成最多 128 个新 token. PPO 的生成配置沿用 TRL, 没有调, 论文的理由是生成配置复杂时 KL 估计可能出错.
+**训练. ** RAFT 每轮 $b=2048$, SFT 学习率 $2\times10^{-5}$, 每轮训练 2 个 epoch, 线性衰减. 生成最多 128 个新 token. PPO 的生成配置沿用 TRL, 没有调, 论文的理由是生成配置复杂时 KL 估计可能出错.
 
-**评估.** 所有方法用同一套测试配置, 在 4608 条留出样本上算平均奖励; 困惑度在 6K 条留出样本的 chosen 回复上算. 多样性指标用 GEM-metrics: MSTTR, Distinct-1/2, Unique-1/2.
+**评估. ** 所有方法用同一套测试配置, 在 4608 条留出样本上算平均奖励; 困惑度在 6K 条留出样本的 chosen 回复上算. 多样性指标用 GEM-metrics: MSTTR, Distinct-1/2, Unique-1/2.
 
 **主结果**
 
@@ -257,7 +257,7 @@ on-policy 的 PPO 每一步都要拿到当前策略的 log 概率, 参考模型�
 
 论文 Figure 1 右图按困惑度画测试奖励: 奖励超过 1.85 以后, 同样的困惑度下 RAFT 的奖励更高. Figure 1 左图是 $K=8$, $\lambda=0.85$ 的训练曲线, RAFT 模型和它的 best-of-8 策略一起上升, 困惑度在训练中比较平稳; PPO 的困惑度随奖励上升变差得快.
 
-**GPT-4 和人工评估 (Table 4).** 从测试集随机取 100 个 prompt, 温度 1.0. GPT-4-0613 对每对回复交换顺序评两次, 两次结果合成最终判定 (两次都胜, 或一胜一平, 记为胜; 一胜一负记为平). 人工评估由 7 名专家在看不到模型标签的情况下完成.
+**GPT-4 和人工评估 (Table 4). ** 从测试集随机取 100 个 prompt, 温度 1.0. GPT-4-0613 对每对回复交换顺序评两次, 两次结果合成最终判定 (两次都胜, 或一胜一平, 记为胜; 一胜一负记为平). 人工评估由 7 名专家在看不到模型标签的情况下完成.
 
 | 模型 A | 模型 B | GPT-4 胜/负/平 | 人工 胜/负/平 |
 |---|---|---|---|
@@ -269,9 +269,9 @@ on-policy 的 PPO 每一步都要拿到当前策略的 log 概率, 参考模型�
 
 ### $K$ 和温度
 
-**$K$ (Table 5, $\lambda=0.85$).** $K=8, 16, 32$ 的测试奖励为 2.180, 2.251, 2.329, 困惑度都是 3.953. $K=32$ 的多样性指标不低于 $K=8$ 和 $16$. 论文建议在算力允许的范围内取最大的 $K$.
+**$K$ (Table 5, $\lambda=0.85$). ** $K=8, 16, 32$ 的测试奖励为 2.180, 2.251, 2.329, 困惑度都是 3.953. $K=32$ 的多样性指标不低于 $K=8$ 和 $16$. 论文建议在算力允许的范围内取最大的 $K$.
 
-**温度 (Table 6, $K=8$).**
+**温度 (Table 6, $K=8$). **
 
 | $\lambda$ | 测试奖励 | 初始 best-of-$K$ 奖励 |
 |---|---|---|
@@ -317,23 +317,23 @@ RAFT 每轮学什么完全由奖励模型的排序决定, 奖励模型的毛病�
 | $K=1$ | 没有可排序的对象 | 退化为在自己的样本上做 SFT |
 | 用全局排序 | 不同 prompt 的奖励不可比 | 论文主实验用组内排序 |
 
-**全局排序.** 附录给出一个变体: 每个 prompt 只采 1 条, 在整个 batch 里取奖励最高的 $1/K$ 作训练集. 它更省样本, 但 HH-RLHF 的奖励模型是按同一 prompt 的比较训练的, prompt 本身对奖励影响很大, 跨 prompt 比较没有意义, 所以论文主要用组内排序. 奖励在不同 prompt 之间可比时, 全局排序可以用.
+**全局排序. ** 附录给出一个变体: 每个 prompt 只采 1 条, 在整个 batch 里取奖励最高的 $1/K$ 作训练集. 它更省样本, 但 HH-RLHF 的奖励模型是按同一 prompt 的比较训练的, prompt 本身对奖励影响很大, 跨 prompt 比较没有意义, 所以论文主要用组内排序. 奖励在不同 prompt 之间可比时, 全局排序可以用.
 
-**长度.** 第 3 步对整条 $y^{\star}$ 做 token 级交叉熵, 长回复包含更多 token, 在损失中权重更大. Table 3 里 RAFT 的平均长度是 156.2, PPO 是 127.8. 如果奖励模型偏好长回复, 筛选和交叉熵会一起推动回复变长.
+**长度. ** 第 3 步对整条 $y^{\star}$ 做 token 级交叉熵, 长回复包含更多 token, 在损失中权重更大. Table 3 里 RAFT 的平均长度是 156.2, PPO 是 127.8. 如果奖励模型偏好长回复, 筛选和交叉熵会一起推动回复变长.
 
 **参考文献**
 
-1. Dong, H., Xiong, W., Goyal, D., Zhang, Y., Chow, W., Pan, R., Diao, S., Zhang, J., Shum, K., Zhang, T. *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. TMLR, 2023. arXiv:2304.06767. OpenReview: m7p5O7zblY.
-2. Ahmadian, A. 等. *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv:2402.14740.
-3. Ouyang, L. 等. *Training Language Models to Follow Instructions with Human Feedback*. NeurIPS 2022. arXiv:2203.02155.
-4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv:1707.06347, 2017.
-5. Ziegler, D. M. 等. *Fine-Tuning Language Models from Human Preferences*. arXiv:1909.08593, 2019.
-6. Bai, Y. 等. *Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback*. arXiv:2204.05862, 2022.
-7. Nakano, R. 等. *WebGPT: Browser-Assisted Question-Answering with Human Feedback*. arXiv:2112.09332, 2021.
-8. Cobbe, K. 等. *Training Verifiers to Solve Math Word Problems*. arXiv:2110.14168, 2021.
-9. Gao, L., Schulman, J., Hilton, J. *Scaling Laws for Reward Model Overoptimization*. ICML 2023. arXiv:2210.10760.
-10. Yuan, Z. 等. *RRHF: Rank Responses to Align Language Models with Human Feedback without Tears*. arXiv:2304.05302, 2023.
-11. Black, K. 等. *Training Diffusion Models with Reinforcement Learning*. arXiv:2305.13301, 2023.
+1. Dong, H., Xiong, W., Goyal, D., Zhang, Y., Chow, W., Pan, R., Diao, S., Zhang, J., Shum, K., Zhang, T. *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. TMLR, 2023. arXiv: 2304.06767. OpenReview: m7p5O7zblY.
+2. Ahmadian, A. 等. *Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv: 2402.14740.
+3. Ouyang, L. 等. *Training Language Models to Follow Instructions with Human Feedback*. NeurIPS 2022. arXiv: 2203.02155.
+4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347, 2017.
+5. Ziegler, D. M. 等. *Fine-Tuning Language Models from Human Preferences*. arXiv: 1909.08593, 2019.
+6. Bai, Y. 等. *Training a Helpful and Harmless Assistant with Reinforcement Learning from Human Feedback*. arXiv: 2204.05862, 2022.
+7. Nakano, R. 等. *WebGPT: Browser-Assisted Question-Answering with Human Feedback*. arXiv: 2112.09332, 2021.
+8. Cobbe, K. 等. *Training Verifiers to Solve Math Word Problems*. arXiv: 2110.14168, 2021.
+9. Gao, L., Schulman, J., Hilton, J. *Scaling Laws for Reward Model Overoptimization*. ICML 2023. arXiv: 2210.10760.
+10. Yuan, Z. 等. *RRHF: Rank Responses to Align Language Models with Human Feedback without Tears*. arXiv: 2304.05302, 2023.
+11. Black, K. 等. *Training Diffusion Models with Reinforcement Learning*. arXiv: 2305.13301, 2023.
 12. Leviathan, Y., Kalman, M., Matias, Y. *Fast Inference from Transformers via Speculative Decoding*. ICML 2023.
-13. Ramamurthy, R. 等. *Is Reinforcement Learning (Not) for Natural Language Processing: Benchmarks, Baselines, and Building Blocks for Natural Language Policy Optimization*. arXiv:2210.01241, 2022.
-14. Hu, E. J. 等. *LoRA: Low-Rank Adaptation of Large Language Models*. arXiv:2106.09685, 2021.
+13. Ramamurthy, R. 等. *Is Reinforcement Learning (Not) for Natural Language Processing: Benchmarks, Baselines, and Building Blocks for Natural Language Policy Optimization*. arXiv: 2210.01241, 2022.
+14. Hu, E. J. 等. *LoRA: Low-Rank Adaptation of Large Language Models*. arXiv: 2106.09685, 2021.

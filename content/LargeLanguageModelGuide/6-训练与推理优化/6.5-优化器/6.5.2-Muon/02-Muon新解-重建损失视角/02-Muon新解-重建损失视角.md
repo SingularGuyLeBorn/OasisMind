@@ -70,7 +70,7 @@ $$
 对输入分布取期望, 记 $\mathbb{E}[xx^\top] = \Sigma_x$, 有
 
 $$
-\mathbb{E}\,\|(W^\top W - I)x\|_2^2 = \mathrm{tr}\big((W^\top W - I)\,\Sigma_x\,(W^\top W - I)\big). \tag{4}
+\mathbb{E}\, \|(W^\top W - I)x\|_2^2 = \mathrm{tr}\big((W^\top W - I)\, \Sigma_x\, (W^\top W - I)\big). \tag{4}
 $$
 
 输入各向同性时 $\Sigma_x = I$, 式 (4) 化为 $\|W^\top W - I\|_F^2$. 把 $W$ 写成 SVD $W = U\Sigma V^\top$, $W^\top W - I = V(\Sigma^\top\Sigma - I)V^\top$, 所以
@@ -104,7 +104,7 @@ $W_1$ 和 $W_2$ 各自列正交时, 乘积 $W_2W_1$ 也列正交, 式 (6) 为 0;
 式 (3) 是输入端的重建: 先过 $W$, 再用 $W^\top$ 回到输入. 作者认为 ARO 对应的是另一种形式, 输出端的重建, 或者说第 2.1 节里的多视图一致性. 设想同一个输入 $x$ 有两条路径到达输出: 一条是 $Wx$, 另一条先经过一个带结构约束的矩阵 $V$, 再经过一个正交旋转 $R$, 得到 $RVx$. 要求两条路径一致:
 
 $$
-\min_{R,\,V}\ \mathbb{E}\,\|RVx - Wx\|_2^2 \quad \text{s.t.}\ R^\top R = I,\ V \in \mathcal{S}. \tag{7}
+\min_{R, \, V}\ \mathbb{E}\, \|RVx - Wx\|_2^2 \quad \text{s. t. }\ R^\top R = I, \ V \in \mathcal{S}. \tag{7}
 $$
 
 输入各向同性时目标化为 $\|RV - W\|_F^2$. 这里 $\mathcal{S}$ 是一个约束集合, 在 ARO-Sinkhorn 里对应行列都被归一化的矩阵. 式 (7) 的含义是把 $W$ 分解成「一个旋转」乘「一个结构规整的矩阵」, 分解越精确, 两个视图越一致.
@@ -142,7 +142,7 @@ ARO 论文对自己的旋转更新给了另一种读法. 乘积 $G_t f_t(R_{t-1}
 如果把约束集合 $\mathcal{S}$ 也取成正交矩阵, 式 (8) 的投影就是 Polar. 对正交方阵 $R$ 和 $W = U\Sigma V_W^\top$, $R^\top W = (R^\top U)\Sigma V_W^\top$ 仍是一个 SVD, 因为 $R^\top U$ 的列仍然正交. 所以 $\mathrm{Polar}(R^\top W) = R^\top U V_W^\top = R^\top \mathrm{Polar}(W)$, 代入式 (10):
 
 $$
-R\,\mathrm{Polar}(R^\top W) = RR^\top\, \mathrm{Polar}(W) = \mathrm{Polar}(W). \tag{11}
+R\, \mathrm{Polar}(R^\top W) = RR^\top\, \mathrm{Polar}(W) = \mathrm{Polar}(W). \tag{11}
 $$
 
 旋转完全抵消, 剩下的就是对矩阵做正交化, 也就是 Muon 对动量矩阵做的那一步. 在这个框架里, Muon 是 ARO 在 $f = \mathrm{Polar}$ 时的特例, 旋转选什么都无所谓. ARO 论文的表 1 给出的是另一种对应: Muon 等于特征旋转加行归一化. 作者不同意后一种写法, 他的理由是式 (11) 说明 Muon 本身与旋转无关, 把它写成依赖特征旋转的形式掩盖了这一点.
@@ -156,7 +156,7 @@ $$
 式 (7) 到式 (10) 的交替优化在近邻搜索里早有先例. OPQ ([Ge, He, Ke & Sun, CVPR 2013](https://people.csail.mit.edu/kaiming/publications/cvpr13opq.pdf)) 在乘积量化之前先对数据做一个正交旋转 $R$, 目标是让旋转后的数据量化误差最小:
 
 $$
-\min_{R,\,C}\ \sum_x \|Rx - c(Rx)\|_2^2 \quad \text{s.t.}\ R^\top R = I, \tag{12}
+\min_{R, \, C}\ \sum_x \|Rx - c(Rx)\|_2^2 \quad \text{s. t. }\ R^\top R = I, \tag{12}
 $$
 
 $c(\cdot)$ 把向量映到码本里最近的码字. OPQ 的非参数解法同样是交替: 固定 $R$, 在各子空间上做 k-means 更新码本; 固定码字, 求解一个正交 Procrustes 问题更新 $R$, 解由 SVD 给出.
@@ -195,13 +195,13 @@ $$
 
 1. 知乎. *Muon新解*. https://zhuanlan.zhihu.com/p/2021649476964610281
 
-2. Gong, W., Zazo, J., Luo, Q., Wang, P., Hensman, J., & Ma, C. (2026). *ARO: A New Lens On Matrix Optimization For Large Models*. arXiv:2602.09006. https://arxiv.org/abs/2602.09006
+2. Gong, W., Zazo, J., Luo, Q., Wang, P., Hensman, J., & Ma, C. (2026). *ARO: A New Lens On Matrix Optimization For Large Models*. arXiv: 2602.09006. https://arxiv.org/abs/2602.09006
 
-3. Balestriero, R., & LeCun, Y. (2025). *LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics*. arXiv:2511.08544. https://arxiv.org/abs/2511.08544
+3. Balestriero, R., & LeCun, Y. (2025). *LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics*. arXiv: 2511.08544. https://arxiv.org/abs/2511.08544
 
-4. Pearce, M. T., Dooms, T., Rigg, A., Oramas, J., & Sharkey, L. (2024). *Bilinear MLPs enable weight-based mechanistic interpretability*. arXiv:2410.08417. https://arxiv.org/abs/2410.08417
+4. Pearce, M. T., Dooms, T., Rigg, A., Oramas, J., & Sharkey, L. (2024). *Bilinear MLPs enable weight-based mechanistic interpretability*. arXiv: 2410.08417. https://arxiv.org/abs/2410.08417
 
-5. Sfyraki, M.-E., & Wang, J.-K. (2025). *Lions and Muons: Optimization via Stochastic Frank-Wolfe under Heavy-Tailed Noise*. arXiv:2506.04192. https://arxiv.org/abs/2506.04192
+5. Sfyraki, M. -E., & Wang, J. -K. (2025). *Lions and Muons: Optimization via Stochastic Frank-Wolfe under Heavy-Tailed Noise*. arXiv: 2506.04192. https://arxiv.org/abs/2506.04192
 
 6. Ge, T., He, K., Ke, Q., & Sun, J. (2013). *Optimized Product Quantization for Approximate Nearest Neighbor Search*. CVPR 2013. https://people.csail.mit.edu/kaiming/publications/cvpr13opq.pdf
 
@@ -209,6 +209,6 @@ $$
 
 8. Bernstein, J. (2025). *Deriving Muon*. https://jeremybernste.in/writing/deriving-muon
 
-9. Bernstein, J., & Newhouse, L. (2024). *Old Optimizer, New Norm: An Anthology*. arXiv:2409.20325. https://arxiv.org/abs/2409.20325
+9. Bernstein, J., & Newhouse, L. (2024). *Old Optimizer, New Norm: An Anthology*. arXiv: 2409.20325. https://arxiv.org/abs/2409.20325
 
 10. Jordan, K., et al. (2024). *Muon: An optimizer for hidden layers in neural networks*. https://kellerjordan.github.io/posts/muon/

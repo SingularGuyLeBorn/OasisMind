@@ -15,14 +15,14 @@ excerpt: "WARP 在 RLHF 的三个阶段做权重平均: EMA 当动态 KL 锚点,
 KL 正则的 RLHF 目标是
 
 $$
-\operatorname*{argmax}_{\theta}\ \mathbb{E}_{x\in\mathcal{X}}\Bigl[\mathbb{E}_{y\sim\pi_\theta(\cdot|x)}r(x,y)-\beta\,\mathrm{KL}\bigl(\pi_\theta(\cdot|x)\Vert\pi_{\theta_{\mathrm{anchor}}}(\cdot|x)\bigr)\Bigr].
+\operatorname*{argmax}_{\theta}\ \mathbb{E}_{x\in\mathcal{X}}\Bigl[\mathbb{E}_{y\sim\pi_\theta(\cdot|x)}r(x, y)-\beta\, \mathrm{KL}\bigl(\pi_\theta(\cdot|x)\Vert\pi_{\theta_{\mathrm{anchor}}}(\cdot|x)\bigr)\Bigr].
 \tag{1}
 $$
 
 通常 $\theta_{\mathrm{anchor}}=\theta_{\mathrm{sft}}$. 用策略梯度优化时, 等价于把奖励改成
 
 $$
-r_\beta(x,y)=r(x,y)-\beta\log\frac{\pi_\theta(y|x)}{\pi_{\theta_{\mathrm{anchor}}}(y|x)}.
+r_\beta(x, y)=r(x, y)-\beta\log\frac{\pi_\theta(y|x)}{\pi_{\theta_{\mathrm{anchor}}}(y|x)}.
 \tag{2}
 $$
 
@@ -98,7 +98,7 @@ $$
 $M$ 次 RL 共享初始化 $\theta_{\mathrm{init}}$, 区别只在 prompt 的顺序. 记任务向量 $\delta_m=\theta^m-\theta_{\mathrm{init}}$, 两条的夹角为 $\Omega$. 球面线性插值是
 
 $$
-\mathrm{slerp}(\theta_{\mathrm{init}},\theta^1,\theta^2,\lambda)=\theta_{\mathrm{init}}+\frac{\sin((1-\lambda)\Omega)}{\sin\Omega}\,\delta_1+\frac{\sin(\lambda\Omega)}{\sin\Omega}\,\delta_2.
+\mathrm{slerp}(\theta_{\mathrm{init}}, \theta^1, \theta^2, \lambda)=\theta_{\mathrm{init}}+\frac{\sin((1-\lambda)\Omega)}{\sin\Omega}\, \delta_1+\frac{\sin(\lambda\Omega)}{\sin\Omega}\, \delta_2.
 \tag{6}
 $$
 
@@ -173,7 +173,7 @@ $$
 假设 3 设 LITI 的奖励对 $\eta$ 是凹函数. 引理 5 由此推出 LITI 前沿在两端点连线 (对角线) 之上 (附录式 (24), (25), Figure 7). 凹性意味着
 
 $$
-r(\theta_\eta)\ge(1-\eta)\,r(\theta_{\mathrm{init}})+\eta\,r(\theta_{\mathrm{slerp}}).
+r(\theta_\eta)\ge(1-\eta)\, r(\theta_{\mathrm{init}})+\eta\, r(\theta_{\mathrm{slerp}}).
 \tag{10}
 $$
 
@@ -279,29 +279,29 @@ WARM ([arXiv:2401.12187](https://arxiv.org/abs/2401.12187)) 平均的是奖励�
 
 ### 失效模式与边界
 
-**奖励模型无法外部检验.** 实验用的是最大的奖励模型, 没有金标模型去检验过优化. 前沿在代理奖励上更好, 不保证在真实偏好上也更好. Table 1 的逐对比较和 Table 2 的基准提供了一部分外部证据.
+**奖励模型无法外部检验. ** 实验用的是最大的奖励模型, 没有金标模型去检验过优化. 前沿在代理奖励上更好, 不保证在真实偏好上也更好. Table 1 的逐对比较和 Table 2 的基准提供了一部分外部证据.
 
-**只有一个规模.** 全部实验都在 Gemma "7B" 上, 一个奖励模型, 一套超参. 观察 4 的正交性, 默认 $\eta$ 和迭代步数表在其他规模上是否成立, 论文没有数据.
+**只有一个规模. ** 全部实验都在 Gemma "7B" 上, 一个奖励模型, 一套超参. 观察 4 的正交性, 默认 $\eta$ 和迭代步数表在其他规模上是否成立, 论文没有数据.
 
-**迭代收益递减.** Table 1 第 3 轮之后不再提高, Figure 4(c) 的增益逐轮变小. 每轮的计算量不变, 继续迭代性价比下降.
+**迭代收益递减. ** Table 1 第 3 轮之后不再提高, Figure 4(c) 的增益逐轮变小. 每轮的计算量不变, 继续迭代性价比下降.
 
-**训练成本.** 默认设定下五轮共 $66\mathrm{k}$ 步 RL. 每一步都要采样, 打分和反传, 成本主要随步数线性增加; 合并和插值只是权重运算, 相比之下可以忽略. Figure 16 显示合并更多份能更好, 但计算量成倍增加.
+**训练成本. ** 默认设定下五轮共 $66\mathrm{k}$ 步 RL. 每一步都要采样, 打分和反传, 成本主要随步数线性增加; 合并和插值只是权重运算, 相比之下可以忽略. Figure 16 显示合并更多份能更好, 但计算量成倍增加.
 
-**长度漂移.** 迭代会让同 KL 下的回答更长 (附录 E). 需要长度惩罚或与带惩罚的策略合并.
+**长度漂移. ** 迭代会让同 KL 下的回答更长 (附录 E). 需要长度惩罚或与带惩罚的策略合并.
 
-**理论假设.** 附录 B 的引理依赖等长任务向量 (假设 1), 线性区 (假设 2) 和奖励对 $\eta$ 凹 (假设 3). 大步长或远离初始化时, 线性区假设可能不成立; 附录 C 的外推结果只覆盖 $\eta\le2$.
+**理论假设. ** 附录 B 的引理依赖等长任务向量 (假设 1), 线性区 (假设 2) 和奖励对 $\eta$ 凹 (假设 3). 大步长或远离初始化时, 线性区假设可能不成立; 附录 C 的外推结果只覆盖 $\eta\le2$.
 
-**部署点要另外选.** 式 (4) 给出的是一族权重, 部署哪一个取决于 KL 预算和外部评估. 论文的 Table 1, Table 2 只报告了迭代各轮的结果, 前沿上其他点的外部评估要使用者自己做.
+**部署点要另外选. ** 式 (4) 给出的是一族权重, 部署哪一个取决于 KL 预算和外部评估. 论文的 Table 1, Table 2 只报告了迭代各轮的结果, 前沿上其他点的外部评估要使用者自己做.
 
-**多份合并的顺序.** $M>2$ 的递归 slerp 不满足结合律, 结果依赖顺序, 论文测得影响很小.
+**多份合并的顺序. ** $M>2$ 的递归 slerp 不满足结合律, 结果依赖顺序, 论文测得影响很小.
 
 **参考文献**
 
-1. Ramé, A., Ferret, J., Vieillard, N., et al. (2024). [WARP: On the Benefits of Weight Averaged Rewarded Policies](https://arxiv.org/abs/2406.16768). arXiv:2406.16768.
+1. Ramé, A., Ferret, J., Vieillard, N., et al. (2024). [WARP: On the Benefits of Weight Averaged Rewarded Policies](https://arxiv.org/abs/2406.16768). arXiv: 2406.16768.
 2. Ramé, A., et al. (2024). [WARM: On the Benefits of Weight Averaged Reward Models](https://arxiv.org/abs/2401.12187).
 3. Sessa, P. G., et al. (2024). [BOND: Aligning LLMs with Best-of-N Distillation](https://arxiv.org/abs/2407.14622).
 4. Wortsman, M., et al. (2022). Robust fine-tuning of zero-shot models. *CVPR*.
-5. Jang, D.-H., et al. (2024). Model Stock: All we need is just a few fine-tuned models.
+5. Jang, D. -H., et al. (2024). Model Stock: All we need is just a few fine-tuned models.
 6. Douillard, A., et al. (2023). DiLoCo: Distributed Low-Communication Training of Language Models.
 7. Shoemake, K. (1985). Animating rotation with quaternion curves. *SIGGRAPH*.
 8. Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning. *Machine Learning*.

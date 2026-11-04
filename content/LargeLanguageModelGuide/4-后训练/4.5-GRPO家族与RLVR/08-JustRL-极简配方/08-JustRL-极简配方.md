@@ -8,7 +8,7 @@ excerpt: "JustRL 用 veRL 默认的 GRPO, DAPO 规则验证器和 clip higher, �
 
 > 相关阅读: [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md) · [01-GRPO](../01-GRPO/01-GRPO.md) · [07-GxPO 结构扩展](../07-GxPO结构扩展/07-GxPO结构扩展.md) · [4.4 ReMax](../../4.4-强化学习基础/06-ReMax-贪婪基线/06-ReMax-贪婪基线.md) · [02-Dr.GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) · [09-RLVR 的局限性](../09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md)
 
-材料是 He 等的 *JustRL: Scaling a 1.5B LLM with a Simple RL Recipe* (arXiv:2512.16649), 代码在 [thunlp/JustRL](https://github.com/thunlp/JustRL), 权重在 Hugging Face 的 `hbx/justrl` 集合. 问题是 1.5B 数学 RL 中层层叠加的训练技巧是否必要.
+材料是 He 等的 *JustRL: Scaling a 1.5B LLM with a Simple RL Recipe* (arXiv: 2512.16649), 代码在 [thunlp/JustRL](https://github.com/thunlp/JustRL), 权重在 Hugging Face 的 `hbx/justrl` 集合. 问题是 1.5B 数学 RL 中层层叠加的训练技巧是否必要.
 
 ## 1. 问题与配方
 
@@ -35,7 +35,7 @@ $r_i$ 是第 $i$ 条回答的奖励, $\mathbf{r}$ 是组内 8 个奖励. 奖励�
 GRPO 原文在目标上挂了 KL, JustRL 关掉它. Table 2 中 Use KL Loss 与 Use Entropy Regularization 都是 No. 目标只剩组内优势加 clip:
 
 $$
-\mathcal{J}(\theta)=\mathbb{E}\Bigg[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t}\min\big(\eta_{i,t}\hat{A}_{i},\;\mathrm{clip}(\eta_{i,t},\,0.8,\,1.28)\,\hat{A}_{i}\big)\Bigg], \tag{2}
+\mathcal{J}(\theta)=\mathbb{E}\Bigg[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t}\min\big(\eta_{i, t}\hat{A}_{i}, \; \mathrm{clip}(\eta_{i, t}, \, 0.8, \, 1.28)\, \hat{A}_{i}\big)\Bigg], \tag{2}
 $$
 
 $\eta_{i,t}=\pi_\theta(o_{i,t}\mid q,o_{i,<t})/\pi_{\theta_{\mathrm{old}}}(o_{i,t}\mid q,o_{i,<t})$ 是 token 级重要性比率, $o_i$ 是第 $i$ 条回答, $q$ 是题目. 普通 GRPO 的对称窗 $\varepsilon=0.2$ 对应 $[0.8,1.2]$. JustRL 把上沿改成 1.28, 即 DAPO 的 clip higher: $\varepsilon_{\mathrm{low}}=0.2$, $\varepsilon_{\mathrm{high}}=0.28$.
@@ -95,19 +95,19 @@ Table 2 是配方的全部超参, 两条骨干共用:
 配方里的每个选择都可以用简单的数算一遍, 前三小节的数值由式 (1)(2) 直接推出. 奖励只取两个值时, 设一组 8 条里答对的比例是 $\hat p$, 按总体标准差计, 组内标准差为 $\sqrt{\hat p(1-\hat p)}$ 乘以两个奖励值之差, 式 (1) 化简为
 
 $$
-\hat{A}_{\mathrm{correct}}=\sqrt{\frac{1-\hat p}{\hat p}},\qquad
+\hat{A}_{\mathrm{correct}}=\sqrt{\frac{1-\hat p}{\hat p}}, \qquad
 \hat{A}_{\mathrm{wrong}}=-\sqrt{\frac{\hat p}{1-\hat p}}. \tag{3}
 $$
 
-结果与奖励编码成 $\{0,1\}$ 还是 $\{-1,+1\}$ 无关. 8 条中答对 1 条, $\hat p=1/8$, 答对的那条优势 $\sqrt7\approx2.65$, 答错的每条 $-1/\sqrt7\approx-0.38$; 答对 7 条时正好反过来. 难题上偶然答对的那一条得到很大的正权重, 易题上偶然答错的那一条得到很大的负权重. Dr.GRPO 所说的难度偏差就是指除以标准差带来的这种放大, JustRL 保留了它.
+结果与奖励编码成 $\{0,1\}$ 还是 $\{-1,+1\}$ 无关. 8 条中答对 1 条, $\hat p=1/8$, 答对的那条优势 $\sqrt7\approx2.65$, 答错的每条 $-1/\sqrt7\approx-0.38$; 答对 7 条时正好反过来. 难题上偶然答对的那一条得到很大的正权重, 易题上偶然答错的那一条得到很大的负权重. Dr. GRPO 所说的难度偏差就是指除以标准差带来的这种放大, JustRL 保留了它.
 
 ### 2.2 clip 上沿对低概率 token 的作用
 
 一次更新里, 正优势 token 的比率超过 $1+\varepsilon_{\mathrm{high}}$ 后梯度为零, 所以单轮 rollout 内这个 token 的概率最多涨到 $(1+\varepsilon_{\mathrm{high}})$ 倍. 设某个关键 token 的概率从 0.01 要涨到 0.5:
 
 $$
-k_{\min}=\frac{\ln(0.5/0.01)}{\ln(1+\varepsilon_{\mathrm{high}})},\qquad
-k_{\min}\big|_{\varepsilon_{\mathrm{high}}=0.2}\approx21.5,\quad
+k_{\min}=\frac{\ln(0.5/0.01)}{\ln(1+\varepsilon_{\mathrm{high}})}, \qquad
+k_{\min}\big|_{\varepsilon_{\mathrm{high}}=0.2}\approx21.5, \quad
 k_{\min}\big|_{\varepsilon_{\mathrm{high}}=0.28}\approx15.8. \tag{4}
 $$
 
@@ -139,7 +139,7 @@ POLARIS 的 50% 过滤率大致对应 $p$ 在 0.9 到 0.95 之间的情形. Just
 DeepSeek 骨干一线, Table 4:
 
 | 模型 | 动态采样 | 步数 | BS | $N$ | 上下文 | Token 预算 |
-|------|----------|-----:|---:|----:|--------|--------------|
+|------|----------|-----: |---: |----: |--------|--------------|
 | DeepScaleR | 否 | 1750 | 128 | 8 | $8\mathrm{k}\to 16\mathrm{k}\to 24\mathrm{k}$ | $2.2\times 10^{6}\mathrm{k}$ |
 | ProRL-V1 | 是 | 2450 | 256 | $16\to 32\to 16$ | $8\mathrm{k}\to 16\mathrm{k}$ | $2.1\times 10^{8}\mathrm{k}$ |
 | ProRL-V2 | 是 | +1000 | 256 | 同上 | $8\mathrm{k}\to 16\mathrm{k}\to 8\mathrm{k}$ | $2.8\times 10^{8}\mathrm{k}$ |
@@ -161,7 +161,7 @@ Figure 1a 是 AIME 2024 的 avg@32 训练监控曲线: 骨干约 28%, JustRL-Dee
 Table 3 (MATH, Minerva, Olympiad 为 @4, 其余 @32):
 
 | 模型 | AIME24 | AIME25 | AMC23 | MATH | Minerva | Olympiad | HMMT | BRUMO | CMIMC | 平均 |
-|------|--------:|--------:|--------:|------:|---------:|----------:|------:|--------:|------:|------:|
+|------|--------: |--------: |--------: |------: |---------: |----------: |------: |--------: |------: |------: |
 | Backbone | 29.90 | 22.40 | 63.82 | 84.90 | 34.65 | 45.95 | 13.44 | 30.94 | 12.89 | 37.65 |
 | DeepScaleR | 40.21 | 28.65 | 73.83 | 89.30 | 39.34 | 52.79 | 18.96 | 40.00 | 21.00 | 44.88 |
 | ProRL-V2 | 51.87 | 35.73 | 88.75 | 92.00 | 49.03 | 67.84 | 19.38 | 47.29 | 25.86 | 53.08 |
@@ -177,7 +177,7 @@ JustRL-DeepSeek 在 AIME25, AMC23, Minerva, Olympiad, HMMT, BRUMO 六项领先. 
 同一套超参换到 OpenMath-Nemotron-1.5B, 训 3440 步. Figure 1b 的 AIME24 监控曲线训到 70% 以上. 九项平均见 Table 5: 骨干 56.74, QuestA 63.81, JustRL-Nemotron 64.32.
 
 | 模型 | AIME24 | AIME25 | AMC23 | MATH | Minerva | Olympiad | HMMT | BRUMO | CMIMC | 平均 |
-|------|--------:|--------:|--------:|------:|---------:|----------:|------:|--------:|------:|------:|
+|------|--------: |--------: |--------: |------: |---------: |----------: |------: |--------: |------: |------: |
 | Backbone | 58.75 | 48.44 | 90.55 | 92.40 | 26.93 | 71.70 | 30.10 | 61.67 | 30.08 | 56.74 |
 | QuestA | 71.56 | 62.08 | 93.44 | 92.95 | 32.08 | 72.28 | 40.94 | 67.50 | 41.48 | 63.81 |
 | JustRL-Nemotron | 69.69 | 62.92 | 96.02 | 94.15 | 30.24 | 76.59 | 40.63 | 66.88 | 41.72 | 64.32 |
@@ -206,7 +206,7 @@ QuestA 的课程有额外成本: 题干要拼上大模型写的部分解答, 按
 
 **熵**: 作者把熵能维持归因于 clip higher. 没有 KL 约束, 没有熵奖励, 策略在 4000 步里仍保持探索. ProRL, STILL 一类方法把 KL 过大当作需要干预的信号并重置参考模型; JustRL 直接不挂 KL, 也就没有这一问题. 论文还列了其他方法引入技巧的动机: ProRL-V2 观察到长度漂移后加了按日程变化的长度惩罚; BroRL 遇到平台后把 rollout 加到数百. 作者也说明, 他们没有算力做系统的对照实验, 这里的对比只能借助文献.
 
-**长度**: 起始回答冗长, 16k 上限在, 但平均长度自己降到 4k 至 5k. 论文引用 DLER (arXiv:2510.15110) 的观点: 显式长度惩罚会造成对抗压力, 模型学会规避惩罚. 这里没有惩罚项, 长度下降是模型发现较短的回答也能答对后的结果.
+**长度**: 起始回答冗长, 16k 上限在, 但平均长度自己降到 4k 至 5k. 论文引用 DLER (arXiv: 2510.15110) 的观点: 显式长度惩罚会造成对抗压力, 模型学会规避惩罚. 这里没有惩罚项, 长度下降是模型发现较短的回答也能答对后的结果.
 
 **训练与评测长度**: 评测允许生成 32k, 训练回答上限 15k. POLARIS 把「短训长评」作为一项技巧, JustRL 只在评测协议中放开 32k.
 
@@ -219,7 +219,7 @@ QuestA 的课程有额外成本: 题干要拼上大模型写的部分解答, 按
 Figure 3 给出 AIME24 与熵. 约 2000 步之前三条曲线差别不大, 之后才分开.
 
 | 配方 | AIME24 平台 (约) | 熵 (约) |
-|------|------------------:|----------|
+|------|------------------: |----------|
 | JustRL 基线 | 55% | 1.2 至 1.4 |
 | + overlong penalty | 50% | 0.5 至 0.6 |
 | + penalty + 宽松验证器 | 45% | 0.5 至 0.6 |
@@ -234,7 +234,7 @@ overlong penalty 在 DAPO 自己的设定 (32B, 有 token 级损失) 中有效, 
 
 ## 5. 与相邻方法的关系和边界
 
-### 5.1 与 GRPO, DAPO, ReMax, Dr.GRPO 的关系
+### 5.1 与 GRPO, DAPO, ReMax, Dr. GRPO 的关系
 
 **与 GRPO**: JustRL 用的就是组内 $z$-score 加 clip, 改了三处工程选择: 去掉 KL, clip 上沿到 1.28, 奖励换成 DAPO 规则分. 没有新的优势定义.
 
@@ -244,9 +244,9 @@ overlong penalty 在 DAPO 自己的设定 (32B, 有 token 级损失) 中有效, 
 
 **与 ReMax**: 两者都在做减法. ReMax 去掉价值网络, 减贪心回答的奖励; JustRL 去掉调度, 保留组. ReMax 的主实验是 7B 对话加奖励模型, JustRL 是 1.5B 数学加规则分.
 
-**与 Dr.GRPO**: JustRL 保留组内标准差和 $1/|o_i|$, Dr.GRPO 把两项都删掉, clip 仍对称 $\varepsilon=0.2$. Dr.GRPO 的 Oat-Zero-7B 在 AIME 2024 上 43.3% 是 7B 单项分数, 与这里的九项平均不可比.
+**与 Dr. GRPO**: JustRL 保留组内标准差和 $1/|o_i|$, Dr. GRPO 把两项都删掉, clip 仍对称 $\varepsilon=0.2$. Dr. GRPO 的 Oat-Zero-7B 在 AIME 2024 上 43.3% 是 7B 单项分数, 与这里的九项平均不可比.
 
-两种写法的差别可以用式 (3) 量化. 奖励取 $\{0,1\}$ 时, Dr.GRPO 不除标准差, 答对一条的优势是 $1-\hat p$; JustRL 的优势是它除以 $\sqrt{\hat p(1-\hat p)}$. 两者之比 $1/\sqrt{\hat p(1-\hat p)}$ 在 $\hat p=1/2$ 时为 2, 在 $\hat p=1/8$ 时约 3.02. 也就是说, 相对于对错各半的组, JustRL 给 1/8 或 7/8 这种极端组的权重多放大约 1.5 倍. 长度项同理: 式 (2) 里每个 token 的权重是 $\hat A_i/|o_i|$, 一条 8000 token 的错误回答, 每个 token 受到的惩罚只有 4000 token 错误回答的一半. Dr.GRPO 认为这会让错误回答越拉越长; JustRL 的长度曲线在蒸馏骨干上反而下降, 两个结论建立在不同的起点上.
+两种写法的差别可以用式 (3) 量化. 奖励取 $\{0,1\}$ 时, Dr. GRPO 不除标准差, 答对一条的优势是 $1-\hat p$; JustRL 的优势是它除以 $\sqrt{\hat p(1-\hat p)}$. 两者之比 $1/\sqrt{\hat p(1-\hat p)}$ 在 $\hat p=1/2$ 时为 2, 在 $\hat p=1/8$ 时约 3.02. 也就是说, 相对于对错各半的组, JustRL 给 1/8 或 7/8 这种极端组的权重多放大约 1.5 倍. 长度项同理: 式 (2) 里每个 token 的权重是 $\hat A_i/|o_i|$, 一条 8000 token 的错误回答, 每个 token 受到的惩罚只有 4000 token 错误回答的一半. Dr. GRPO 认为这会让错误回答越拉越长; JustRL 的长度曲线在蒸馏骨干上反而下降, 两个结论建立在不同的起点上.
 
 ### 5.2 边界
 
@@ -254,7 +254,7 @@ overlong penalty 在 DAPO 自己的设定 (32B, 有 token 级损失) 中有效, 
 
 Discussion 中列出复杂度可能有用的情形: 算力极度受限, 遇到本配方没碰到的问题, 要突破当前上限, 奖励噪声更大的领域.
 
-两个骨干都是蒸馏模型, 起点已经具备长 CoT 能力. 从基座直接做 RL 时, 熵和长度的行为可能完全不同, 例如 Dr.GRPO 在 Qwen2.5-Math 基座上观察到错误回答越写越长. 九项平均 54.87 和 64.32 依赖这两个骨干, DAPO-Math-17k 和 CompassVerifier 评测协议; 换验证器或采样次数, 或者把 Figure 1 的 58% 与 70% 以上的监控数字拿去横比, 结论都会变. AIME24 单项尤其不稳定, Nemotron 一线上 QuestA 反而更高.
+两个骨干都是蒸馏模型, 起点已经具备长 CoT 能力. 从基座直接做 RL 时, 熵和长度的行为可能完全不同, 例如 Dr. GRPO 在 Qwen2.5-Math 基座上观察到错误回答越写越长. 九项平均 54.87 和 64.32 依赖这两个骨干, DAPO-Math-17k 和 CompassVerifier 评测协议; 换验证器或采样次数, 或者把 Figure 1 的 58% 与 70% 以上的监控数字拿去横比, 结论都会变. AIME24 单项尤其不稳定, Nemotron 一线上 QuestA 反而更高.
 
 **参考文献**
 

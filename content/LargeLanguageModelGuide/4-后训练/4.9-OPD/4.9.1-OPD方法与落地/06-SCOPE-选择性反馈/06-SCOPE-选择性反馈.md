@@ -8,7 +8,7 @@ excerpt: "SCOPE 先用验证器把学生的在线轨迹分成对错两组: 错�
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [04 SDPO](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md)
 
-本文的材料是 Zheng, Ma 等 (美团 LongCat 团队) 的 *SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting* (arXiv:2604.10688), 名字 SCOPE 取自标题前半的 Signal-Calibrated On-Policy Distillation Enhancement. 它要回答的问题是: OPD 对学生的每条 rollout 施加同样强度的教师 KL, 做对的轨迹和做错的轨迹是否都该这样对待.
+本文的材料是 Zheng, Ma 等 (美团 LongCat 团队) 的 *SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting* (arXiv: 2604.10688), 名字 SCOPE 取自标题前半的 Signal-Calibrated On-Policy Distillation Enhancement. 它要回答的问题是: OPD 对学生的每条 rollout 施加同样强度的教师 KL, 做对的轨迹和做错的轨迹是否都该这样对待.
 
 ## 问题: 均匀监督忽略了信号质量
 
@@ -30,7 +30,7 @@ OPD 在学生自己采样的轨迹上查询教师, 用逐 token 的 log-ratio �
 
 论文 §2.2 的 Error Recovery Experiment (细节在附录 C.1):
 
-1. 从 DeepMath 抽 2,000 题, 学生 (R1-Distill-Qwen-1.5B) 每题采 4 条, 温度 0.6, top-k 20, top-p 0.95, 最长 32,768 token, 只留错误轨迹.
+1. 从 DeepMath 抽 2, 000 题, 学生 (R1-Distill-Qwen-1.5B) 每题采 4 条, 温度 0.6, top-k 20, top-p 0.95, 最长 32, 768 token, 只留错误轨迹.
 2. 用教师 (Skywork-OR1-7B) 只在 response token 上算每条错误轨迹的困惑度, 按四分位分成 Q1-Q4 四个等大桶.
 3. 在 20%, 40%, 60%, 80% 长度处 (就近对齐换行) 截断, 让教师从截断处续写 4 次, 恢复率取 4 次的平均正确率.
 
@@ -77,7 +77,7 @@ OPD 在学生自己采样的轨迹上查询教师, 用逐 token 的 log-ratio �
 对每个提示 $x$, 学生生成 $N$ 条回答 $Y^x=\{y_1,\dots,y_N\}$, $y_i=(a_{i,1},\dots,a_{i,|y_i|})$. 验证器给每条一个二值奖励 $R_i\in\{0,1\}$, 据此分成两个不相交的子集:
 
 $$
-\Omega_c^x=\{y_i\in Y^x\mid R_i=1\},\qquad\Omega_w^x=\{y_i\in Y^x\mid R_i=0\} \tag{1}
+\Omega_c^x=\{y_i\in Y^x\mid R_i=1\}, \qquad\Omega_w^x=\{y_i\in Y^x\mid R_i=0\} \tag{1}
 $$
 
 **两个 surrogate**
@@ -85,7 +85,7 @@ $$
 rollout 由行为策略 $\pi_{\mathrm{old}}$ 生成, 更新的是 $\pi_\theta$. token 级重要性比 (论文式 (1)):
 
 $$
-\rho_{i,t}(\theta)=\frac{\pi_\theta(a_{i,t}\mid x,a_{i,<t})}{\pi_{\mathrm{old}}(a_{i,t}\mid x,a_{i,<t})} \tag{2}
+\rho_{i, t}(\theta)=\frac{\pi_\theta(a_{i, t}\mid x, a_{i, <t})}{\pi_{\mathrm{old}}(a_{i, t}\mid x, a_{i, <t})} \tag{2}
 $$
 
 分母是 rollout 时的行为策略, 与教师无关.
@@ -93,7 +93,7 @@ $$
 **正确轨迹, 自强化** (论文式 (2)). 不查教师, 直接提高学生已采样动作的概率:
 
 $$
-\mathcal L_{\mathrm{MLE}}(x,y_i;\theta)=-\sum_{t=1}^{|y_i|}\rho_{i,t}(\theta),\qquad i\in\Omega_c^x \tag{3}
+\mathcal L_{\mathrm{MLE}}(x, y_i; \theta)=-\sum_{t=1}^{|y_i|}\rho_{i, t}(\theta), \qquad i\in\Omega_c^x \tag{3}
 $$
 
 在 $\theta=\theta_{\mathrm{old}}$ 处 $\nabla_\theta\rho_{i,t}=\nabla_\theta\log\pi_\theta(a_{i,t}\mid\cdot)$, 所以式 (3) 的梯度就是负的对数似然梯度之和, 与在这条轨迹上做 teacher-forcing 的 NLL 一阶等价; 离开 $\theta_{\mathrm{old}}$ 后多了重要性比的修正. 正确支路不用教师, 论文给的理由是: 学生自己找到的解已经通过了验证, 本身就是可用的监督目标, 再加教师 KL 只会把与教师写法不同的有效解拉回教师分布 (§1 引 Agarwal 等 2024).
@@ -101,7 +101,7 @@ $$
 **错误轨迹, 蒸馏** (论文式 (3)). 把 token 级 log-ratio 当作负优势, 最小化 reverse KL:
 
 $$
-\mathcal L_{\mathrm{OPD}}(x,y_i;\theta)=\sum_{t=1}^{|y_i|}\rho_{i,t}(\theta)\Bigl(\log\pi_{\bar\theta}(a_{i,t}\mid x,a_{i,<t})-\log\pi_T(a_{i,t}\mid x,a_{i,<t})\Bigr),\qquad i\in\Omega_w^x \tag{4}
+\mathcal L_{\mathrm{OPD}}(x, y_i; \theta)=\sum_{t=1}^{|y_i|}\rho_{i, t}(\theta)\Bigl(\log\pi_{\bar\theta}(a_{i, t}\mid x, a_{i, <t})-\log\pi_T(a_{i, t}\mid x, a_{i, <t})\Bigr), \qquad i\in\Omega_w^x \tag{4}
 $$
 
 $\bar\theta$ 表示从计算图上分离的参数, 括号里的量对学生不传梯度. 这是采样 token 上的单点估计, 每个位置只用学生实际采到的那个 token 的教师 log-prob, 不展开全词表.
@@ -131,7 +131,7 @@ $$
 论文式 (6):
 
 $$
-\mathcal J_{\mathrm{SCOPE}}=\mathbb E_{x\sim\mathcal D}\Bigl[\sum_{i\in\Omega_c^x}w_i^{\mathrm{stu}}\,\mathcal L_{\mathrm{MLE}}(x,y_i)+\sum_{i\in\Omega_w^x}w_i^{\mathrm{tea}}\,\mathcal L_{\mathrm{OPD}}(x,y_i)\Bigr] \tag{7}
+\mathcal J_{\mathrm{SCOPE}}=\mathbb E_{x\sim\mathcal D}\Bigl[\sum_{i\in\Omega_c^x}w_i^{\mathrm{stu}}\, \mathcal L_{\mathrm{MLE}}(x, y_i)+\sum_{i\in\Omega_w^x}w_i^{\mathrm{tea}}\, \mathcal L_{\mathrm{OPD}}(x, y_i)\Bigr] \tag{7}
 $$
 
 两组的权重各自求和为 1. 一个提示的轨迹全对时只有 MLE 支路有梯度, 全错时只有 OPD 支路; 某组只有一条时, 它的权重就是 1. 式 (7) 里没有其他项: 没有额外的 SFT 损失, 没有 KL 正则, 也没有 GRPO 的裁剪.
@@ -151,7 +151,7 @@ SCOPE 中, 对 2 条时两条正确轨迹平分 1 (按学生 PPL 倾斜), 六条
 取 $\tau=1$, 某提示的错误组有三条, 教师困惑度恰好取 Table 6 中 Q1, 全体, Q4 的均值 1.361, 1.755, 2.383. 由式 (6), 权重正比于 $\mathrm{PPL}_T^{-1}$:
 
 $$
-\tfrac{1}{1.361}=0.735,\quad\tfrac{1}{1.755}=0.570,\quad\tfrac{1}{2.383}=0.420,\qquad\text{和}=1.724
+\tfrac{1}{1.361}=0.735, \quad\tfrac{1}{1.755}=0.570, \quad\tfrac{1}{2.383}=0.420, \qquad\text{和}=1.724
 $$
 
 归一化后 $w^{\mathrm{tea}}=(0.426,\,0.330,\,0.243)$. 均匀 OPD 下三条都是 $1/3$, 这里 Q4 那条的份额降了约 27%, Q1 那条升了约 28%.
@@ -160,7 +160,7 @@ $$
 
 正确组同理, 方向相反. 设三条正确轨迹的学生困惑度为 1.2, 1.5, 2.0, $\tau=1$ 时权重正比于 PPL 本身, 和为 4.7, 得 $(0.255,\,0.319,\,0.426)$: 学生最没把握的那条拿到最大份额.
 
-这个例子也说明了长度归一化的作用. 一条 4,000 token 的回答, 序列对数概率可能在 $-1000$ 量级, 直接对它做 softmax, 权重会全部压到一条上. 除以 $|y_i|$ 后比较的是每 token 平均 NLL, 1.2 和 2.0 的困惑度对应平均 NLL 0.18 和 0.69, 差距落在 softmax 能平滑处理的范围里.
+这个例子也说明了长度归一化的作用. 一条 4, 000 token 的回答, 序列对数概率可能在 $-1000$ 量级, 直接对它做 softmax, 权重会全部压到一条上. 除以 $|y_i|$ 后比较的是每 token 平均 NLL, 1.2 和 2.0 的困惑度对应平均 NLL 0.18 和 0.69, 差距落在 softmax 能平滑处理的范围里.
 
 **理论动机 (附录 A)**
 
@@ -169,13 +169,13 @@ $$
 记分离后的蒸馏信号 $A_t=\log\pi_{\bar\theta}(a_t\mid\cdot)-\log\pi_T(a_t\mid\cdot)$. 在 $\theta\approx\theta_{\mathrm{old}}$ 处, 单条轨迹的随机梯度是
 
 $$
-g_{\mathrm{OPD}}(x,y)=\sum_{t=1}^{|y|}\nabla_\theta\log\pi_\theta(a_t\mid x,a_{<t})\cdot A_t \tag{8}
+g_{\mathrm{OPD}}(x, y)=\sum_{t=1}^{|y|}\nabla_\theta\log\pi_\theta(a_t\mid x, a_{<t})\cdot A_t \tag{8}
 $$
 
 由 Cauchy 不等式, 若得分函数有界 $\|\nabla_\theta\log\pi_\theta\|\le G$,
 
 $$
-\mathbb E\bigl[\|g_{\mathrm{OPD}}\|^2\bigr]\le|y|\,G^2\sum_{t=1}^{|y|}\mathbb E\bigl[A_t^2\bigr] \tag{9}
+\mathbb E\bigl[\|g_{\mathrm{OPD}}\|^2\bigr]\le|y|\, G^2\sum_{t=1}^{|y|}\mathbb E\bigl[A_t^2\bigr] \tag{9}
 $$
 
 更新的二阶矩由 $A_t^2$ 控制. 前缀坏掉时教师对采样 token 给出更低的概率, $-\log\pi_T$ 变大, $A_t$ 随之变大, 噪声更新的尺度也变大. 序列级的 $\mathrm{PPL}_T$ 正是 $-\log\pi_T$ 的长度平均取指数, 用它降权就是压低 $A_t$ 偏大的那些轨迹的份额.
@@ -191,7 +191,7 @@ $$
 代回期望梯度 (为简洁略去长度归一化的影响):
 
 $$
-\mathbb E_{y\sim\pi_S}\bigl[w^{\mathrm{stu}}(y)\nabla_\theta\log\pi_\theta(y\mid x)\bigr]\propto\sum_{y\in\Omega_c^x}\pi_S(y\mid x)^{1-\frac{1}{\tau|y|}}\,\nabla_\theta\log\pi_\theta(y\mid x) \tag{11}
+\mathbb E_{y\sim\pi_S}\bigl[w^{\mathrm{stu}}(y)\nabla_\theta\log\pi_\theta(y\mid x)\bigr]\propto\sum_{y\in\Omega_c^x}\pi_S(y\mid x)^{1-\frac{1}{\tau|y|}}\, \nabla_\theta\log\pi_\theta(y\mid x) \tag{11}
 $$
 
 均匀 MLE 下每条正确路径的贡献与 $\pi_S(y\mid x)^1$ 成正比, 高频路径占主导. 加权后指数从 1 降到 $1-\frac{1}{\tau|y|}$, 部分抵消了采样频率的偏置; $\tau$ 越小抵消越强. 论文明确说这不保证罕见路径一定被保留, 只是降低高频模式的支配程度.
@@ -224,13 +224,13 @@ $$
 | 学习率 / 调度 | $5\times10^{-5}$ 常数 | 同左 | 同左 |
 | weight decay | 0.01 | 0.01 | 0.01 |
 | prompt batch / mini batch | 256 / 256 | 256 / 256 | 256 / 256 |
-| 最大 prompt / completion | 4,096 / 12,288 | 同左 | 同左 |
+| 最大 prompt / completion | 4, 096 / 12, 288 | 同左 | 同左 |
 | 每题生成数 $G$ | 8 | 1 | 8 |
 | rollout 温度 | 0.6 | 0.6 | 0.6 |
 | KL 系数 $\beta$ / 裁剪 $\epsilon$ | 0.0001 / 0.2 | – | – |
 | 每批更新轮数 | 1 | 1 | 1 |
 
-SCOPE 的权重温度 $\tau=1.0$. 评测 (Table 4): 每题 32 个样本, 温度 0.6, top-p 0.95, top-k 20, 最长 32,768 token; Qwen3-1.7B 在评测中重复严重, 重复惩罚设为 1.08, Distill-1.5B 为 1.0. 硬件是 20 张 A100 80GB, 16 张训练学生, 4 张部署教师.
+SCOPE 的权重温度 $\tau=1.0$. 评测 (Table 4): 每题 32 个样本, 温度 0.6, top-p 0.95, top-k 20, 最长 32, 768 token; Qwen3-1.7B 在评测中重复严重, 重复惩罚设为 1.08, Distill-1.5B 为 1.0. 硬件是 20 张 A100 80GB, 16 张训练学生, 4 张部署教师.
 
 **数学主结果 (Table 1)**
 
@@ -282,7 +282,7 @@ Figure 4 画 AIME24, AIME25, AMC23 上 $k$ 从 1 到 32 的 Pass@k. GRPO 和 OPD
 
 **代码 (Table 2)**
 
-训练集是 TACO 的 25,202 道编程题 (来自 Codeforces, AtCoder, Aizu Online Judge, GeeksforGeeks). 评测用 HumanEval (164 题), LiveCodeBench 2024.08-2025.02 (279 题), 以及从 TACO 抽出的 500 道 Codeforces 题, 这 500 题已从训练集中剔除. 1.5B 学生配置:
+训练集是 TACO 的 25, 202 道编程题 (来自 Codeforces, AtCoder, Aizu Online Judge, GeeksforGeeks). 评测用 HumanEval (164 题), LiveCodeBench 2024.08-2025.02 (279 题), 以及从 TACO 抽出的 500 道 Codeforces 题, 这 500 题已从训练集中剔除. 1.5B 学生配置:
 
 | 方法 | HumanEval A/P | Codeforces A/P | LiveCodeBench A/P | 平均 A/P |
 |------|--------------|---------------|------------------|---------|
@@ -382,12 +382,12 @@ SCOPE 的正确支路与 GRPO 也有一处对应. GRPO 在一个提示内给所�
 
 **参考文献**
 
-1. Zheng, B., Ma, X., et al. (2026). [SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting.](https://arxiv.org/abs/2604.10688) *arXiv:2604.10688*. §2 预实验, §3 式 (1)-(6), Table 1-2, Figure 1-6, 附录 A 推导, 附录 B Table 3-5, 附录 C Table 6-12. 代码: [machine981/SCOPE](https://github.com/machine981/SCOPE).
-2. Zhu, X., Xia, M., Wei, Z., et al. (2025). [The Surprising Effectiveness of Negative Reinforcement in LLM Reasoning.](https://arxiv.org/abs/2506.01347) *arXiv:2506.01347*.
-3. Fu, Y., Huang, H., Jiang, K., Liu, J., Jiang, Z., Zhu, Y., & Zhao, D. (2026). [Revisiting On-Policy Distillation: Empirical Failure Modes and Simple Fixes.](https://arxiv.org/abs/2603.25562) *arXiv:2603.25562*.
+1. Zheng, B., Ma, X., et al. (2026). [SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting.](https://arxiv.org/abs/2604.10688) *arXiv: 2604.10688*. §2 预实验, §3 式 (1)-(6), Table 1-2, Figure 1-6, 附录 A 推导, 附录 B Table 3-5, 附录 C Table 6-12. 代码: [machine981/SCOPE](https://github.com/machine981/SCOPE).
+2. Zhu, X., Xia, M., Wei, Z., et al. (2025). [The Surprising Effectiveness of Negative Reinforcement in LLM Reasoning.](https://arxiv.org/abs/2506.01347) *arXiv: 2506.01347*.
+3. Fu, Y., Huang, H., Jiang, K., Liu, J., Jiang, Z., Zhu, Y., & Zhao, D. (2026). [Revisiting On-Policy Distillation: Empirical Failure Modes and Simple Fixes.](https://arxiv.org/abs/2603.25562) *arXiv: 2603.25562*.
 4. Lu, K., & Thinking Machines Lab. (2025). [On-Policy Distillation.](https://thinkingmachines.ai/blog/on-policy-distillation) *Thinking Machines Lab: Connectionism*.
 5. Agarwal, R., et al. (2024). On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes. *ICLR*.
-6. He, Z., et al. (2025). [DeepMath-103K: A Large-Scale, Challenging, Decontaminated, and Verifiable Mathematical Dataset for Advancing Reasoning.](https://arxiv.org/abs/2504.11456) *arXiv:2504.11456*.
-7. Li, R., et al. (2023). [TACO: Topics in Algorithmic COde generation dataset.](https://arxiv.org/abs/2312.14852) *arXiv:2312.14852*.
-8. Kadavath, S., Conerly, T., Askell, A., et al. (2022). [Language Models (Mostly) Know What They Know.](https://arxiv.org/abs/2207.05221) *arXiv:2207.05221*.
+6. He, Z., et al. (2025). [DeepMath-103K: A Large-Scale, Challenging, Decontaminated, and Verifiable Mathematical Dataset for Advancing Reasoning.](https://arxiv.org/abs/2504.11456) *arXiv: 2504.11456*.
+7. Li, R., et al. (2023). [TACO: Topics in Algorithmic COde generation dataset.](https://arxiv.org/abs/2312.14852) *arXiv: 2312.14852*.
+8. Kadavath, S., Conerly, T., Askell, A., et al. (2022). [Language Models (Mostly) Know What They Know.](https://arxiv.org/abs/2207.05221) *arXiv: 2207.05221*.
 9. Xiong, M., Hu, Z., Lu, X., Li, Y., Fu, J., He, J., & Hooi, B. (2024). [Can LLMs Express Their Uncertainty? An Empirical Evaluation of Confidence Elicitation in LLMs.](https://arxiv.org/abs/2306.13063) *ICLR*.

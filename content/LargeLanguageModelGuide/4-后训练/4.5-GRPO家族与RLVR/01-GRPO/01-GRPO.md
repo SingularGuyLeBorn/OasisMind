@@ -8,7 +8,7 @@ excerpt: "GRPO 是 PPO 的变体: 同一道题采 G 条回答, 用组内奖励�
 
 > 相关阅读: [04 PPO](../../4.4-强化学习基础/04-PPO/04-PPO.md) · [05 GMPO](../05-GMPO/05-GMPO.md) · [04 GSPO](../04-GSPO/04-GSPO.md) · [05 RLOO](../../4.4-强化学习基础/05-RLOO-留一法基线/05-RLOO-留一法基线.md) · [Dr. GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) · [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md) · [4.4.0 强化学习的数学原理](../../4.4-强化学习基础/01-强化学习的数学原理/01-强化学习的数学原理.md)
 
-材料是 Shao 等人的 DeepSeekMath (arXiv:2402.03300): §4.1 提出 GRPO, §5.2 给出统一范式, 附录 A.1 给出各方法的梯度系数, 文中式号对应论文式 (1)-(4) 与 (19)-(21). 后半部分取 HybridFlow (veRL) 与 OpenRLHF 的系统实现. 问题是去掉价值网络之后优势怎样估, 一轮训练又怎样在推理和训练两套引擎之间流转.
+材料是 Shao 等人的 DeepSeekMath (arXiv: 2402.03300): §4.1 提出 GRPO, §5.2 给出统一范式, 附录 A.1 给出各方法的梯度系数, 文中式号对应论文式 (1)-(4) 与 (19)-(21). 后半部分取 HybridFlow (veRL) 与 OpenRLHF 的系统实现. 问题是去掉价值网络之后优势怎样估, 一轮训练又怎样在推理和训练两套引擎之间流转.
 
 ## 问题: PPO 的价值网络
 
@@ -17,7 +17,7 @@ excerpt: "GRPO 是 PPO 的变体: 同一道题采 G 条回答, 用组内奖励�
 PPO 是 actor-critic 方法. 策略 $\pi_\theta$ 生成 token, 价值网络 $V_\psi$ 估计每个前缀的期望回报, 优势 $A_t$ 用 GAE 从奖励和 $V_\psi$ 算出, 再套 clip. InstructGPT 的做法还要把奖励模型的分数改成逐 token 的奖励, 并在每个 token 上扣 KL (DeepSeekMath 式 (2)):
 
 $$
-r_t = r_\varphi(q, o_{\le t}) - \beta \log\frac{\pi_\theta(o_t\mid q,o_{<t})}{\pi_{\mathrm{ref}}(o_t\mid q,o_{<t})} \tag{1}
+r_t = r_\varphi(q, o_{\le t}) - \beta \log\frac{\pi_\theta(o_t\mid q, o_{<t})}{\pi_{\mathrm{ref}}(o_t\mid q, o_{<t})} \tag{1}
 $$
 
 DeepSeekMath §4.1.1 列了这套做法在 LLM 上的两个问题:
@@ -51,7 +51,7 @@ GRPO 的处理是不估计前缀的价值, 只比较同一道题的几条完整�
 对每个问题 $q$, 从旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采 $\{o_1,\ldots,o_G\}$, 奖励给出 $\mathbf r=\{r_1,\ldots,r_G\}$. 结果监督 (论文 §4.1.2) 下, 整条回答的所有 token 共用一个归一化分数:
 
 $$
-\hat{A}_{i,t}=\widetilde{r}_i=\frac{r_i-\mathrm{mean}(\mathbf{r})}{\mathrm{std}(\mathbf{r})} \tag{2}
+\hat{A}_{i, t}=\widetilde{r}_i=\frac{r_i-\mathrm{mean}(\mathbf{r})}{\mathrm{std}(\mathbf{r})} \tag{2}
 $$
 
 实现中分母通常加一个小量 $\epsilon$, 防止全对或全错时除零. 第 4.2 节会说明, 这个 $\mathrm{std}$ 本身会引入难度上的偏差.
@@ -71,7 +71,7 @@ $$
 PPO 把 KL 扣进 $r_t$, 它会随 GAE 进入优势. GRPO 把 KL 直接加进目标, 优势只由组内相对奖励决定. 估计器取 Schulman (2020) 的形式 (论文式 (4)):
 
 $$
-\mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi_{\mathrm{ref}}]=\frac{\pi_{\mathrm{ref}}(o_{i,t}\mid q,o_{i,<t})}{\pi_\theta(o_{i,t}\mid q,o_{i,<t})}-\log\frac{\pi_{\mathrm{ref}}(o_{i,t}\mid q,o_{i,<t})}{\pi_\theta(o_{i,t}\mid q,o_{i,<t})}-1 \tag{3}
+\mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi_{\mathrm{ref}}]=\frac{\pi_{\mathrm{ref}}(o_{i, t}\mid q, o_{i, <t})}{\pi_\theta(o_{i, t}\mid q, o_{i, <t})}-\log\frac{\pi_{\mathrm{ref}}(o_{i, t}\mid q, o_{i, <t})}{\pi_\theta(o_{i, t}\mid q, o_{i, <t})}-1 \tag{3}
 $$
 
 令 $x=\pi_{\mathrm{ref}}/\pi_\theta>0$, 式 (3) 是 $f(x)=x-\log x-1$. $f(1)=0$, $f''(x)=1/x^2>0$, 所以 $f$ 是凸函数, 最小值 0 在 $x=1$ 处取到, 处处非负. 在 $o_{i,t}\sim\pi_\theta$ 下, $\mathbb E[x]=\sum_o\pi_{\mathrm{ref}}(o)=1$, 于是 $\mathbb E[f(x)]=\mathbb E[-\log x]=\mathrm{KL}(\pi_\theta\Vert\pi_{\mathrm{ref}})$, 这是它「无偏」的含义. 对比单样本的 $\log(\pi_\theta/\pi_{\mathrm{ref}})$: 它的期望也是 KL, 但单个样本可正可负.
@@ -84,13 +84,13 @@ $$
 
 $$
 \mathcal{J}_{\mathrm{GRPO}}(\theta)
-=\mathbb{E}_{q,\{o_i\}\sim\pi_{\theta_{\mathrm{old}}}}
+=\mathbb{E}_{q, \{o_i\}\sim\pi_{\theta_{\mathrm{old}}}}
 \Bigg[
 \frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}
 \Big(
-\min\big(\eta_{i,t}\hat{A}_{i,t},\;
-\mathrm{clip}(\eta_{i,t},1-\varepsilon,1+\varepsilon)\hat{A}_{i,t}\big)
--\beta\,\mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi_{\mathrm{ref}}]
+\min\big(\eta_{i, t}\hat{A}_{i, t}, \;
+\mathrm{clip}(\eta_{i, t}, 1-\varepsilon, 1+\varepsilon)\hat{A}_{i, t}\big)
+-\beta\, \mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi_{\mathrm{ref}}]
 \Big)
 \Bigg] \tag{4}
 $$
@@ -98,7 +98,7 @@ $$
 其中 token 级重要性比率
 
 $$
-\eta_{i,t}=\frac{\pi_\theta(o_{i,t}\mid q,o_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(o_{i,t}\mid q,o_{i,<t})} \tag{5}
+\eta_{i, t}=\frac{\pi_\theta(o_{i, t}\mid q, o_{i, <t})}{\pi_{\theta_{\mathrm{old}}}(o_{i, t}\mid q, o_{i, <t})} \tag{5}
 $$
 
 式 (4) 里有三样东西, 各管一件事:
@@ -110,7 +110,7 @@ $$
 附录 A.1.6 在 $\pi_{\theta_{\mathrm{old}}}=\pi_\theta$ 时去掉 min 和 clip, 对式 (4) 求导 (论文式 (20)(21)):
 
 $$
-\nabla_\theta\mathcal J_{\mathrm{GRPO}}=\mathbb E\Bigg[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}\underbrace{\Big[\hat A_{i,t}+\beta\Big(\frac{\pi_{\mathrm{ref}}(o_{i,t}\mid o_{i,<t})}{\pi_\theta(o_{i,t}\mid o_{i,<t})}-1\Big)\Big]}_{GC_{\mathrm{GRPO}}}\nabla_\theta\log\pi_\theta(o_{i,t}\mid q,o_{i,<t})\Bigg] \tag{6}
+\nabla_\theta\mathcal J_{\mathrm{GRPO}}=\mathbb E\Bigg[\frac1G\sum_{i=1}^G\frac1{|o_i|}\sum_{t=1}^{|o_i|}\underbrace{\Big[\hat A_{i, t}+\beta\Big(\frac{\pi_{\mathrm{ref}}(o_{i, t}\mid o_{i, <t})}{\pi_\theta(o_{i, t}\mid o_{i, <t})}-1\Big)\Big]}_{GC_{\mathrm{GRPO}}}\nabla_\theta\log\pi_\theta(o_{i, t}\mid q, o_{i, <t})\Bigg] \tag{6}
 $$
 
 KL 项的梯度系数是 $\beta(\pi_{\mathrm{ref}}/\pi_\theta-1)$: 当前策略把某个 token 的概率抬得比参考模型高时, 这一项为负, 往回压; 压得比参考模型低时为正, 往回抬. 式 (6) 是第 3.3 节统一范式的出发点.
@@ -133,7 +133,7 @@ KL 项的梯度系数是 $\beta(\pi_{\mathrm{ref}}/\pi_\theta-1)$: 当前策略�
 过程监督用同一套标准化, 粒度换成步骤 (第 3.1 节). 设 $G=2$, 每条三步, 六个步骤奖励为
 
 $$
-(0.2,\;0.8,\;1.0),\qquad (0.1,\;0.1,\;0.0)
+(0.2, \; 0.8, \; 1.0), \qquad (0.1, \; 0.1, \; 0.0)
 $$
 
 六个数的均值约 0.367, 总体标准差约 0.386. 归一化后第一条约为 $(-0.43,\;1.12,\;1.64)$, 第二条约为 $(-0.69,\;-0.69,\;-0.95)$. 按式 (9), 第一条第一步内的 token 拿到三步之和 $-0.43+1.12+1.64\approx2.33$, 第二步内的 token 拿到 $1.12+1.64=2.76$, 第三步只有 $1.64$. 第二条三步依次是 $-2.33$, $-1.64$, $-0.95$. 同一条回答内, 越靠前的 token 累加的步骤越多, 绝对值通常越大; 第一条第一步因为本步奖励为负, 反而小于第二步.
@@ -178,7 +178,7 @@ def grpo_loss(log_prob, old_log_prob, ref_log_prob, advantages, response_mask,
 结果监督只在输出末尾给奖励, 信用分配粗: 中间写错, 最终碰巧对了, 整段拿正优势; 中间全对, 最终抄错, 整段挨罚. 论文 §4.1.3 按 Wang et al. (2023b) 的做法试了过程监督: 过程奖励模型在每个推理步骤结束处打分. 第 $i$ 条有 $K_i$ 步, 第 $j$ 步结束的 token 下标记作 $\mathrm{index}(j)$, 全部步骤奖励为
 
 $$
-\mathbf{R}=\big\{\{r_i^{\mathrm{index}(1)},\ldots,r_i^{\mathrm{index}(K_i)}\}\big\}_{i=1}^{G} \tag{7}
+\mathbf{R}=\big\{\{r_i^{\mathrm{index}(1)}, \ldots, r_i^{\mathrm{index}(K_i)}\}\big\}_{i=1}^{G} \tag{7}
 $$
 
 用全体步骤奖励的均值和标准差归一化:
@@ -190,7 +190,7 @@ $$
 token $t$ 的优势是它之后所有步骤的归一化奖励之和:
 
 $$
-\hat{A}_{i,t}=\sum_{\mathrm{index}(j)\ge t}\widetilde{r}_i^{\mathrm{index}(j)} \tag{9}
+\hat{A}_{i, t}=\sum_{\mathrm{index}(j)\ge t}\widetilde{r}_i^{\mathrm{index}(j)} \tag{9}
 $$
 
 目标仍是式 (4), 只换 $\hat A_{i,t}$. 论文 Figure 5 在 DeepSeekMath-Instruct 1.3B 上比较, GRPO+PS 优于 GRPO+OS, 作者的解释是按步骤区分的梯度系数更细. 式 (9) 也意味着过程奖励模型的错误会沿 token 往前累加: 某一步被错标为高分, 它之前所有 token 都会分到这份分数.
@@ -213,7 +213,7 @@ DeepSeekMath 的主实验里策略每次探索之后只更新一次, $\pi_{\thet
 论文 §5.2.1 把 SFT, RFT, DPO, Online RFT, PPO, GRPO 写成同一个梯度形式 (论文式 (5)):
 
 $$
-\nabla_{\theta}\mathcal{J}_{\mathcal A}(\theta)=\mathbb{E}_{(q,o)\sim\mathcal{D}}\left[\frac{1}{|o|}\sum_{t=1}^{|o|}GC_{\mathcal A}(q,o,t,\pi_{rf})\,\nabla_{\theta}\log\pi_{\theta}(o_{t}\mid q,o_{<t})\right] \tag{10}
+\nabla_{\theta}\mathcal{J}_{\mathcal A}(\theta)=\mathbb{E}_{(q, o)\sim\mathcal{D}}\left[\frac{1}{|o|}\sum_{t=1}^{|o|}GC_{\mathcal A}(q, o, t, \pi_{rf})\, \nabla_{\theta}\log\pi_{\theta}(o_{t}\mid q, o_{<t})\right] \tag{10}
 $$
 
 三个组成: 数据源 $\mathcal D$, 奖励函数 $\pi_{rf}$, 以及把奖励变成梯度系数 $GC$ 的算法 $\mathcal A$. Table 10 与附录 A.1:
@@ -307,7 +307,7 @@ def constant_normalized_sum(tensor, mask, max_tokens):
 
 **采样和更新为什么分开**
 
-前几节是数学目标, 这一节写一轮更新在集群上的数据流: 谁采样, 谁打分, 谁重算 logprob, 权重怎么回到推理引擎. 主要依据 HybridFlow (veRL 的论文, arXiv:2409.19256) 和 OpenRLHF (arXiv:2405.11143).
+前几节是数学目标, 这一节写一轮更新在集群上的数据流: 谁采样, 谁打分, 谁重算 logprob, 权重怎么回到推理引擎. 主要依据 HybridFlow (veRL 的论文, arXiv: 2409.19256) 和 OpenRLHF (arXiv: 2405.11143).
 
 自回归生成受显存带宽限制, PagedAttention, continuous batching, CUDA Graph 这些优化住在 vLLM, SGLang 这类推理运行时里. 反向传播受算力限制, 需要 Megatron 的 TP+PP, FSDP 或 DeepSpeed ZeRO 的分片. HybridFlow §2 指出两者的并行偏好不同: actor 训练是计算密集的, 通常需要更大的模型并行度; 生成更适合较小的模型并行度加更多的数据并行副本. 同一套并行配置很难兼顾两边.
 
@@ -326,7 +326,7 @@ def constant_normalized_sum(tensor, mask, max_tokens):
 ### 一轮循环
 
 $$
-\text{rollout}(\pi_{\theta_{\mathrm{old}}}) \rightarrow \{y_i,\log\pi_{\theta_{\mathrm{old}}}(y_{i,t}\mid x,y_{i,<t})\}_{i=1}^{G} \rightarrow \{r_i\} \rightarrow \hat A_i \rightarrow \nabla_\theta\mathcal J_{\mathrm{GRPO}} \rightarrow \theta_{\mathrm{old}}\leftarrow\theta \tag{11}
+\text{rollout}(\pi_{\theta_{\mathrm{old}}}) \rightarrow \{y_i, \log\pi_{\theta_{\mathrm{old}}}(y_{i, t}\mid x, y_{i, <t})\}_{i=1}^{G} \rightarrow \{r_i\} \rightarrow \hat A_i \rightarrow \nabla_\theta\mathcal J_{\mathrm{GRPO}} \rightarrow \theta_{\mathrm{old}}\leftarrow\theta \tag{11}
 $$
 
 ![Infer 引擎采样与 Train 引擎更新](../images/fig-grpo-infer-train-flow.png)
@@ -351,7 +351,7 @@ HybridFlow 的判断是: 单控制器能把数据依赖写清楚, 但每个分�
 
 actor 的训练和生成可以放在同一组 GPU 上 (veRL 的 `ActorRolloutRefWorker` 允许 actor, rollout, reference 三个角色共址), 目的是用 NCCL 把训练分片的权重直接灌进推理引擎.
 
-**3D-HybridEngine.** HybridFlow §5 允许训练和生成使用不同的 $(P,T,D)$ 并行配置, 并在两个阶段之间做零冗余的权重重分片. 论文 Figure 8 的例子是两台机器, 每台 4 卡:
+**3D-HybridEngine. ** HybridFlow §5 允许训练和生成使用不同的 $(P,T,D)$ 并行配置, 并在两个阶段之间做零冗余的权重重分片. 论文 Figure 8 的例子是两台机器, 每台 4 卡:
 
 - 训练用 1-4-2 (PP-TP-DP): TP 组为 $[G1,G2,G3,G4]$ 与 $[G5,G6,G7,G8]$, DP 组按间隔取.
 - 生成若沿用同样的分组方法改成更小的 TP, 过渡时要在模型并行组里 all-gather 出完整权重再切, 部分卡上会同时存一份训练分片和一份完整权重.
@@ -413,10 +413,10 @@ Megatron-LM 本身不是 RL 框架, 它提供 3D 并行下的前向, 反向和�
 
 | 算法 | 相对 GRPO 改什么 | 文章 |
 |---|---|---|
-| Dr. GRPO (arXiv:2503.20783) | 删去 $1/|o_i|$ 和组 $\mathrm{std}$ | [Dr. GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) |
-| DAPO (arXiv:2503.14476) | Clip-Higher, 动态采样, token 级损失, 超长惩罚 | [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md) |
-| GMPO (arXiv:2507.20673) | token 级加权奖励改用几何平均, 窗口放宽 | [05 GMPO](../05-GMPO/05-GMPO.md) |
-| GSPO (arXiv:2507.18071) | 序列级重要性比率与序列级 clip | [04 GSPO](../04-GSPO/04-GSPO.md) |
+| Dr. GRPO (arXiv: 2503.20783) | 删去 $1/|o_i|$ 和组 $\mathrm{std}$ | [Dr. GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) |
+| DAPO (arXiv: 2503.14476) | Clip-Higher, 动态采样, token 级损失, 超长惩罚 | [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md) |
+| GMPO (arXiv: 2507.20673) | token 级加权奖励改用几何平均, 窗口放宽 | [05 GMPO](../05-GMPO/05-GMPO.md) |
+| GSPO (arXiv: 2507.18071) | 序列级重要性比率与序列级 clip | [04 GSPO](../04-GSPO/04-GSPO.md) |
 | RLOO | 基线用其余 $K-1$ 条的均值, 不含自己, 通常不除标准差 | [05 RLOO](../../4.4-强化学习基础/05-RLOO-留一法基线/05-RLOO-留一法基线.md) |
 
 选用:
@@ -428,14 +428,14 @@ Megatron-LM 本身不是 RL 框架, 它提供 3D 并行下的前向, 反向和�
 
 **参考文献**
 
-1. Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M., Li, Y. K., Wu, Y., & Guo, D. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300. https://arxiv.org/abs/2402.03300
-2. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv:1707.06347. https://arxiv.org/abs/1707.06347
+1. Shao, Z., Wang, P., Zhu, Q., Xu, R., Song, J., Bi, X., Zhang, H., Zhang, M., Li, Y. K., Wu, Y., & Guo, D. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300. https://arxiv.org/abs/2402.03300
+2. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347. https://arxiv.org/abs/1707.06347
 3. Schulman, J. (2020). *Approximating KL Divergence*. http://joschu.net/blog/kl-approx.html
-4. Ouyang, L., et al. (2022). *Training language models to follow instructions with human feedback*. NeurIPS 35. arXiv:2203.02155.
-5. Wang, P., et al. (2023). *Math-Shepherd: Verify and Reinforce LLMs Step-by-step without Human Annotations*. arXiv:2312.08935.
-6. Liu, Z., et al. (2025). *Understanding R1-Zero-Like Training: A Critical Perspective*. arXiv:2503.20783. https://arxiv.org/abs/2503.20783
-7. Yu, Q., et al. (2025). *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. arXiv:2503.14476. https://arxiv.org/abs/2503.14476
-8. Sheng, G., Zhang, C., Ye, Z., Wu, X., Zhang, W., Zhang, R., Peng, Y., Lin, H., & Wu, C. (2024). *HybridFlow: A Flexible and Efficient RLHF Framework*. arXiv:2409.19256. https://arxiv.org/abs/2409.19256
-9. Hu, J., et al. (2024). *OpenRLHF: An Easy-to-use, Scalable and High-performance RLHF Framework*. arXiv:2405.11143. https://arxiv.org/abs/2405.11143
-10. Shoeybi, M., Patwary, M., Puri, R., LeGresley, P., Casper, J., & Catanzaro, B. (2019). *Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism*. arXiv:1909.08053.
-11. Guo, D., et al. (2025). *DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning*. arXiv:2501.12948.
+4. Ouyang, L., et al. (2022). *Training language models to follow instructions with human feedback*. NeurIPS 35. arXiv: 2203.02155.
+5. Wang, P., et al. (2023). *Math-Shepherd: Verify and Reinforce LLMs Step-by-step without Human Annotations*. arXiv: 2312.08935.
+6. Liu, Z., et al. (2025). *Understanding R1-Zero-Like Training: A Critical Perspective*. arXiv: 2503.20783. https://arxiv.org/abs/2503.20783
+7. Yu, Q., et al. (2025). *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. arXiv: 2503.14476. https://arxiv.org/abs/2503.14476
+8. Sheng, G., Zhang, C., Ye, Z., Wu, X., Zhang, W., Zhang, R., Peng, Y., Lin, H., & Wu, C. (2024). *HybridFlow: A Flexible and Efficient RLHF Framework*. arXiv: 2409.19256. https://arxiv.org/abs/2409.19256
+9. Hu, J., et al. (2024). *OpenRLHF: An Easy-to-use, Scalable and High-performance RLHF Framework*. arXiv: 2405.11143. https://arxiv.org/abs/2405.11143
+10. Shoeybi, M., Patwary, M., Puri, R., LeGresley, P., Casper, J., & Catanzaro, B. (2019). *Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism*. arXiv: 1909.08053.
+11. Guo, D., et al. (2025). *DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning*. arXiv: 2501.12948.

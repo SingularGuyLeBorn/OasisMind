@@ -6,7 +6,7 @@ excerpt: "传统语言模型(如 GPT)采用生成式目标: - 预测下一个 to
 ---
 # LLM-JEPA: 从 Token 预测到嵌入预测的实现
 
-> 本文介绍 LLM-JEPA(Large Language Models Meet Joint Embedding Predictive Architectures)的核心思想与实现: 不预测 token,而是预测被遮蔽片段的嵌入表示.
+> 本文介绍 LLM-JEPA(Large Language Models Meet Joint Embedding Predictive Architectures)的核心思想与实现: 不预测 token, 而是预测被遮蔽片段的嵌入表示.
 
 ---
 
@@ -20,20 +20,20 @@ excerpt: "传统语言模型(如 GPT)采用生成式目标: - 预测下一个 to
 
 JEPA 采用**预测式目标**:
 - 预测被遮蔽片段的**嵌入表示**
-- 非生成式、非重建式
+- 非生成式, 非重建式
 
 ### 核心机制
 
 对同一文本创建两个视图:
 
 | 视图 | 处理 | 作用 |
-|:-----|:-----|:-----|
+|: -----|: -----|: -----|
 | **Context 视图** | 将某些片段替换为 [MASK] | 输入Encoder  |
 | **Target 视图** | 保留原始文本 | 提供监督信号 |
 
-**Context Encoder **: 可训练,负责预测 target Encoder 在遮蔽位置的表示.
+**Context Encoder **: 可训练, 负责预测 target Encoder 在遮蔽位置的表示.
 
-**Target Encoder **: Context Encoder 的 EMA 副本,不参与梯度计算.
+**Target Encoder **: Context Encoder 的 EMA 副本, 不参与梯度计算.
 
 ---
 
@@ -54,7 +54,7 @@ $$
 ## 与相关方法的对比
 
 | 方法 | 预测目标 | 训练方式 |
-|:-----|:---------|:---------|
+|: -----|: ---------|: ---------|
 | **GPT** | 下一个 token | 自回归生成 |
 | **BERT** | 被遮蔽 token | 掩码语言建模 |
 | **JEPA** | 被遮蔽片段的嵌入 | 表示对齐 |
@@ -62,8 +62,8 @@ $$
 ### 优势
 
 1. **更高层级的表示学习**: 不局限于 token 级别
-2. **连续空间预测**: 在嵌入空间中进行,信息更丰富
-3. **非生成式**: 不需要Decoder  ,训练更高效
+2. **连续空间预测**: 在嵌入空间中进行, 信息更丰富
+3. **非生成式**: 不需要Decoder  , 训练更高效
 
 ---
 
@@ -79,8 +79,8 @@ target_view = text  # 保持原始
 
 **Encoder 设计**
 
-- **Context Encoder **: 标准 Transformer,可训练
-- **Target Encoder **: EMA 更新,不参与梯度
+- **Context Encoder **: 标准 Transformer, 可训练
+- **Target Encoder **: EMA 更新, 不参与梯度
 
 ```python
 # Target Encoder  EMA 更新
@@ -102,7 +102,7 @@ for param_t, param_c in zip(target_encoder.parameters(),
 **超参数**
 
 | 参数 | 推荐值 |
-|:-----|:-------|
+|: -----|: -------|
 | Mask Ratio | 0.3 |
 | EMA Momentum | 0.996 |
 | Batch Size | 8-32 |
@@ -131,10 +131,10 @@ python llm_jepa_train.py --model_name distilbert-base-uncased --steps 200
 ## 总结
 
 LLM-JEPA 代表了一种新的自监督学习范式:
-- **不预测离散 token**,而是预测连续嵌入
-- **不重建输入**,而是对齐表示
-- **非生成式**,但学习效果优异
+- **不预测离散 token**, 而是预测连续嵌入
+- **不重建输入**, 而是对齐表示
+- **非生成式**, 但学习效果优异
 
-这一方向为语言模型的预训练提供了新的思路,特别是在表示学习和多模态场景中有广阔应用前景.
+这一方向为语言模型的预训练提供了新的思路, 特别是在表示学习和多模态场景中有广阔应用前景.
 
 > 参考来源: [用 PyTorch 实现 LLM-JEPA: 不预测 token,预测嵌入](https://zhuanlan.zhihu.com/p/2001043891273634657)

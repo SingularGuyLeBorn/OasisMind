@@ -36,24 +36,24 @@ Now answer with a response of your own, including the thinking process:
 对每个 $x$, 从学生采样 $y\sim\pi_\theta(\cdot\mid x)$, 最小化学生到教师的 reverse KL (论文式 (1)):
 
 $$
-\mathcal{L}(\theta)=D_{\mathrm{KL}}\big(\pi_\theta(\cdot\mid x)\,\|\,\pi(\cdot\mid x,c)\big)=\mathbb{E}_{y\sim\pi_\theta(y\mid x)}\Big[\log\frac{\pi_\theta(y\mid x)}{\pi(y\mid x,c)}\Big] \tag{1}
+\mathcal{L}(\theta)=D_{\mathrm{KL}}\big(\pi_\theta(\cdot\mid x)\, \|\, \pi(\cdot\mid x, c)\big)=\mathbb{E}_{y\sim\pi_\theta(y\mid x)}\Big[\log\frac{\pi_\theta(y\mid x)}{\pi(y\mid x, c)}\Big] \tag{1}
 $$
 
 利用自回归结构把它分解为 token 级损失, 并把教师视为固定, 得到梯度估计 (论文式 (2)):
 
 $$
-\nabla_\theta\mathcal{L}(\theta)=\mathbb{E}_{y\sim\pi_\theta}\Big[\sum_t\sum_{y_t\in\mathcal{V}}\pi_\theta(y_t\mid y_{<t},x)\log\frac{\pi_\theta(y_t\mid y_{<t},x)}{\pi(y_t\mid y_{<t},x,c)}\nabla_\theta\log\pi_\theta(y_t\mid y_{<t},x)\Big] \tag{2}
+\nabla_\theta\mathcal{L}(\theta)=\mathbb{E}_{y\sim\pi_\theta}\Big[\sum_t\sum_{y_t\in\mathcal{V}}\pi_\theta(y_t\mid y_{<t}, x)\log\frac{\pi_\theta(y_t\mid y_{<t}, x)}{\pi(y_t\mid y_{<t}, x, c)}\nabla_\theta\log\pi_\theta(y_t\mid y_{<t}, x)\Big] \tag{2}
 $$
 
 式 (2) 对每个位置的整个词表求和, 即附录 A.1 所说的 「解析的逐 token 估计」.
 
 ### 1.4 三个实现细节
 
-**教师参数用 EMA.** 附录 A.3 比较了三种教师. 冻结的基座做教师训练稳定, 但成绩一直偏低, 因为教师反映不出学习中获得的进步. 直接用当前学生做教师会严重不稳定: token 概率的小幅随机波动经 on-policy 反馈回路被迅速放大, 训练发散. 学生参数的指数滑动平均 (EMA) 两者兼顾, 图 8 显示它训练稳定, 最终成绩最好. 更新规则是 $\phi\leftarrow\alpha\theta+(1-\alpha)\phi$, $\alpha$ 在 $\{0.01,0.02,0.05\}$ 中搜索.
+**教师参数用 EMA. ** 附录 A.3 比较了三种教师. 冻结的基座做教师训练稳定, 但成绩一直偏低, 因为教师反映不出学习中获得的进步. 直接用当前学生做教师会严重不稳定: token 概率的小幅随机波动经 on-policy 反馈回路被迅速放大, 训练发散. 学生参数的指数滑动平均 (EMA) 两者兼顾, 图 8 显示它训练稳定, 最终成绩最好. 更新规则是 $\phi\leftarrow\alpha\theta+(1-\alpha)\phi$, $\alpha$ 在 $\{0.01,0.02,0.05\}$ 中搜索.
 
-**实践中 forward KL 最好.** 理论推导指向 reverse KL, 但作者报告在 logit 级损失上实际用 forward KL 效果最好. 论文没有给出这一选择的对比表.
+**实践中 forward KL 最好. ** 理论推导指向 reverse KL, 但作者报告在 logit 级损失上实际用 forward KL 效果最好. 论文没有给出这一选择的对比表.
 
-**梯度估计用解析 token 级.** 附录 A.1 比较了三种估计.
+**梯度估计用解析 token 级. ** 附录 A.1 比较了三种估计.
 
 - token 级 (部分) 估计: 只在采到的 token 上取 $\log\frac{\pi_\theta}{\pi}\nabla\log\pi_\theta$, 对序列级 KL 有偏, 方差大, KL 控制弱.
 - 解析逐 token 估计: 式 (2), 对词表求和, 方差严格更低, 但仍忽略 $y_t$ 对后续前缀的影响, 在序列级上有偏. 所需的量在前向中已经算出, 计算便宜.
@@ -68,31 +68,31 @@ $$
 第 3.1 节证明 SDFT 等价于最大化一个由示范和模型上下文学习能力定义的隐式奖励. 从信赖域正则的 RL 出发, 第 $k+1$ 步的更新限制在当前策略 $\pi_k$ 附近 (论文式 (3)):
 
 $$
-\pi_{k+1}=\arg\max_\pi\ \mathbb{E}_{y\sim\pi}[r(y,x)]-\beta\,D_{\mathrm{KL}}\big(\pi(\cdot\mid x)\|\pi_k(\cdot\mid x)\big) \tag{3}
+\pi_{k+1}=\arg\max_\pi\ \mathbb{E}_{y\sim\pi}[r(y, x)]-\beta\, D_{\mathrm{KL}}\big(\pi(\cdot\mid x)\|\pi_k(\cdot\mid x)\big) \tag{3}
 $$
 
 它的最优解是倾斜分布 $\pi^*_{k+1}(y\mid x)\propto\pi_k(y\mid x)\exp(r(y,x)/\beta)$, 反解出奖励:
 
 $$
-r(y,x)=\beta\big[\log\pi^*_{k+1}(y\mid x)-\log\pi_k(y\mid x)\big]+C \tag{4}
+r(y, x)=\beta\big[\log\pi^*_{k+1}(y\mid x)-\log\pi_k(y\mid x)\big]+C \tag{4}
 $$
 
 标准 IRL 里 $\pi^*_{k+1}$ 未知. SDFT 的关键假设 (论文称为 In-Context Assumption, 式 (4)) 是: 看过示范 $c$ 的模型近似最优新策略,
 
 $$
-\pi^*_{k+1}(y\mid x)\approx\pi(y\mid x,c) \tag{5}
+\pi^*_{k+1}(y\mid x)\approx\pi(y\mid x, c) \tag{5}
 $$
 
 代入式 (4), 去掉不影响最优策略的 $\beta$ 与常数 $C$, 得到隐式奖励 (论文式 (5)):
 
 $$
-r(y,x,c)=\log\pi(y\mid x,c)-\log\pi_k(y\mid x) \tag{6}
+r(y, x, c)=\log\pi(y\mid x, c)-\log\pi_k(y\mid x) \tag{6}
 $$
 
 按 token 分解为 $r_t=\log\frac{\pi(y_t\mid y_{<t},x,c)}{\pi_k(y_t\mid y_{<t},x)}$, 且 $\sum_t r_t=r(y,x,c)$. 在 $\pi_k$ 下的 policy gradient 为
 
 $$
-\nabla_\theta J(\pi_k)=\mathbb{E}_{y\sim\pi_k}\Big[\log\frac{\pi(y\mid x,c)}{\pi_k(y\mid x)}\nabla_\theta\log\pi_k(y\mid x)\Big] \tag{7}
+\nabla_\theta J(\pi_k)=\mathbb{E}_{y\sim\pi_k}\Big[\log\frac{\pi(y\mid x, c)}{\pi_k(y\mid x)}\nabla_\theta\log\pi_k(y\mid x)\Big] \tag{7}
 $$
 
 它在期望上与 reverse KL $D_{\mathrm{KL}}(\pi_k\|\pi(\cdot\mid x,c))$ 的梯度 (式 (2)) 相同 (差一个符号, 一个最大化, 一个最小化). 因此 SDFT 也可以看成 on-policy RL, 奖励来自 「当前行为」 与 「看过示范的自己」 的对比. 这一推导与 [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) 把 OPD 写成 KL 约束 RL 的思路一致, 区别在于 SDFT 的参考策略是当前策略 $\pi_k$, 最优策略由示范条件化的模型近似.
@@ -123,7 +123,7 @@ $$
 
 - Science Q&A: SciKnowEval 的 Chemistry L-3 子集, 约 75% 训练, 5% 验证, 20% 测试. 示范由 GPT-4o 生成, 每题最多采 8 次, 保留一条最终答案正确的.
 - Tool Use: ToolAlpaca, 使用原作者的划分和自带示范, 用正则匹配 API 调用评分.
-- Medical: HuatuoGPT-o1. 训练取第一阶段的英文问题约 20,000 条, 评测从可验证问题集中随机抽 1,000 条, 用 GPT-5-mini 判对错.
+- Medical: HuatuoGPT-o1. 训练取第一阶段的英文问题约 20, 000 条, 评测从可验证问题集中随机抽 1, 000 条, 用 GPT-5-mini 判对错.
 
 **知识注入** 用一组 2025 年 (晚于训练截止) 自然灾害的 Wikipedia 文章, 共约 200K token, 包括 2025 年缅甸地震, 堪察加地震, 北阿坎德邦山洪, 飓风 Melissa, 7 月德州中部洪水等. 按 Mecklenburg 等 (2024) 的方法用 GPT-5 生成问答对, SFT 数据量约为原文的 5 倍. 直接问题形如 「2025 年缅甸地震影响了哪些地区」. 评测分严格准确率 (所有细节正确), 宽松准确率 (含正确信息且无错误陈述), 以及间接问题准确率 (答案依赖新知识但题面不直接提及, 例如 「2025 年哪些国家需要国际人道援助」).
 
@@ -162,10 +162,10 @@ $$
 
 读法:
 
-1. **新任务上 SDFT 三项都最高.** 相对 SFT 分别高 4.0, 7.4, 4.7 分. 作者把这一点归于 on-policy 训练避免了复合误差, 属于分布内泛化更好.
-2. **旧能力上 SDFT 几乎不掉.** 三个任务的旧能力平均分比基座低 1.0, 0.1, 0.1 分. SFT 分别低 12.1, 9.5, 5.3 分.
-3. **遗忘集中在 IFEval 和 TruthfulQA.** Science 上 SFT 的 IFEval 从 74.3 掉到 35.3, 少了 39.0 分; SDFT 是 66.8, 少 7.5 分. 三个任务上 SFT 的 TruthfulQA 都在 36.8 到 39.8 之间, 比基座低 8 到 11 分, SDFT 在 46.5 到 47.3 之间. 指令遵循和事实性这两类能力最容易被窄领域的 SFT 破坏.
-4. **re-invoke 能补回一部分, 补不全.** Tool Use 上它把旧能力从 56.0 拉回 63.7, 仍低于 SDFT 的 65.4, 且多了一个训练阶段. DFT 的遗忘比 SFT 少, 但 Science 上新任务只有 54.8.
+1. **新任务上 SDFT 三项都最高. ** 相对 SFT 分别高 4.0, 7.4, 4.7 分. 作者把这一点归于 on-policy 训练避免了复合误差, 属于分布内泛化更好.
+2. **旧能力上 SDFT 几乎不掉. ** 三个任务的旧能力平均分比基座低 1.0, 0.1, 0.1 分. SFT 分别低 12.1, 9.5, 5.3 分.
+3. **遗忘集中在 IFEval 和 TruthfulQA. ** Science 上 SFT 的 IFEval 从 74.3 掉到 35.3, 少了 39.0 分; SDFT 是 66.8, 少 7.5 分. 三个任务上 SFT 的 TruthfulQA 都在 36.8 到 39.8 之间, 比基座低 8 到 11 分, SDFT 在 46.5 到 47.3 之间. 指令遵循和事实性这两类能力最容易被窄领域的 SFT 破坏.
+4. **re-invoke 能补回一部分, 补不全. ** Tool Use 上它把旧能力从 56.0 拉回 63.7, 仍低于 SDFT 的 65.4, 且多了一个训练阶段. DFT 的遗忘比 SFT 少, 但 Science 上新任务只有 54.8.
 
 图 4 把每个训练得到的模型画在 「新任务成绩, 旧能力」 平面上, SDFT 在三个任务上都处在帕累托前沿.
 
@@ -202,7 +202,7 @@ $$
 
 on-policy RL 的成绩提升有时只是降低熵, 让分布更尖, 而非学到新行为 (Yue 等 2025). 作者在技能学习上测了 $k$ 最大到 128 的 pass@k, 图 5 右显示 SDFT 相对基座和 SFT 的优势在所有 $k$ 上都保持, 据此认为是真实的技能获取. 作者还据此建议把 SDFT 当作后续 RL 的初始化.
 
-**连续学三个任务.** 图 3 用一个模型依次学 Science, Tool Use, Medical 三个技能, 成绩按线性归一化 (0 为基座在该任务上的成绩, 1 为两种方法在该任务上的最好成绩). SDFT 每学一个新任务, 之前学过的任务基本保持. SFT 每换到下一个任务, 前一个任务的成绩立刻下降, 曲线来回震荡, 没有累积. 图 3 只给出归一化曲线, 没有对应的数值表, 也没有报告三个任务学完之后六项旧能力的分数.
+**连续学三个任务. ** 图 3 用一个模型依次学 Science, Tool Use, Medical 三个技能, 成绩按线性归一化 (0 为基座在该任务上的成绩, 1 为两种方法在该任务上的最好成绩). SDFT 每学一个新任务, 之前学过的任务基本保持. SFT 每换到下一个任务, 前一个任务的成绩立刻下降, 曲线来回震荡, 没有累积. 图 3 只给出归一化曲线, 没有对应的数值表, 也没有报告三个任务学完之后六项旧能力的分数.
 
 ### 3.5 推理模型, 只有答案的数据, 以及 on-policy 的必要性
 
@@ -216,7 +216,7 @@ on-policy RL 的成绩提升有时只是降低熵, 让分布更尖, 而非学到
 
 SFT 准确率下降 7.7 分, 回答缩短约 29%. SDFT 准确率提高 12.5 分, 长度只缩短约 9%. 教师来自同一个模型, 看到短答案之后仍按自己的长推理风格作答, 学生学到的分布也保留了这种风格.
 
-**on-policy 是必需的.** 第 4.6 节在 Tool Use 上比较同一个示范条件化教师的三种用法: 在教师样本上做 SFT; 在教师样本的固定数据集上做 KL 离线蒸馏; 以及 SDFT. 图 6 显示两种离线用法都好于普通 SFT, 但都不如 SDFT. 由此可见收益不能只归于教师质量, on-policy 训练本身贡献了一部分.
+**on-policy 是必需的. ** 第 4.6 节在 Tool Use 上比较同一个示范条件化教师的三种用法: 在教师样本上做 SFT; 在教师样本的固定数据集上做 KL 离线蒸馏; 以及 SDFT. 图 6 显示两种离线用法都好于普通 SFT, 但都不如 SDFT. 由此可见收益不能只归于教师质量, on-policy 训练本身贡献了一部分.
 
 ### 3.6 规模的影响
 
@@ -228,13 +228,13 @@ SDFT 依赖上下文学习能力, 而上下文学习能力随规模增强. 作�
 
 ### 4.1 代价与局限
 
-**计算量.** SDFT 训练中需要生成 on-policy rollout, 实验中约为 SFT 的 2.5 倍 FLOPs, 4 倍墙钟时间. 作者的论点是, Re-invoke 这类方法本身就要先 SFT 再做 on-policy 恢复, 算上多阶段流程, SDFT 的总训练时间可能更短. 与 GRPO 这类 RL 相比, SDFT 每题只需 1 条生成, 而且监督在 token 级甚至 logit 级, 比 GRPO 的轨迹级优势更密.
+**计算量. ** SDFT 训练中需要生成 on-policy rollout, 实验中约为 SFT 的 2.5 倍 FLOPs, 4 倍墙钟时间. 作者的论点是, Re-invoke 这类方法本身就要先 SFT 再做 on-policy 恢复, 算上多阶段流程, SDFT 的总训练时间可能更短. 与 GRPO 这类 RL 相比, SDFT 每题只需 1 条生成, 而且监督在 token 级甚至 logit 级, 比 GRPO 的轨迹级优势更密.
 
-**学到伪迹.** 教师看过示范或原文, 回答有时以 「Based on the text...」 「Following the example...」 开头. 学生没有这些上下文, 却会学着输出这些套话. 作者发现训练时屏蔽前几个 token 的损失就能压住这些伪迹, 且不损害下游准确率, 但承认这是启发式补救, 更有原则的解法还没有找到.
+**学到伪迹. ** 教师看过示范或原文, 回答有时以 「Based on the text... 」 「Following the example... 」 开头. 学生没有这些上下文, 却会学着输出这些套话. 作者发现训练时屏蔽前几个 token 的损失就能压住这些伪迹, 且不损害下游准确率, 但承认这是启发式补救, 更有原则的解法还没有找到.
 
-**能力前提.** 小模型上下文学习弱, 教师信号无效. 此外, 方法擅长在保留现有能力的前提下学新技能和新知识, 对需要根本改变生成模式的目标不擅长. 作者举的例子是把非推理模型变成输出显式 CoT 的推理模型, 实验中很难做到.
+**能力前提. ** 小模型上下文学习弱, 教师信号无效. 此外, 方法擅长在保留现有能力的前提下学新技能和新知识, 对需要根本改变生成模式的目标不擅长. 作者举的例子是把非推理模型变成输出显式 CoT 的推理模型, 实验中很难做到.
 
-**仍有遗忘.** 相对 off-policy 方法遗忘大幅减少, 但没有消失: Science 任务上 IFEval 仍低 7.5 分.
+**仍有遗忘. ** 相对 off-policy 方法遗忘大幅减少, 但没有消失: Science 任务上 IFEval 仍低 7.5 分.
 
 作者列出的后续方向包括与 on-policy RL 结合 (先 SDFT 后 RL, 或同时混合示范信号与奖励信号), 进一步减少遗忘, 以及从非专家, 有噪声或无结构的数据 (如用户对话) 中学习.
 
@@ -260,9 +260,9 @@ SDFT 与 context distillation (Bai 等 2022; Snell 等 2022) 的区别有两点:
 
 **参考文献**
 
-1. Shenfeld, Damani, Hübotter, Agrawal. *Self-Distillation Enables Continual Learning*. arXiv:2601.19897. [链接](https://arxiv.org/abs/2601.19897) · 项目页 [idanshenfeld.com/SDFT](http://idanshenfeld.com/SDFT)
+1. Shenfeld, Damani, Hübotter, Agrawal. *Self-Distillation Enables Continual Learning*. arXiv: 2601.19897. [链接](https://arxiv.org/abs/2601.19897) · 项目页 [idanshenfeld.com/SDFT](http://idanshenfeld.com/SDFT)
 2. Yang, Pang, Feng, Wang, Chen, Zhu, Liu. *Self-Distillation Bridges Distribution Gap in Language Model Fine-Tuning*. ACL 2024. [链接](https://arxiv.org/abs/2402.13669)
-3. Agarwal 等. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv:2306.13649. [链接](https://arxiv.org/abs/2306.13649)
-4. Tang, Munos. *On a Few Pitfalls in KL Divergence Gradient Estimation for RL*. arXiv:2506.09477. [链接](https://arxiv.org/abs/2506.09477)
-5. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv:2209.15189. [链接](https://arxiv.org/abs/2209.15189)
+3. Agarwal 等. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv: 2306.13649. [链接](https://arxiv.org/abs/2306.13649)
+4. Tang, Munos. *On a Few Pitfalls in KL Divergence Gradient Estimation for RL*. arXiv: 2506.09477. [链接](https://arxiv.org/abs/2506.09477)
+5. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv: 2209.15189. [链接](https://arxiv.org/abs/2209.15189)
 6. Ross, Gordon, Bagnell. *A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning*. AISTATS 2011. [链接](https://arxiv.org/abs/1011.0686)

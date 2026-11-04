@@ -19,7 +19,7 @@ RL 是 on-policy 的: 模型在自己采的轨迹上训练, 学的是从自己�
 这些方法基本是在单轮生成上发展起来的. Agent 任务要和环境交替多轮: 执行代码, 检索, 调搜索引擎, 再读环境的反馈. 记第 $t$ 个交互步的历史为 $H_t=(O_1,A_1,O_2,A_2,\ldots,A_{t-1},O_t)$, $O_t$ 是当前观测, $A_s$ 是第 $s$ 步的动作. 策略按 $A_t\sim\pi(\cdot\mid x,H_t)$ 出动作, 环境按 $O_{t+1}\sim\mathcal{E}(\cdot\mid x,H_t,A_t)$ 返回下一个观测. 这里的一步是「一次动作加一次环境响应」, 一个动作本身可以包含很多 token. 策略和环境一起诱导出第 $t$ 步历史的占用分布 (occupancy), 它可以递归分解:
 
 $$
-d^{t+1}_{\pi,\mathcal{E}}(h_{t+1}\mid x)=d^{t}_{\pi,\mathcal{E}}(h_t\mid x)\,\pi(a_t\mid x,h_t)\,\mathcal{E}(o_{t+1}\mid x,h_t,a_t),
+d^{t+1}_{\pi, \mathcal{E}}(h_{t+1}\mid x)=d^{t}_{\pi, \mathcal{E}}(h_t\mid x)\, \pi(a_t\mid x, h_t)\, \mathcal{E}(o_{t+1}\mid x, h_t, a_t),
 \tag{1}
 $$
 
@@ -38,14 +38,14 @@ $$
 记 $q^\star_t(\cdot\mid x,h_t)$ 为第 $t$ 步, 历史 $h_t$ 上的理想改进目标. 理想目标在当前学生实际会遇到的历史上评估更新后的学生 $\pi_\theta$:
 
 $$
-\mathcal{R}^\star(\theta;\theta_{\mathrm{old}})=\mathbb{E}_{x\sim\mathcal{D}}\Bigl[\sum_{t=1}^{T}\alpha_t\,\mathbb{E}_{H_t\sim d^t_{\theta_{\mathrm{old}}}}\bigl[\ell\bigl(\pi_\theta(\cdot\mid x,H_t),\,q^\star_t(\cdot\mid x,H_t)\bigr)\bigr]\Bigr].
+\mathcal{R}^\star(\theta; \theta_{\mathrm{old}})=\mathbb{E}_{x\sim\mathcal{D}}\Bigl[\sum_{t=1}^{T}\alpha_t\, \mathbb{E}_{H_t\sim d^t_{\theta_{\mathrm{old}}}}\bigl[\ell\bigl(\pi_\theta(\cdot\mid x, H_t), \, q^\star_t(\cdot\mid x, H_t)\bigr)\bigr]\Bigr].
 \tag{2}
 $$
 
 $\ell$ 是两个分布之间的损失, $\alpha_t\ge0$ 是各步的重要性, 论文取 $\alpha_t\equiv1$, 所有步数相关的调节都放进后面的权重 $w_t$. $q^\star_t$ 拿不到, OPD 用教师分布 $\pi_T(\cdot\mid x,h_t)$ 代替. 离线回放时, 历史来自教师池, 收集分布 $\mathcal{P}_t\approx d^t_T$, 学生占用 $d^t_{\theta_{\mathrm{old}}}$ 根本采不到, 采到它正是在线交互花钱买的东西. 一般的加权 OPD 目标写成
 
 $$
-\mathcal{L}_{\mathcal{P},w}=\mathbb{E}_{x}\Bigl[\sum_{t=1}^{T}\alpha_t\,\mathbb{E}_{H_t\sim\mathcal{P}_t}\bigl[w_t(x,H_t)\,\ell\bigl(\pi_\theta(\cdot\mid x,H_t),\,\pi_T(\cdot\mid x,H_t)\bigr)\bigr]\Bigr],
+\mathcal{L}_{\mathcal{P}, w}=\mathbb{E}_{x}\Bigl[\sum_{t=1}^{T}\alpha_t\, \mathbb{E}_{H_t\sim\mathcal{P}_t}\bigl[w_t(x, H_t)\, \ell\bigl(\pi_\theta(\cdot\mid x, H_t), \, \pi_T(\cdot\mid x, H_t)\bigr)\bigr]\Bigr],
 \tag{3}
 $$
 
@@ -58,27 +58,27 @@ $$
 假设 1 要求对理想目标的损失一致有界: $|\ell(\pi_\theta,q^\star_t)|\le B$. 总变差距离天然满足 ($B=1$), JS 散度也满足 ($B=\log2$); 逐 token KL 在目标分布有下界 $q^\star_t(a)\ge p_{\min}>0$ 时满足, $B=\log(1/p_{\min})$, logits 有界的 softmax 就能保证这个下界. 在这个假设下, 命题 1 给出:
 
 $$
-\bigl|\mathcal{R}^\star-\mathcal{L}_\rho\bigr|\le\mathbb{E}_{x}\Bigl[\sum_{t=1}^{T}\alpha_t\Bigl\{\underbrace{2B\,\mathrm{TV}\bigl(d^t_{\theta_{\mathrm{old}}},\rho_t\bigr)}_{\text{学生占用偏移}}+\underbrace{\mathbb{E}_{H_t\sim\rho_t}\bigl[\epsilon^\theta_{T,t}(x,H_t)\bigr]}_{\text{教师可靠性偏移}}\Bigr\}\Bigr].
+\bigl|\mathcal{R}^\star-\mathcal{L}_\rho\bigr|\le\mathbb{E}_{x}\Bigl[\sum_{t=1}^{T}\alpha_t\Bigl\{\underbrace{2B\, \mathrm{TV}\bigl(d^t_{\theta_{\mathrm{old}}}, \rho_t\bigr)}_{\text{学生占用偏移}}+\underbrace{\mathbb{E}_{H_t\sim\rho_t}\bigl[\epsilon^\theta_{T, t}(x, H_t)\bigr]}_{\text{教师可靠性偏移}}\Bigr\}\Bigr].
 \tag{4}
 $$
 
 证明只有两步. 固定 $x,t$, 记 $f_t=\ell(\pi_\theta,q^\star_t)$, $g_t=\ell(\pi_\theta,\pi_T)$, 在 $\mathbb{E}_{d}[f_t]-\mathbb{E}_{\rho}[g_t]$ 中加减 $\mathbb{E}_\rho[f_t]$. 前一半 $\mathbb{E}_d[f_t]-\mathbb{E}_\rho[f_t]$ 的绝对值不超过 $\|f_t\|_\infty\sum_h|d(h)-\rho(h)|\le2B\,\mathrm{TV}$; 后一半 $\mathbb{E}_\rho[f_t-g_t]$ 由 Jensen 不等式不超过 $\mathbb{E}_\rho[\epsilon^\theta_{T,t}]$. 三角不等式合并, 乘 $\alpha_t$ 求和, 再对 $x$ 取期望, 得到式 (4).
 
-式 (4) 的两项指向相反的方向. 完全学生 on-policy ($\rho_t=d^t_{\theta_{\mathrm{old}}}$) 让第一项归零, 第二项却可能变大: 学生的动作会把环境带进教师自己很少访问的历史, 后面的步尤其如此. 完全教师强制 ($\rho_t=d^t_T$) 正好相反, 教师在自己的占用附近可靠, 但学生推理阶段真正会走到的历史并不在这里. 论文把这个两难叫作前缀陷阱 (prefix trap), 并区分两层: 时间层是前缀里的错误跨步累积, 问题仍然是序列性的; 分布层是上面这对双侧偏移. **多轮 OPD 因此不等于「把蒸馏做成 on-policy」, 而是要为每一步选一个介于学生占用和教师占用之间的前缀分布.**
+式 (4) 的两项指向相反的方向. 完全学生 on-policy ($\rho_t=d^t_{\theta_{\mathrm{old}}}$) 让第一项归零, 第二项却可能变大: 学生的动作会把环境带进教师自己很少访问的历史, 后面的步尤其如此. 完全教师强制 ($\rho_t=d^t_T$) 正好相反, 教师在自己的占用附近可靠, 但学生推理阶段真正会走到的历史并不在这里. 论文把这个两难叫作前缀陷阱 (prefix trap), 并区分两层: 时间层是前缀里的错误跨步累积, 问题仍然是序列性的; 分布层是上面这对双侧偏移. **多轮 OPD 因此不等于「把蒸馏做成 on-policy」, 而是要为每一步选一个介于学生占用和教师占用之间的前缀分布. **
 
 ### 2.3. 几何桥与两种 regime
 
 把两项偏移各换成一个可优化的代理, 每一步的有效分布取
 
 $$
-\rho^\star_t\in\arg\min_{\rho_t}\Bigl\{\lambda_{\mathrm{stu},t}\,D_{\mathrm{KL}}\bigl(\rho_t\,\Vert\,d^t_{\theta_{\mathrm{old}}}\bigr)+\lambda_{\mathrm{tea},t}\,D_{\mathrm{KL}}\bigl(\rho_t\,\Vert\,d^t_T\bigr)\Bigr\}.
+\rho^\star_t\in\arg\min_{\rho_t}\Bigl\{\lambda_{\mathrm{stu}, t}\, D_{\mathrm{KL}}\bigl(\rho_t\, \Vert\, d^t_{\theta_{\mathrm{old}}}\bigr)+\lambda_{\mathrm{tea}, t}\, D_{\mathrm{KL}}\bigl(\rho_t\, \Vert\, d^t_T\bigr)\Bigr\}.
 \tag{5}
 $$
 
 第一项量化离学生占用多远. 教师可靠性误差本身观测不到, 第二项用离教师支撑多远做代理. 两个支撑重叠时, 式 (5) 的解是几何桥:
 
 $$
-\rho^\star_t(h_t\mid x)\propto\bigl[d^t_{\theta_{\mathrm{old}}}(h_t\mid x)\bigr]^{\gamma_t}\bigl[d^t_T(h_t\mid x)\bigr]^{1-\gamma_t},\qquad\gamma_t=\frac{\lambda_{\mathrm{stu},t}}{\lambda_{\mathrm{stu},t}+\lambda_{\mathrm{tea},t}}.
+\rho^\star_t(h_t\mid x)\propto\bigl[d^t_{\theta_{\mathrm{old}}}(h_t\mid x)\bigr]^{\gamma_t}\bigl[d^t_T(h_t\mid x)\bigr]^{1-\gamma_t}, \qquad\gamma_t=\frac{\lambda_{\mathrm{stu}, t}}{\lambda_{\mathrm{stu}, t}+\lambda_{\mathrm{tea}, t}}.
 \tag{6}
 $$
 
@@ -95,7 +95,7 @@ ReOPD 的输入是教师 $\pi_T$ 和一个教师轨迹池 $\mathcal{D}_T=\{(x,h)
 每一步的损失是沿学生动作累加的逐 token KL:
 
 $$
-\ell(\pi_\theta,\pi_T;x,H_t,A_t)=\sum_{j=1}^{n_t}D_{\mathrm{KL}}\Bigl(\pi_\theta(\cdot\mid x,H_t,a^{<j}_t)\,\Big\Vert\,\pi_T(\cdot\mid x,H_t,a^{<j}_t)\Bigr).
+\ell(\pi_\theta, \pi_T; x, H_t, A_t)=\sum_{j=1}^{n_t}D_{\mathrm{KL}}\Bigl(\pi_\theta(\cdot\mid x, H_t, a^{<j}_t)\, \Big\Vert\, \pi_T(\cdot\mid x, H_t, a^{<j}_t)\Bigr).
 \tag{7}
 $$
 
@@ -106,7 +106,7 @@ $$
 把式 (6) 代入 $w_t\propto\rho^\star_t/\mathcal{P}_t$, 权重是学生与教师占用之比的 $\gamma_t$ 次方. 前缀是教师记录的, 学生和教师在同一前缀上比较, 环境转移概率在比值里消掉, 只剩模型部分:
 
 $$
-\widehat{r}_t(x,h_t)=\prod_{s<t}\frac{\pi_{\theta_{\mathrm{old}}}(a_s\mid x,h_s)}{\pi_T(a_s\mid x,h_s)},\qquad w_t=\frac{\widehat{r}_t^{\,\gamma_t}}{\mathbb{E}_{\mathcal{P}_t}\bigl[\widehat{r}_t^{\,\gamma_t}\bigr]}.
+\widehat{r}_t(x, h_t)=\prod_{s<t}\frac{\pi_{\theta_{\mathrm{old}}}(a_s\mid x, h_s)}{\pi_T(a_s\mid x, h_s)}, \qquad w_t=\frac{\widehat{r}_t^{\, \gamma_t}}{\mathbb{E}_{\mathcal{P}_t}\bigl[\widehat{r}_t^{\, \gamma_t}\bigr]}.
 \tag{8}
 $$
 
@@ -115,7 +115,7 @@ $$
 由此可以用步数代替逐条密度比. 记前缀上每步的平均师生差距 $\bar c(x)=\mathbb{E}_{a_s\sim\pi_T}\bigl[\log\bigl(\pi_T(a_s)/\pi_{\theta_{\mathrm{old}}}(a_s)\bigr)\bigr]\ge0$, 这是一个平均的逐步 $D_{\mathrm{KL}}(\pi_T\Vert\pi_{\theta_{\mathrm{old}}})$. 于是 $\log\widehat{r}_t\approx-(t-1)\bar c$, 精确权重的深度剖面是几何的:
 
 $$
-\widehat{r}_t^{\,\gamma_t}\approx\kappa^{t}\ (\text{差一个常数}),\qquad\kappa=\exp(-\gamma_t\,\bar c)\in(0,1].
+\widehat{r}_t^{\, \gamma_t}\approx\kappa^{t}\ (\text{差一个常数}), \qquad\kappa=\exp(-\gamma_t\, \bar c)\in(0, 1].
 \tag{9}
 $$
 
@@ -144,7 +144,7 @@ $\kappa$ 由两个量决定: $\gamma_t$ 表示 $\rho_t$ 被推向学生占用多
 Table 4 的数学平均分 (教师一行是教师自己的 GRPO 成绩, 作参考):
 
 | 教师 | 学生 | 教师 GRPO | SFT | OPD | ReOPD |
-|---|---|---:|---:|---:|---:|
+|---|---|---: |---: |---: |---: |
 | Qwen3-4B-Instruct-2507 | Qwen3-4B-Instruct-2507 | 55.5 | 46.1 | 55.1 | 57.2 |
 | Qwen3-8B | Qwen3-4B-Instruct-2507 | 49.9 | 45.0 | 51.0 | 53.7 |
 | Qwen3-30B-A3B-Instruct-2507 | Qwen3-4B-Instruct-2507 | 62.7 | - | 51.1 | 52.5 |
@@ -195,7 +195,7 @@ Table 7 回答 RL 池不平稳的问题. RL 池混合了早期较弱的检查点
 
 **参考文献**
 
-1. Liao, B., Dong, H., Monz, C., Xu, X., Dong, L., & Wei, F. (2026). [Multi-Turn On-Policy Distillation with Prefix Replay](https://arxiv.org/abs/2607.04763). arXiv:2607.04763. [arXiv HTML](https://arxiv.org/html/2607.04763). 代码: [BaohaoLiao/ReOPD](https://github.com/BaohaoLiao/ReOPD).
+1. Liao, B., Dong, H., Monz, C., Xu, X., Dong, L., & Wei, F. (2026). [Multi-Turn On-Policy Distillation with Prefix Replay](https://arxiv.org/abs/2607.04763). arXiv: 2607.04763. [arXiv HTML](https://arxiv.org/html/2607.04763). 代码: [BaohaoLiao/ReOPD](https://github.com/BaohaoLiao/ReOPD).
 2. Agarwal, R., Vieillard, N., Zhou, Y., Stanczyk, P., Ramos, S., Geist, M., & Bachem, O. (2024). [On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes](https://arxiv.org/abs/2306.13649). *ICLR*.
 3. Gu, Y., Dong, L., Wei, F., & Huang, M. (2024). [MiniLLM: Knowledge Distillation of Large Language Models](https://arxiv.org/abs/2306.08543). *ICLR*.
 4. Thinking Machines Lab. (2025). [On-Policy Distillation](https://thinkingmachines.ai/blog/on-policy-distillation/).

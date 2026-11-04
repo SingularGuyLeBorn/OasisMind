@@ -8,7 +8,7 @@ excerpt: "Khatri 等人 (2025) 用 40 万 GB200 GPU 小时把 RL 后训练的验
 
 > 相关阅读: [4.6 偏好优化](../../4.6-偏好优化/4.6-偏好优化.md) · [GRPO](../01-GRPO/01-GRPO.md) · [GSPO](../04-GSPO/04-GSPO.md) · [CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md) · [Dr. GRPO](../02-DrGRPO-去标准差/02-DrGRPO-去标准差.md) · [4.8.1 推理模型训练](../../4.8-推理与Agent能力/4.8.1-推理模型训练/4.8.1-推理模型训练.md) · [RLVR 的局限](../09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md)
 
-Khatri, Madaan 等人 (Meta, UT Austin 等) 2025 年 10 月发表的 *The Art of Scaling Reinforcement Learning Compute for LLMs* (arXiv:2510.13786), 全部实验在 Nvidia GB200 上做, 合计超过 40 万 GPU 小时. 论文研究的是 RL 后训练的算力投入与验证集通过率之间, 能不能拟合出一条从小预算外推到大预算的曲线.
+Khatri, Madaan 等人 (Meta, UT Austin 等) 2025 年 10 月发表的 *The Art of Scaling Reinforcement Learning Compute for LLMs* (arXiv: 2510.13786), 全部实验在 Nvidia GB200 上做, 合计超过 40 万 GPU 小时. 论文研究的是 RL 后训练的算力投入与验证集通过率之间, 能不能拟合出一条从小预算外推到大预算的曲线.
 
 ## 问题与 sigmoid 曲线
 
@@ -56,7 +56,7 @@ $$
 高算力段 $C\gg C_{\mathrm{mid}}$ 时, $(C_{\mathrm{mid}}/C)^B$ 很小, 用 $1/(1+x)\approx1-x$:
 
 $$
-R_C\approx R_0+(A-R_0)\Bigl(1-\frac{C_{\mathrm{mid}}^B}{C^B}\Bigr)=A-\frac{D}{C^B},\qquad D=(A-R_0)\,C_{\mathrm{mid}}^B \tag{2}
+R_C\approx R_0+(A-R_0)\Bigl(1-\frac{C_{\mathrm{mid}}^B}{C^B}\Bigr)=A-\frac{D}{C^B}, \qquad D=(A-R_0)\, C_{\mathrm{mid}}^B \tag{2}
 $$
 
 式 (2) 就是预训练文献里常用的有界幂律 $R_C=A-D/C^B$ (论文附录 A.4). 也就是说, 在高算力段 sigmoid 和幂律是同一个形状; 两者的区别在低算力段. 低算力段 $C\ll C_{\mathrm{mid}}$ 时 $f(C)\approx(C/C_{\mathrm{mid}})^B$, 增益按 $C$ 的幂次增长, 但式 (2) 在这里会给出远低于 $R_0$ 甚至发散的值, 所以幂律通常只在某个阈值 $C_0$ 之后拟合.
@@ -67,7 +67,7 @@ $$
 
 具体的数: 8B 稠密模型的 10 万小时运行, 用 1.5k 到 50k GPU 小时的点拟合幂律, 得到 $A=1.0$, 实际曲线在 0.65 附近饱和; 换成 5k 到 50k 的点, 幂律给出 $A=0.74$. 同样两个区间, sigmoid 都给出 $A=0.645$. 幂律只有在只用高算力段 (例如 30k 到 60k) 拟合时才能回到正确的渐近值, 但这篇论文的目的正是从低算力段预测高算力段.
 
-**上限和效率哪个优先.** $B$ 和 $C_{\mathrm{mid}}$ 都只影响「多快」, $A$ 影响「到哪」. 附录图 13b 画了一个典型情形: 一个设计效率高, 早期领先, 但渐近值低; 另一个起步慢, 渐近值高, 算力足够后反超. 论文据此定了消融的取舍规则: 正向消融先看 $A$, $A$ 相近再看效率. 引言把这一条叫作 Bitter Lesson 在 RL 上的版本: 小算力下看起来更好的方法, 外推到大算力可能更差, 但可以从训练早期估出 $A$ 和 $B$ 来提前识别.
+**上限和效率哪个优先. ** $B$ 和 $C_{\mathrm{mid}}$ 都只影响「多快」, $A$ 影响「到哪」. 附录图 13b 画了一个典型情形: 一个设计效率高, 早期领先, 但渐近值低; 另一个起步慢, 渐近值高, 算力足够后反超. 论文据此定了消融的取舍规则: 正向消融先看 $A$, $A$ 相近再看效率. 引言把这一条叫作 Bitter Lesson 在 RL 上的版本: 小算力下看起来更好的方法, 外推到大算力可能更差, 但可以从训练早期估出 $A$ 和 $B$ 来提前识别.
 
 ### 曲线怎么拟合, 以及实验设置
 
@@ -75,7 +75,7 @@ $$
 
 拟合用的不是下游基准, 是同分布留出集. 训练数据是 Polaris-53K 数学题, 从中随机留出 1000 道题做验证, 其余训练. 每 100 个训练步评测一次, 每题采 16 个回答, 取平均通过率 (mean@16). 这与预训练拟合 Scaling Laws 时看同分布验证损失的做法一致.
 
-**去掉开头.** 训练最初约一个 epoch (约 1000 步, 多数运行约 1.5k GPU 小时) 里, 平均奖励几乎线性快速上升, 之后才进入 sigmoid 形状. 论文的拟合默认从约 1.5k GPU 小时开始. 1.5k 这个阈值是经验选的: 更晚开始会让拟合点太少, 更早开始会引入早期的瞬时不稳定.
+**去掉开头. ** 训练最初约一个 epoch (约 1000 步, 多数运行约 1.5k GPU 小时) 里, 平均奖励几乎线性快速上升, 之后才进入 sigmoid 形状. 论文的拟合默认从约 1.5k GPU 小时开始. 1.5k 这个阈值是经验选的: 更晚开始会让拟合点太少, 更早开始会引入早期的瞬时不稳定.
 
 **网格搜索与误差带**
 
@@ -91,9 +91,9 @@ LOO 实验里各变体的 $A$ 很接近, 曲线叠在一起看不出差别. 论�
 
 $$
 \frac{A-R_0}{R_C-R_0}=1+\Bigl(\frac{C_{\mathrm{mid}}}{C}\Bigr)^B
-\;\Longrightarrow\;
+\; \Longrightarrow\;
 \frac{A-R_0}{R_C-R_0}-1=\frac{C_{\mathrm{mid}}^B}{C^B}
-\;\Longrightarrow\;
+\; \Longrightarrow\;
 C^B=\underbrace{\frac{C_{\mathrm{mid}}^B}{\frac{A-R_0}{R_C-R_0}-1}}_{\mathcal{F}(R_C)} \tag{3}
 $$
 
@@ -101,28 +101,28 @@ $$
 
 ### 实验设置
 
-**SFT 起点.** 8B 稠密模型先做一轮小规模 SFT: 推理轨迹数据, 去掉过于简单的题和超过 12k token 的解答, 并对 AIME 2024/2025 和 MATH-500 去污染. batch 2M token, 最大长度 12288, 学习率 $3\times10^{-5}$, AdamW, 32 个 H100 节点, 约 4 个 epoch, 共 32B token.
+**SFT 起点. ** 8B 稠密模型先做一轮小规模 SFT: 推理轨迹数据, 去掉过于简单的题和超过 12k token 的解答, 并对 AIME 2024/2025 和 MATH-500 去污染. batch 2M token, 最大长度 12288, 学习率 $3\times10^{-5}$, AdamW, 32 个 H100 节点, 约 4 个 epoch, 共 32B token.
 
-**RL 设定.** 默认序列长 16384: 12288 给思考, 2048 给解答, 2048 给输入 prompt. 每个 batch 48 个 prompt, 每个 16 个回答, 共 768 条. 奖励是答对 $+1$, 答错 $-1$, 数学用 SymPy 或 Math-Verify 判定 (先剥掉思考段), 代码用单元测试. 学习率常数 $5\times10^{-7}$, AdamW 的 $\epsilon=10^{-15}$ (调小是为了避免更新被 $\epsilon$ 吞掉), weight decay 0.01, 100 步线性 warmup.
+**RL 设定. ** 默认序列长 16384: 12288 给思考, 2048 给解答, 2048 给输入 prompt. 每个 batch 48 个 prompt, 每个 16 个回答, 共 768 条. 奖励是答对 $+1$, 答错 $-1$, 数学用 SymPy 或 Math-Verify 判定 (先剥掉思考段), 代码用单元测试. 学习率常数 $5\times10^{-7}$, AdamW 的 $\epsilon=10^{-15}$ (调小是为了避免更新被 $\epsilon$ 吞掉), weight decay 0.01, 100 步线性 warmup.
 
-**硬件.** 每次运行 80 张 GB200, 其中 64 张做生成器 (generator, 用优化过的推理内核采样), 16 张做训练器 (trainer, FSDP 后端), 训练器定期把新参数广播回生成器. 预算分三档: 正向消融 3.5k 到 4k GPU 小时, LOO 每个 16k, 大规模运行 30k 到 100k.
+**硬件. ** 每次运行 80 张 GB200, 其中 64 张做生成器 (generator, 用优化过的推理内核采样), 16 张做训练器 (trainer, FSDP 后端), 训练器定期把新参数广播回生成器. 预算分三档: 正向消融 3.5k 到 4k GPU 小时, LOO 每个 16k, 大规模运行 30k 到 100k.
 
-**基线算法.** 起点是不带 KL 项的 GRPO 式目标, 加 DAPO 的非对称裁剪. 对 prompt $x$, 生成器上的旧策略 $\pi_{\mathrm{gen}}^{\theta_{\mathrm{old}}}$ 采 $G$ 个回答 $\{y_i\}$, 奖励 $r_i$. 组内优势和组归一化优势是
+**基线算法. ** 起点是不带 KL 项的 GRPO 式目标, 加 DAPO 的非对称裁剪. 对 prompt $x$, 生成器上的旧策略 $\pi_{\mathrm{gen}}^{\theta_{\mathrm{old}}}$ 采 $G$ 个回答 $\{y_i\}$, 奖励 $r_i$. 组内优势和组归一化优势是
 
 $$
-\hat A_i=r_i-\mathrm{mean}(\{r_j\}_{j=1}^G),\qquad \hat A_i^G=\frac{\hat A_i}{\mathrm{std}(\{r_j\}_{j=1}^G)+\epsilon} \tag{4}
+\hat A_i=r_i-\mathrm{mean}(\{r_j\}_{j=1}^G), \qquad \hat A_i^G=\frac{\hat A_i}{\mathrm{std}(\{r_j\}_{j=1}^G)+\epsilon} \tag{4}
 $$
 
 token 级重要性比值分子用训练器上的当前参数, 分母用生成器上的旧参数 (论文式 (2)):
 
 $$
-\rho_{i,t}(\theta)=\frac{\pi^{\theta}_{\mathrm{train}}(y_{i,t}\mid x,y_{i,<t})}{\pi^{\theta_{\mathrm{old}}}_{\mathrm{gen}}(y_{i,t}\mid x,y_{i,<t})},\qquad \mathrm{clip}_{\mathrm{asym}}(\rho,\epsilon^-,\epsilon^+)=\mathrm{clip}(\rho,1-\epsilon^-,1+\epsilon^+) \tag{5}
+\rho_{i, t}(\theta)=\frac{\pi^{\theta}_{\mathrm{train}}(y_{i, t}\mid x, y_{i, <t})}{\pi^{\theta_{\mathrm{old}}}_{\mathrm{gen}}(y_{i, t}\mid x, y_{i, <t})}, \qquad \mathrm{clip}_{\mathrm{asym}}(\rho, \epsilon^-, \epsilon^+)=\mathrm{clip}(\rho, 1-\epsilon^-, 1+\epsilon^+) \tag{5}
 $$
 
 分母来自生成器这一点后面会反复用到: 生成器和训练器用的是不同内核, 即使参数相同, 两边算出的概率也不完全一样. 基线按样本聚合 (先在每条回答内对 token 平均, 再对回答平均), 目标是论文式 (3):
 
 $$
-\mathcal{J}(\theta)=\mathbb{E}\Bigl[\frac1G\sum_{i=1}^G\frac1{|y_i|}\sum_{t=1}^{|y_i|}\min\bigl(\rho_{i,t}\hat A_i^G,\ \mathrm{clip}_{\mathrm{asym}}(\rho_{i,t},\epsilon^-,\epsilon^+)\hat A_i^G\bigr)\Bigr] \tag{6}
+\mathcal{J}(\theta)=\mathbb{E}\Bigl[\frac1G\sum_{i=1}^G\frac1{|y_i|}\sum_{t=1}^{|y_i|}\min\bigl(\rho_{i, t}\hat A_i^G, \ \mathrm{clip}_{\mathrm{asym}}(\rho_{i, t}, \epsilon^-, \epsilon^+)\hat A_i^G\bigr)\Bigr] \tag{6}
 $$
 
 长度用截断控制: 生成过长时强行插入一句结束思考的话, 让模型停止推理, 给出答案 (第 4.4 节).
@@ -139,14 +139,14 @@ $$
 
 所以在 PipelineRL 里, 同一条回答的前后 token 可能来自不同版本的策略. 式 (5) 的分母用的是生成器在生成那个 token 时记录下来的概率, 不需要额外保存旧检查点.
 
-**结果 (图 4).** 两者的 $A$ 相近, PipelineRL 的 $B$ 大得多, 更快到达上限. 论文的解释是 PipelineRL 减少了空转时间, 并且更新一就绪就被生成器使用, 数据分布更接近 on-policy. 最大落后步数 $k=4$ 和 $k=8$ 表现相当, 论文取 8. 附录 A.11 又写道这一选择影响的是渐近性能, 不只是效率指数, 并称它是少数能移动渐近值的轴之一; 这与正文 「$A$ 相近, PipelineRL 在大算力极限下略好」 的表述有出入. 在 LOO 里撤回成 PPO-off-policy-8 (loo-8op), $A$ 仍在误差带内, 差别在效率.
+**结果 (图 4). ** 两者的 $A$ 相近, PipelineRL 的 $B$ 大得多, 更快到达上限. 论文的解释是 PipelineRL 减少了空转时间, 并且更新一就绪就被生成器使用, 数据分布更接近 on-policy. 最大落后步数 $k=4$ 和 $k=8$ 表现相当, 论文取 8. 附录 A.11 又写道这一选择影响的是渐近性能, 不只是效率指数, 并称它是少数能移动渐近值的轴之一; 这与正文 「$A$ 相近, PipelineRL 在大算力极限下略好」 的表述有出入. 在 LOO 里撤回成 PPO-off-policy-8 (loo-8op), $A$ 仍在误差带内, 差别在效率.
 
 **损失类型: DAPO, GSPO, CISPO 三个目标**
 
 **DAPO** 用式 (5) 的非对称裁剪, 并按 prompt 聚合 (附录式 (8)). 记一个 prompt 的 $G$ 个回答 token 总数为 $T=\sum_{i=1}^G|y_i|$:
 
 $$
-\mathcal{J}_{\mathrm{DAPO}}(\theta)=\mathbb{E}\Bigl[\frac1T\sum_{i=1}^G\sum_{t=1}^{|y_i|}\min\bigl(\rho_{i,t}\hat A_i,\ \mathrm{clip}_{\mathrm{asym}}(\rho_{i,t})\hat A_i\bigr)\Bigr] \tag{7}
+\mathcal{J}_{\mathrm{DAPO}}(\theta)=\mathbb{E}\Bigl[\frac1T\sum_{i=1}^G\sum_{t=1}^{|y_i|}\min\bigl(\rho_{i, t}\hat A_i, \ \mathrm{clip}_{\mathrm{asym}}(\rho_{i, t})\hat A_i\bigr)\Bigr] \tag{7}
 $$
 
 **GSPO** 把比值从 token 级改成序列级, $\rho_i(\theta)=\pi_{\mathrm{train}}(y_i\mid x,\theta)/\pi_{\mathrm{gen}}(y_i\mid x,\theta_{\mathrm{old}})$, 再在序列级裁剪. GSPO 原文还对序列比值开 $1/|y_i|$ 次方做长度归一, 细节见 [GSPO](../04-GSPO/04-GSPO.md).
@@ -154,7 +154,7 @@ $$
 **CISPO** (MiniMax-M1, 以及 Yao 等人 2025) 把截断重要性采样 (Ionides 2008) 和普通策略梯度合在一起, $\mathrm{sg}$ 是 stop-gradient (论文式 (4)):
 
 $$
-\mathcal{J}_{\mathrm{CISPO}}(\theta)=\mathbb{E}\Bigl[\frac1T\sum_{i=1}^G\sum_{t=1}^{|y_i|}\mathrm{sg}\bigl(\min(\rho_{i,t},\epsilon_{\max})\bigr)\,\hat A_i\,\log\pi_{\mathrm{train}}(y_{i,t}\mid x,y_{i,<t},\theta)\Bigr] \tag{8}
+\mathcal{J}_{\mathrm{CISPO}}(\theta)=\mathbb{E}\Bigl[\frac1T\sum_{i=1}^G\sum_{t=1}^{|y_i|}\mathrm{sg}\bigl(\min(\rho_{i, t}, \epsilon_{\max})\bigr)\, \hat A_i\, \log\pi_{\mathrm{train}}(y_{i, t}\mid x, y_{i, <t}, \theta)\Bigr] \tag{8}
 $$
 
 ### 三种损失在梯度上的差别
@@ -162,7 +162,7 @@ $$
 对式 (8) 求梯度, 权重被 stop-gradient 挡住, 只剩 $\log\pi$ 的梯度:
 
 $$
-\nabla_\theta\mathcal{J}_{\mathrm{CISPO}}=\mathbb{E}\Bigl[\frac1T\sum_{i,t}\min(\rho_{i,t},\epsilon_{\max})\,\hat A_i\,\nabla_\theta\log\pi_{\mathrm{train}}(y_{i,t})\Bigr] \tag{9}
+\nabla_\theta\mathcal{J}_{\mathrm{CISPO}}=\mathbb{E}\Bigl[\frac1T\sum_{i, t}\min(\rho_{i, t}, \epsilon_{\max})\, \hat A_i\, \nabla_\theta\log\pi_{\mathrm{train}}(y_{i, t})\Bigr] \tag{9}
 $$
 
 对式 (7) 求梯度, 用 $\nabla\rho=\rho\,\nabla\log\pi$. 以 $\hat A_i>0$ 为例: 若 $\rho_{i,t}\le1+\epsilon^+$, $\min$ 取第一项, 梯度是 $\hat A_i\,\rho_{i,t}\nabla\log\pi$; 若 $\rho_{i,t}>1+\epsilon^+$, $\min$ 取裁剪后的常数项, 梯度为 0. $\hat A_i<0$ 时对称地在 $\rho<1-\epsilon^-$ 处归零.
@@ -215,16 +215,16 @@ prompt 级归一在通过率接近 0 或 1 时会放大少数样本. 奖励是 $
 
 有些 prompt 的所有回答奖励相同 (全对或全错), 组内优势全为 0, 不产生策略梯度. 默认做法把它们留在损失计算里; 零方差过滤只让方差非零的 prompt 进入有效 batch, 这是 Seed1.5-Thinking 的做法. 它与 DAPO 的动态采样不同: 动态采样丢掉零方差 prompt 后会继续采新 prompt 直到 batch 填满, 零方差过滤只丢不补. 按 prompt 平均时, 留在 batch 里的零方差 prompt 不贡献梯度, 却占着平均的分母. 图 6a: 用有效 batch 渐近值更高. LOO 里撤回 (loo-batch) 同样只伤效率.
 
-**No-Positive-Resampling.** 这是 Polaris 提出的一个简单课程. 观察是一道题一旦对当前策略太简单, 通常会一直简单, 它消耗采样算力, 却不再提供有用的梯度. 做法是维护每道题的历史通过率, 通过率 $\ge0.9$ 的题从之后的 epoch 中永久移除. 由于这篇论文里加算力就是在 5.3 万道题上多跑几轮, 这个课程会随训练逐步缩小有效题池. 图 6b: 渐近值 $A$ 更高.
+**No-Positive-Resampling. ** 这是 Polaris 提出的一个简单课程. 观察是一道题一旦对当前策略太简单, 通常会一直简单, 它消耗采样算力, 却不再提供有用的梯度. 做法是维护每道题的历史通过率, 通过率 $\ge0.9$ 的题从之后的 epoch 中永久移除. 由于这篇论文里加算力就是在 5.3 万道题上多跑几轮, 这个课程会随训练逐步缩小有效题池. 图 6b: 渐近值 $A$ 更高.
 
 **长度控制: 截断与长度惩罚**
 
-**截断 (interruption).** 生成到一定长度时追加一句 「Okay, time is up. Let me stop thinking and formulate a final answer now.」 让模型结束思考并给出答案. 截断位置在 $[10\text{k},12\text{k}]$ token 之间随机放, 让模型适应不同长度. GLM-4.1V 和 Qwen3 用过这种做法.
+**截断 (interruption). ** 生成到一定长度时追加一句 「Okay, time is up. Let me stop thinking and formulate a final answer now. 」 让模型结束思考并给出答案. 截断位置在 $[10\text{k},12\text{k}]$ token 之间随机放, 让模型适应不同长度. GLM-4.1V 和 Qwen3 用过这种做法.
 
-**长度惩罚.** 沿用 DAPO 的形式, 只加在答对的回答上 (附录式 (9)):
+**长度惩罚. ** 沿用 DAPO 的形式, 只加在答对的回答上 (附录式 (9)):
 
 $$
-R_{\mathrm{length}}(y)=\mathrm{clip}\Bigl(\frac{L_{\max}-|y|}{L_{\mathrm{cache}}}-1,\ -1,\ 0\Bigr) \tag{10}
+R_{\mathrm{length}}(y)=\mathrm{clip}\Bigl(\frac{L_{\max}-|y|}{L_{\mathrm{cache}}}-1, \ -1, \ 0\Bigr) \tag{10}
 $$
 
 论文取 $L_{\max}=14\text{k}$, $L_{\mathrm{cache}}=2\text{k}$. 代入: $|y|\le12\text{k}$ 时括号内 $\ge0$, 被裁成 0, 不罚; $|y|=13\text{k}$ 时 $\frac{1\text{k}}{2\text{k}}-1=-0.5$; $|y|\ge14\text{k}$ 时为 $-1$. DAPO, Kimi k1.5, Magistral, MiniMax-M1 用的是这一类.
@@ -244,7 +244,7 @@ ScaleRL 要稳得多: 8B 上 90% 以上的训练时间截断率低于 5%; batch 
 把上面的选择合起来, 论文 §4 的目标是
 
 $$
-\mathcal{J}_{\mathrm{ScaleRL}}(\theta)=\mathbb{E}\Bigl[\frac{1}{\sum_{g=1}^G|y_g|}\sum_{i=1}^G\sum_{t=1}^{|y_i|}\mathrm{sg}\bigl(\min(\rho_{i,t},\epsilon)\bigr)\,\hat A_i^{\mathrm{norm}}\,\log\pi^\theta_{\mathrm{train}}(y_{i,t})\Bigr] \tag{11}
+\mathcal{J}_{\mathrm{ScaleRL}}(\theta)=\mathbb{E}\Bigl[\frac{1}{\sum_{g=1}^G|y_g|}\sum_{i=1}^G\sum_{t=1}^{|y_i|}\mathrm{sg}\bigl(\min(\rho_{i, t}, \epsilon)\bigr)\, \hat A_i^{\mathrm{norm}}\, \log\pi^\theta_{\mathrm{train}}(y_{i, t})\Bigr] \tag{11}
 $$
 
 约束条件: $\hat A_i^{\mathrm{norm}}=\hat A_i/\hat A_{\mathrm{std}}$; $0<\mathrm{mean}(\{r_j\}_{j=1}^G)<1$ (零方差过滤); $\mathrm{pass\_rate}(x)<0.9$ (No-Positive-Resampling). 式 (11) 与式 (8) 的区别在三处: 分母是 prompt 的 token 总数 (prompt 平均), 优势按 batch 归一, 求和只在通过过滤的 prompt 上进行. 式外的两项是 PipelineRL-8 异步和 LM head FP32, 长度用截断控制.
@@ -294,7 +294,7 @@ DAPO 原文丢掉零方差 prompt 后会补采到 batch 填满. 论文的代码�
 
 生成长度从 14k (12k 思考加 2k 解答) 增加到 32k, 早期进展变慢, $C_{\mathrm{mid}}$ 从 2542 涨到 11272, 但渐近值从 0.610 升到 0.645, 算力足够后最终表现更高, 下游评测趋势一致 (图 9). 论文据此把长上下文 RL 归为抬高上限的旋钮, 不只是效率上的交换. 从 32k 一半预算处拟合的外推也正确预测了延长后的轨迹.
 
-**全局 batch.** 小 batch 的运行在同分布验证集上还在涨时, 下游基准已经停滞. 大 batch 稳定地抬高渐近值 (bs2048 为 0.645, bs512 为 0.605), 也避开了下游停滞. 中等规模上的图 10a 是同一个模式: 小 batch 早期看起来更好, 算力增加后被反超. 10 万小时的数学运行换到 2048 个 prompt 的 batch 后既稳定了训练, 也让 5 万小时拟合的曲线外推到了 10 万小时的终点.
+**全局 batch. ** 小 batch 的运行在同分布验证集上还在涨时, 下游基准已经停滞. 大 batch 稳定地抬高渐近值 (bs2048 为 0.645, bs512 为 0.605), 也避开了下游停滞. 中等规模上的图 10a 是同一个模式: 小 batch 早期看起来更好, 算力增加后被反超. 10 万小时的数学运行换到 2048 个 prompt 的 batch 后既稳定了训练, 也让 5 万小时拟合的曲线外推到了 10 万小时的终点.
 
 熵的观察 (附录 A.12) 放在这里看: bs768 和 bs2048 两个 ScaleRL 运行每步的验证集熵几乎重合, 但 bs2048 在每个阶段的下游表现都明显更好. 所有实验里熵都整体下降. 论文的判断是, 熵有时被当作探索程度的代理, 但单纯维持高熵不等于更好的泛化, batch 大小这类选择更有决定性.
 
@@ -302,9 +302,9 @@ DAPO 原文丢掉零方差 prompt 后会补采到 batch 填满. 论文的代码�
 
 总 batch 固定, 每题回答数取 8, 16, 24, 32, 同时调整 prompt 数. 拟合曲线基本不变, $A$ 在 0.585 到 0.610 之间. 论文认为在中等 batch 下这是二阶选择, 2k 以上的大 batch 可能会出现更明显的差别, 留作以后.
 
-**模型规模.** 17B×16 的 Llama-4 Scout MoE 用 ScaleRL 训练了 5 万 GPU 小时, 截断率低, 没有不稳定. 用前 1.6 万小时拟合的曲线外推到 4.5 万小时, 与延长训练的点吻合. Scout 的渐近值 0.710 远高于 8B 的 0.610, 而且只用 8B 的 1/6 RL 算力就超过了 8B 的最终表现. 10 万小时的 8B 运行训练了 7400 步, Scout 7100 步, 论文说这是 ProRL 的 3.5 倍.
+**模型规模. ** 17B×16 的 Llama-4 Scout MoE 用 ScaleRL 训练了 5 万 GPU 小时, 截断率低, 没有不稳定. 用前 1.6 万小时拟合的曲线外推到 4.5 万小时, 与延长训练的点吻合. Scout 的渐近值 0.710 远高于 8B 的 0.610, 而且只用 8B 的 1/6 RL 算力就超过了 8B 的最终表现. 10 万小时的 8B 运行训练了 7400 步, Scout 7100 步, 论文说这是 ProRL 的 3.5 倍.
 
-**多任务.** 数学和代码联合训练 (代码数据用 DeepCoder), 数学和代码验证集各自得到一条干净的曲线, 延长训练后仍与外推吻合 (图 11). 代码曲线的 $B=1.09$ 明显低于数学, 渐近值 0.615. 论文把不同数据配比下的多任务可预测性留作以后研究.
+**多任务. ** 数学和代码联合训练 (代码数据用 DeepCoder), 数学和代码验证集各自得到一条干净的曲线, 延长训练后仍与外推吻合 (图 11). 代码曲线的 $B=1.09$ 明显低于数学, 渐近值 0.615. 论文把不同数据配比下的多任务可预测性留作以后研究.
 
 **和预训练 Scaling Laws 差在哪**
 
@@ -320,17 +320,17 @@ DAPO 原文丢掉零方差 prompt 后会补采到 batch 填满. 论文的代码�
 
 以下几种情况下, 拟合出的曲线不能拿来外推:
 
-- **配方本身不稳定.** 很多 RL 配方撑不到大预算: 会提前饱和, 甚至加算力反而变差. 基线约 3.5k GPU 小时失稳; DAPO 取 $\epsilon=0.26$ 能撑到约 5k, 加 FP32 修正约 6k, CISPO 约 7k. 对这类运行, 早期拟合出的 $A$ 没有意义. 论文的说法是稳定, 可扩展的配方才服从可预测的轨迹.
-- **太早开始拟合.** 第一个 epoch 的快速上升段不服从 sigmoid, 要跳过.
-- **只看效率差异.** 两个方法 $A$ 差在 0.02 以内时, 不能据单次拟合说谁上限更高, 只能固定 $A$ 比 $B$.
+- **配方本身不稳定. ** 很多 RL 配方撑不到大预算: 会提前饱和, 甚至加算力反而变差. 基线约 3.5k GPU 小时失稳; DAPO 取 $\epsilon=0.26$ 能撑到约 5k, 加 FP32 修正约 6k, CISPO 约 7k. 对这类运行, 早期拟合出的 $A$ 没有意义. 论文的说法是稳定, 可扩展的配方才服从可预测的轨迹.
+- **太早开始拟合. ** 第一个 epoch 的快速上升段不服从 sigmoid, 要跳过.
+- **只看效率差异. ** 两个方法 $A$ 差在 0.02 以内时, 不能据单次拟合说谁上限更高, 只能固定 $A$ 比 $B$.
 
-**设定的局限.** 结论的适用范围受实验设定限制:
+**设定的局限. ** 结论的适用范围受实验设定限制:
 
 - 主体实验只有数学推理 (Polaris-53K), 单轮, 奖励是 $\pm1$ 的可验证奖励. 多任务只做了数学加代码.
 - 模型只有 8B 稠密和 17B×16 MoE 两种, 且都从同一类 SFT 起点出发.
 - 下游泛化只做了相关性观察.
 
-**原文内部对不上的地方.** 原文有三处数字或说法前后不一致, 引用时要注明出处:
+**原文内部对不上的地方. ** 原文有三处数字或说法前后不一致, 引用时要注明出处:
 
 - PipelineRL 是否改变渐近值: 正文说 $A$ 相近, 附录 A.11 说它影响渐近性能.
 - 生成长度: 论文第 2 节写序列长 16384 (思考 12288), 附录和第 5 节写 14k 生成预算, 第 5 节写从 14k 增加到 32k, 附录 A.15 又出现 34k 生成长度的运行.
@@ -338,15 +338,15 @@ DAPO 原文丢掉零方差 prompt 后会补采到 batch 填满. 论文的代码�
 
 **参考文献**
 
-1. Khatri, D., Madaan, L., Tiwari, R., et al. (2025). [The Art of Scaling Reinforcement Learning Compute for LLMs.](https://arxiv.org/abs/2510.13786) *arXiv:2510.13786*. 式 (1)-(4), 图 1-11, 附录 A.3-A.17, Table 1.
-2. MiniMax. (2025). [MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention.](https://arxiv.org/abs/2506.13585) *arXiv:2506.13585*. CISPO, LM head FP32.
-3. Yu, Q., et al. (2025). [DAPO: An Open-Source LLM Reinforcement Learning System at Scale.](https://arxiv.org/abs/2503.14476) *arXiv:2503.14476*.
-4. Zheng, C., et al. (2025). [Group Sequence Policy Optimization.](https://arxiv.org/abs/2507.18071) *arXiv:2507.18071*.
-5. Shao, Z., et al. (2024). [DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.](https://arxiv.org/abs/2402.03300) *arXiv:2402.03300*.
-6. Liu, Z., et al. (2025). [Understanding R1-Zero-Like Training: A Critical Perspective.](https://arxiv.org/abs/2503.20783) *arXiv:2503.20783*.
+1. Khatri, D., Madaan, L., Tiwari, R., et al. (2025). [The Art of Scaling Reinforcement Learning Compute for LLMs.](https://arxiv.org/abs/2510.13786) *arXiv: 2510.13786*. 式 (1)-(4), 图 1-11, 附录 A.3-A.17, Table 1.
+2. MiniMax. (2025). [MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention.](https://arxiv.org/abs/2506.13585) *arXiv: 2506.13585*. CISPO, LM head FP32.
+3. Yu, Q., et al. (2025). [DAPO: An Open-Source LLM Reinforcement Learning System at Scale.](https://arxiv.org/abs/2503.14476) *arXiv: 2503.14476*.
+4. Zheng, C., et al. (2025). [Group Sequence Policy Optimization.](https://arxiv.org/abs/2507.18071) *arXiv: 2507.18071*.
+5. Shao, Z., et al. (2024). [DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models.](https://arxiv.org/abs/2402.03300) *arXiv: 2402.03300*.
+6. Liu, Z., et al. (2025). [Understanding R1-Zero-Like Training: A Critical Perspective.](https://arxiv.org/abs/2503.20783) *arXiv: 2503.20783*.
 7. Piche, A., Pardinas, R., Kamalloo, E., & Bahdanau, D. (2025). [PipelineRL.](https://huggingface.co/blog/ServiceNow/pipelinerl) Hugging Face Blog.
 8. An, C., et al. (2025). [POLARIS: A Post-Training Recipe for Scaling Reinforcement Learning on Advanced Reasoning Models.](https://hkunlp.github.io/blog/2025/Polaris) HKU NLP Blog.
 9. Ionides, E. L. (2008). Truncated Importance Sampling. *Journal of Computational and Graphical Statistics*, 17(2), 295-311.
-10. Kaplan, J., et al. (2020). [Scaling Laws for Neural Language Models.](https://arxiv.org/abs/2001.08361) *arXiv:2001.08361*.
-11. Hoffmann, J., et al. (2022). [Training Compute-Optimal Large Language Models.](https://arxiv.org/abs/2203.15556) *arXiv:2203.15556*.
-12. Liu, M., et al. (2025). [ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models.](https://arxiv.org/abs/2505.24864) *arXiv:2505.24864*.
+10. Kaplan, J., et al. (2020). [Scaling Laws for Neural Language Models.](https://arxiv.org/abs/2001.08361) *arXiv: 2001.08361*.
+11. Hoffmann, J., et al. (2022). [Training Compute-Optimal Large Language Models.](https://arxiv.org/abs/2203.15556) *arXiv: 2203.15556*.
+12. Liu, M., et al. (2025). [ProRL: Prolonged Reinforcement Learning Expands Reasoning Boundaries in Large Language Models.](https://arxiv.org/abs/2505.24864) *arXiv: 2505.24864*.

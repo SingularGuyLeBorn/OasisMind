@@ -9,7 +9,7 @@ excerpt: "序列级 REINFORCE 把整段回复当成一个动作, 用写完后才
 
 > 相关阅读: [04 PPO](../04-PPO/04-PPO.md) · [05 RLOO](../05-RLOO-留一法基线/05-RLOO-留一法基线.md) · [4.7.2 RAFT](../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) · [4.5 GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) · [ReMax](../06-ReMax-贪婪基线/06-ReMax-贪婪基线.md) · [4.7.1 RLAIF](../../4.7-AI反馈与奖励过优化/4.7.1-RLAIF/4.7.1-RLAIF.md)
 
-材料是 Williams (1992) 的 REINFORCE 估计器, 以及 Ahmadian 等的 *Back to Basics: Revisiting REINFORCE-Style Optimization for Learning from Human Feedback in LLMs* (ACL 2024, arXiv:2402.14740) 中的序列级用法. 问题是 RLHF 的第三阶段能否把整段回复当成一个动作, 只用一个简单的基线, 不要价值网络.
+材料是 Williams (1992) 的 REINFORCE 估计器, 以及 Ahmadian 等的 *Back to Basics: Revisiting REINFORCE-Style Optimization for Learning from Human Feedback in LLMs* (ACL 2024, arXiv: 2402.14740) 中的序列级用法. 问题是 RLHF 的第三阶段能否把整段回复当成一个动作, 只用一个简单的基线, 不要价值网络.
 
 ## 奖励只在写完时出现
 
@@ -18,7 +18,7 @@ excerpt: "序列级 REINFORCE 把整段回复当成一个动作, 用写完后才
 RLHF 第三阶段最大化带 KL 惩罚的奖励. Ahmadian 等把塑形后的序列奖励写成
 
 $$
-R(x,y)=r_\phi(x,y)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
+R(x, y)=r_\phi(x, y)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
 \tag{1}
 $$
 
@@ -45,7 +45,7 @@ PPO 的代价也在这里. 它需要训练中的策略, 估 KL 用的参考模�
 把整段 $y$ 当成一个动作, 目标是 $J(\theta)=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}[R(x,y)]$. 对离散的 $y$ 求和展开再求导, 用 $\nabla_\theta\pi_\theta=\pi_\theta\nabla_\theta\log\pi_\theta$:
 
 $$
-\nabla_\theta J(\theta)=\sum_y R(x,y)\,\nabla_\theta\pi_\theta(y\mid x)=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x,y)\,\nabla_\theta\log\pi_\theta(y\mid x)\bigr]
+\nabla_\theta J(\theta)=\sum_y R(x, y)\, \nabla_\theta\pi_\theta(y\mid x)=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\bigl[R(x, y)\, \nabla_\theta\log\pi_\theta(y\mid x)\bigr]
 \tag{2}
 $$
 
@@ -58,7 +58,7 @@ Williams (1992) 给这类算法起的名字是一句话的首字母: REward Incr
 整段的对数概率是逐 token 求和:
 
 $$
-\log\pi_\theta(y\mid x)=\sum_{t=1}^{T}\log\pi_\theta(y_t\mid x,y_{<t})
+\log\pi_\theta(y\mid x)=\sum_{t=1}^{T}\log\pi_\theta(y_t\mid x, y_{<t})
 \tag{3}
 $$
 
@@ -71,7 +71,7 @@ $$
 单条样本的 $R\nabla\log\pi$ 方差很大. 减去一个与当前样本无关的 $b$ 可以降方差, 期望不变 (论文式 (7)):
 
 $$
-\mathbb{E}_{y\sim\pi_\theta}\bigl[(R(x,y)-b)\,\nabla_\theta\log\pi_\theta(y\mid x)\bigr]
+\mathbb{E}_{y\sim\pi_\theta}\bigl[(R(x, y)-b)\, \nabla_\theta\log\pi_\theta(y\mid x)\bigr]
 \tag{4}
 $$
 
@@ -84,7 +84,7 @@ $$
 对单个分量 $s_k=\partial_{\theta_k}\log\pi_\theta(y\mid x)$, 估计量 $g_k=(R-b)s_k$ 的方差为 $\mathbb{E}[(R-b)^2s_k^2]-(\mathbb{E}[Rs_k])^2$, 后一项与 $b$ 无关. 对 $b$ 求导令其为 0, 得
 
 $$
-b_k^{*}=\frac{\mathbb{E}\bigl[R\,s_k^2\bigr]}{\mathbb{E}\bigl[s_k^2\bigr]}
+b_k^{*}=\frac{\mathbb{E}\bigl[R\, s_k^2\bigr]}{\mathbb{E}\bigl[s_k^2\bigr]}
 \tag{5}
 $$
 
@@ -95,7 +95,7 @@ $$
 论文用的无参基线是训练过程中所有奖励的滑动平均 (论文式 (8)):
 
 $$
-b_{\mathrm{MA}}=\frac{1}{S}\sum_{s}R(x^{s},y^{s})
+b_{\mathrm{MA}}=\frac{1}{S}\sum_{s}R(x^{s}, y^{s})
 \tag{6}
 $$
 
@@ -127,7 +127,7 @@ assert abs(b - 0.975) < 1e-9 and abs(a - 0.425) < 1e-9
 论文把两种 REINFORCE 区分开. Vanilla PG 是 GAE 中 $\lambda=1$ 的极端, 仍按 token 展开, 每个位置用从该位置起的轨迹回报, 减一个学出来的基线 (论文式 (9)):
 
 $$
-\sum_{i=t}^{T}\gamma^{T-i-1}R_t(x,y_t)-b_\phi(s_t)
+\sum_{i=t}^{T}\gamma^{T-i-1}R_t(x, y_t)-b_\phi(s_t)
 \tag{7}
 $$
 
@@ -161,20 +161,20 @@ $\gamma=1$, 奖励只在末尾出现时, 两种权重差得不多. 设 $T=3$, �
 
 **设定**
 
-数据是 TL;DR Summarize 和 Anthropic-HH. TL;DR 训练集有 116k 条人写的指令和 93k 对人工标注的偏好; 预处理后的 HH 有 112k 对训练偏好. 基座是 Pythia-6.9B; HH 上另用 Llama-7B 考察预训练质量的影响. SFT 与奖励模型的上下文都是 512 token; 为减少不含 EOS 的生成, 过滤掉长于 448 (TL;DR) 和 348 (HH) token 的 prompt. 奖励模型和策略都从对应的 SFT 初始化. HH 没有单独的 SFT 集, 用偏好对中被选中的回复做 SFT.
+数据是 TL; DR Summarize 和 Anthropic-HH. TL; DR 训练集有 116k 条人写的指令和 93k 对人工标注的偏好; 预处理后的 HH 有 112k 对训练偏好. 基座是 Pythia-6.9B; HH 上另用 Llama-7B 考察预训练质量的影响. SFT 与奖励模型的上下文都是 512 token; 为减少不含 EOS 的生成, 过滤掉长于 448 (TL; DR) 和 348 (HH) token 的 prompt. 奖励模型和策略都从对应的 SFT 初始化. HH 没有单独的 SFT 集, 用偏好对中被选中的回复做 SFT.
 
-偏好训练阶段, TL;DR 训 600 步, rollout batch 512, 更新 batch 256, $\beta=0.03$; HH 上 Pythia 训 393 步, batch 设置相同; Llama 按 RAFT 论文的设置, rollout 与更新 batch 都是 2048, 共 2 个 epoch; HH 实验默认 $\beta=0.10$. 学习率恒为 $1\times10^{-6}$, 线性 warmup 占总步数的 3%. RAFT 和 RLOO 在 $\{10^{-6},10^{-5},2\times10^{-5}\}$ 中选学习率, PPO 和 Vanilla PG 在 $\{10^{-6},10^{-5}\}$ 中选. 所有算法每个 batch 做 2 个梯度步.
+偏好训练阶段, TL; DR 训 600 步, rollout batch 512, 更新 batch 256, $\beta=0.03$; HH 上 Pythia 训 393 步, batch 设置相同; Llama 按 RAFT 论文的设置, rollout 与更新 batch 都是 2048, 共 2 个 epoch; HH 实验默认 $\beta=0.10$. 学习率恒为 $1\times10^{-6}$, 线性 warmup 占总步数的 3%. RAFT 和 RLOO 在 $\{10^{-6},10^{-5},2\times10^{-5}\}$ 中选学习率, PPO 和 Vanilla PG 在 $\{10^{-6},10^{-5}\}$ 中选. 所有算法每个 batch 做 2 个梯度步.
 
 前两个阶段的设置见附录 C. SFT: Pythia 训 2 个 epoch, 初始学习率 $2\times10^{-5}$; Llama 训 1 个 epoch 就够. 奖励模型训 1 个 epoch, 初始学习率 $1\times10^{-5}$. 两者都用余弦衰减, warmup 比例 0.03. 也就是说, 所有方法共享同一个 SFT 起点和同一个奖励模型, 测试奖励可以直接横向比较.
 
-评测有两项. 一是用训练时的奖励模型在 1000 条测试样本上算平均奖励; 二是按 AlpacaFarm 框架以 GPT-4 代替人评算胜率, TL;DR 对比 SFT 参考摘要, HH 对比偏好对中被选中的回复, 默认贪心解码. 表中取测试奖励最高的 checkpoint.
+评测有两项. 一是用训练时的奖励模型在 1000 条测试样本上算平均奖励; 二是按 AlpacaFarm 框架以 GPT-4 代替人评算胜率, TL; DR 对比 SFT 参考摘要, HH 对比偏好对中被选中的回复, 默认贪心解码. 表中取测试奖励最高的 checkpoint.
 
 **胜率**
 
 论文 Table 1 中与本节相关的几行:
 
-| 方法 | TL;DR | HH (Pythia) | HH (Llama) |
-|---|---:|---:|---:|
+| 方法 | TL; DR | HH (Pythia) | HH (Llama) |
+|---|---: |---: |---: |
 | RLOO ($k=4$) | 77.9 | 43.7 | 64.1 |
 | REINFORCE + 滑动平均基线 | 70.7 | 37.9 | 55.3 |
 | Vanilla PG | 70.4 | 36.4 | 52.3 |
@@ -183,14 +183,14 @@ $\gamma=1$, 奖励只在末尾出现时, 两种权重差得不多. 设 $T=3$, �
 
 Vanilla PG 在三组上都高于 PPO, 表内差值分别是 $2.8$, $7.2$, $20.3$. 序列级 REINFORCE 与 Vanilla PG 在 Pythia 上基本持平 ($70.7$ 对 $70.4$, $37.9$ 对 $36.4$), 在 HH + Llama 上更高 ($55.3$ 对 $52.3$). 论文的结论是: 只建模整段生成, 不建模部分回复, 即使不用多样本也足够有效. 测试奖励曲线 (Figure 2) 方向一致: RLOO 始终最好, Vanilla PG 始终高于 PPO.
 
-DPO 在 HH 上高于单样本的两种 REINFORCE, 在 TL;DR 上最低. 多样本的 RLOO ($k=4$) 比 PPO 分别高 $10.3$, $14.5$, $32.1$, 在 HH (Pythia) 上 $k=2$ 的胜率更高, 那是 [05 RLOO](../05-RLOO-留一法基线/05-RLOO-留一法基线.md) 的内容.
+DPO 在 HH 上高于单样本的两种 REINFORCE, 在 TL; DR 上最低. 多样本的 RLOO ($k=4$) 比 PPO 分别高 $10.3$, $14.5$, $32.1$, 在 HH (Pythia) 上 $k=2$ 的胜率更高, 那是 [05 RLOO](../05-RLOO-留一法基线/05-RLOO-留一法基线.md) 的内容.
 
 ### 流畅度, 多样性与奖励方差
 
 Table 2 在 HH 上报告长度, 困惑度, $n$-gram 多样性和奖励方差:
 
 | 方法 | 长度 | PPL | Diversity-1 | Diversity-2 | 奖励方差 |
-|---|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |
 | REINFORCE + 滑动平均基线 | 47.2 | 27.2 | 0.13 | 0.50 | 2.7 |
 | Vanilla PG | 39.1 | 39.0 | 0.15 | 0.54 | 3.7 |
 | PPO | 16.5 | 40.4 | 0.34 | 0.60 | 2.3 |
@@ -212,22 +212,22 @@ Table 2 在 HH 上报告长度, 困惑度, $n$-gram 多样性和奖励方差:
 - RLOO 列明确写了 no std, 它不做组内标准化, 与 GRPO 不同.
 - PPO 列列出四个模型 (Actor, Critic, RM, Ref); RAFT 列的虚线指向被丢弃的 $k-1$ 条, 最终一步是交叉熵而非策略梯度.
 
-**RLOO.** 同一 prompt 采 $k$ 条, 每条用其余 $k-1$ 条的平均奖励作基线, 来自 Kool 等 (2019). 论文说它是比 $b_{\mathrm{MA}}$ 有效得多的基线, 因为它针对每条样本, 在每个训练步现场构造; 代价是训练时要多采样. 多样本带来两处降方差: 每条样本的奖励给其余样本当基线; 更新用 $k$ 个梯度估计的平均, 是多样本的 Monte-Carlo 估计. 论文也提到, 用额外采样降方差的想法同期还有 Li 等 (2023), 即下面的 ReMax. 序列级 REINFORCE 是 RLOO 的单样本版本; $k=1$ 时没有「其余样本」, 只能退回 $b_{\mathrm{MA}}$ 这类跨 prompt 的基线.
+**RLOO. ** 同一 prompt 采 $k$ 条, 每条用其余 $k-1$ 条的平均奖励作基线, 来自 Kool 等 (2019). 论文说它是比 $b_{\mathrm{MA}}$ 有效得多的基线, 因为它针对每条样本, 在每个训练步现场构造; 代价是训练时要多采样. 多样本带来两处降方差: 每条样本的奖励给其余样本当基线; 更新用 $k$ 个梯度估计的平均, 是多样本的 Monte-Carlo 估计. 论文也提到, 用额外采样降方差的想法同期还有 Li 等 (2023), 即下面的 ReMax. 序列级 REINFORCE 是 RLOO 的单样本版本; $k=1$ 时没有「其余样本」, 只能退回 $b_{\mathrm{MA}}$ 这类跨 prompt 的基线.
 
-**ReMax.** 用当前策略对同一 prompt 贪心解码得到的回复的奖励作基线, 也只多一次生成, 不需要价值网络, 见 [ReMax](../06-ReMax-贪婪基线/06-ReMax-贪婪基线.md).
+**ReMax. ** 用当前策略对同一 prompt 贪心解码得到的回复的奖励作基线, 也只多一次生成, 不需要价值网络, 见 [ReMax](../06-ReMax-贪婪基线/06-ReMax-贪婪基线.md).
 
-**RAFT.** 与 RLOO 同样每个 prompt 采 $k$ 条, 但只对奖励最高的一条做监督微调, 其余丢掉. 论文指出, 这种用奖励筛选样本再接监督学习目标的做法也叫 bandit-to-supervised conversion, 在 LLM 的 RLHF 出现之前, 已在大动作空间的 NLP 离线 RL 里取得过效果 (Lawrence & Riezler 2018; Kreutzer 等 2018). 论文在相同采样预算下比较两者, RLOO 胜率更高, 并且对 KL 系数和奖励噪声更稳, 见 [4.7.2 RAFT](../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md).
+**RAFT. ** 与 RLOO 同样每个 prompt 采 $k$ 条, 但只对奖励最高的一条做监督微调, 其余丢掉. 论文指出, 这种用奖励筛选样本再接监督学习目标的做法也叫 bandit-to-supervised conversion, 在 LLM 的 RLHF 出现之前, 已在大动作空间的 NLP 离线 RL 里取得过效果 (Lawrence & Riezler 2018; Kreutzer 等 2018). 论文在相同采样预算下比较两者, RLOO 胜率更高, 并且对 KL 系数和奖励噪声更稳, 见 [4.7.2 RAFT](../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md).
 
 ### 换掉基线或不做 RL: GRPO, DPO, RLAIF
 
-**GRPO.** DeepSeekMath 中的 GRPO 与 Ahmadian 等的论文同在 2024 年 2 月挂上 arXiv, 都去掉了价值网络. GRPO 用含自身的组内均值和标准差做标准化, 并保留 PPO 式的比率裁剪; 序列级 REINFORCE 的 $b_{\mathrm{MA}}$ 跨 prompt 混合, 没有标准化, 也没有裁剪, 见 [4.5 GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md). 标准化与否决定优势的单位: GRPO 的优势是无量纲的 $z$ 分数, 奖励模型整体放大一倍, 更新不变; $b_{\mathrm{MA}}$ 下的优势保留奖励的原单位, 奖励放大一倍, 等效学习率也放大一倍, 所以换奖励模型后学习率和 $\beta$ 要重新调.
+**GRPO. ** DeepSeekMath 中的 GRPO 与 Ahmadian 等的论文同在 2024 年 2 月挂上 arXiv, 都去掉了价值网络. GRPO 用含自身的组内均值和标准差做标准化, 并保留 PPO 式的比率裁剪; 序列级 REINFORCE 的 $b_{\mathrm{MA}}$ 跨 prompt 混合, 没有标准化, 也没有裁剪, 见 [4.5 GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md). 标准化与否决定优势的单位: GRPO 的优势是无量纲的 $z$ 分数, 奖励模型整体放大一倍, 更新不变; $b_{\mathrm{MA}}$ 下的优势保留奖励的原单位, 奖励放大一倍, 等效学习率也放大一倍, 所以换奖励模型后学习率和 $\beta$ 要重新调.
 
-**DPO.** 跳过在线采样和独立的奖励模型, 直接把偏好对放进分类损失. Ahmadian 等把它作为不做 RL 的对照.
+**DPO. ** 跳过在线采样和独立的奖励模型, 直接把偏好对放进分类损失. Ahmadian 等把它作为不做 RL 的对照.
 
-**RLAIF 附录 E 的 REINFORCE.** Lee 等的 RLAIF 也用 REINFORCE, 基线却是学出来的价值网络. 他们把语言模型写成确定性的有限时域 MDP, 奖励只在最终一个 token 给出, 其余位置为 0, 取 $\gamma=1$, 所以每个位置的回报都是 $Z_t=R_T$. 策略损失和价值损失为
+**RLAIF 附录 E 的 REINFORCE. ** Lee 等的 RLAIF 也用 REINFORCE, 基线却是学出来的价值网络. 他们把语言模型写成确定性的有限时域 MDP, 奖励只在最终一个 token 给出, 其余位置为 0, 取 $\gamma=1$, 所以每个位置的回报都是 $Z_t=R_T$. 策略损失和价值损失为
 
 $$
-\mathcal{L}_{\mathrm{PG}}(\theta)=-\sum_t\log\pi_\theta(A_t\mid X_t)\,\overline{\bigl(Z_t-V^\pi_\psi(X_t)\bigr)},\qquad
+\mathcal{L}_{\mathrm{PG}}(\theta)=-\sum_t\log\pi_\theta(A_t\mid X_t)\, \overline{\bigl(Z_t-V^\pi_\psi(X_t)\bigr)}, \qquad
 \mathcal{L}_V(\psi)=\sum_t\bigl(Z_t-V^\pi_\psi(X_t)\bigr)^2
 \tag{8}
 $$
@@ -260,16 +260,16 @@ $$
 **参考文献**
 
 1. Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning. *Machine Learning*, 8(3–4), 229–256.
-2. Ahmadian, A., Cremer, C., Gallé, M., Fadaee, M., Kreutzer, J., Pietquin, O., Üstün, A., & Hooker, S. (2024). *Back to Basics: Revisiting REINFORCE-Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv:2402.14740. https://arxiv.org/abs/2402.14740
+2. Ahmadian, A., Cremer, C., Gallé, M., Fadaee, M., Kreutzer, J., Pietquin, O., Üstün, A., & Hooker, S. (2024). *Back to Basics: Revisiting REINFORCE-Style Optimization for Learning from Human Feedback in LLMs*. ACL 2024. arXiv: 2402.14740. https://arxiv.org/abs/2402.14740
 3. Greensmith, E., Bartlett, P. L., & Baxter, J. (2004). Variance reduction techniques for gradient estimates in reinforcement learning. *Journal of Machine Learning Research*, 5, 1471–1530.
 4. Kool, W., van Hoof, H., & Welling, M. (2019). Buy 4 REINFORCE samples, get a baseline for free! *DeepRLStructPred Workshop @ ICLR 2019*.
-5. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv:1707.06347.
-6. Schulman, J., Moritz, P., Levine, S., Jordan, M., & Abbeel, P. (2016). *High-Dimensional Continuous Control Using Generalized Advantage Estimation*. ICLR 2016. arXiv:1506.02438.
+5. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347.
+6. Schulman, J., Moritz, P., Levine, S., Jordan, M., & Abbeel, P. (2016). *High-Dimensional Continuous Control Using Generalized Advantage Estimation*. ICLR 2016. arXiv: 1506.02438.
 7. Kreutzer, J., Sokolov, A., & Riezler, S. (2017). Bandit structured prediction for neural sequence-to-sequence learning. *ACL 2017*. https://aclanthology.org/P17-1138
 8. Nguyen, K., Daumé III, H., & Boyd-Graber, J. (2017). Reinforcement learning for bandit neural machine translation with simulated human feedback. *EMNLP 2017*.
-9. Lee, H., et al. (2023). *RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback*. arXiv:2309.00267.
-10. Dong, H., et al. (2023). *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. arXiv:2304.06767.
-11. Shao, Z., et al. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300.
-12. Rafailov, R., et al. (2023). *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*. arXiv:2305.18290.
-13. Gao, L., Schulman, J., & Hilton, J. (2022). *Scaling Laws for Reward Model Overoptimization*. arXiv:2210.10760.
+9. Lee, H., et al. (2023). *RLAIF vs. RLHF: Scaling Reinforcement Learning from Human Feedback with AI Feedback*. arXiv: 2309.00267.
+10. Dong, H., et al. (2023). *RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment*. arXiv: 2304.06767.
+11. Shao, Z., et al. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300.
+12. Rafailov, R., et al. (2023). *Direct Preference Optimization: Your Language Model is Secretly a Reward Model*. arXiv: 2305.18290.
+13. Gao, L., Schulman, J., & Hilton, J. (2022). *Scaling Laws for Reward Model Overoptimization*. arXiv: 2210.10760.
 14. Mnih, A., & Gregor, K. (2014). Neural variational inference and learning in belief networks. *ICML 2014*.

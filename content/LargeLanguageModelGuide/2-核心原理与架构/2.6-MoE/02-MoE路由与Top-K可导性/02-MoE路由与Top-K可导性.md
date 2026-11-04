@@ -13,14 +13,14 @@ excerpt: "稀疏 MoE 的路由器决定每个 token 调用哪几个专家. Token
 一层 MoE 把稠密 FFN 换成 $N$ 个专家和一个路由器. 记 token 隐状态 $x\in\mathbb{R}^{d}$, 专家 $E_i:\mathbb{R}^d\to\mathbb{R}^d$ (各是一个 FFN), 门控 $g_i(x)\in\mathbb{R}$. 1991 年 Jacobs, Jordan, Nowlan, Hinton 的 Adaptive Mixtures of Local Experts 已经有专家加门控的结构, 输出是全部专家的加权和:
 
 $$
-y=\sum_{i=1}^{N} g_i(x)\,E_i(x),\qquad
+y=\sum_{i=1}^{N} g_i(x)\, E_i(x), \qquad
 g(x)=\operatorname{Softmax}(W_g x) \tag{1}
 $$
 
 其中 $W_g\in\mathbb{R}^{N\times d}$ 是路由矩阵. 式 (1) 中所有 $g_i(x)>0$, 每个专家都要计算, 总计算量随 $N$ 线性增长. 稀疏门控把大多数 $g_i$ 置为 0, 只保留 Top-$K$ 个:
 
 $$
-y=\sum_{i\in\mathcal{S}(x)} g_i(x)\,E_i(x),\qquad |\mathcal{S}(x)|=K\ll N \tag{2}
+y=\sum_{i\in\mathcal{S}(x)} g_i(x)\, E_i(x), \qquad |\mathcal{S}(x)|=K\ll N \tag{2}
 $$
 
 $\mathcal{S}(x)$ 是选中集合. 未选专家这一步不做前向, 也不存激活, 每 token 的计算量按 $K$ 计, 参数按 $N$ 计. Shazeer 等人 2017 年的 noisy Top-K 门控把这种稀疏性用在 LSTM 语言模型上; GShard (2020) 在 Transformer 中隔层放置 MoE, 每 token 选 2 个专家, 训练了 600B 参数的翻译模型 (2048 个 TPU v3 core, 4 天); Switch (2021) 把 $K$ 降到 1.
@@ -48,7 +48,7 @@ $$
 $c$ 是每 token 平均使用的专家数. $c=2$ 与 GShard top-2 的计算量对齐, $c=1$ 与 Switch top-1 对齐. 记 $I[j,r]$ 为专家 $j$ 的第 $r$ 个入选 token, $G[j,r]=S[I[j,r],j]$ 为对应分数, 输出按位置回写:
 
 $$
-y_t=\sum_{j,r:\,I[j,r]=t}G[j,r]\,E_j(x_t) \tag{4}
+y_t=\sum_{j, r: \, I[j, r]=t}G[j, r]\, E_j(x_t) \tag{4}
 $$
 
 Expert-Choice 的列选择与 Token-Choice 的行选择共用同一张分数矩阵, 区别只在 Top-$k$ 沿哪一维取. 一个 token 若对所有专家的分数都排不进各列前 $k$ 名, 就不会被任何专家选中. 例如 8 个 token, 5 个专家, $c=1.25$, $k=2$: 总派遣数为 $ek=10$, 平均每 token 1.25 个专家, 某些 token 可能被两个专家选中, 某些 token 一个都没被选中, 后者在本层只有残差. Expert-Choice 按构造保证负载均衡, 不需要辅助损失.
@@ -68,7 +68,7 @@ $$
 对 $x$, 路由器先算 logits $h(x)=W_g x$. Shazeer 2017 在训练中加可学习噪声, 让落选专家也有机会被选中:
 
 $$
-h'(x)_i=h(x)_i+\varepsilon_i\cdot\operatorname{Softplus}\bigl((W_{\mathrm{noise}}x)_i\bigr),\qquad \varepsilon_i\sim\mathcal{N}(0,1) \tag{6}
+h'(x)_i=h(x)_i+\varepsilon_i\cdot\operatorname{Softplus}\bigl((W_{\mathrm{noise}}x)_i\bigr), \qquad \varepsilon_i\sim\mathcal{N}(0, 1) \tag{6}
 $$
 
 噪声加在排序之前, 改变的是候选集合, 不改变选择的离散性. 之后有两条实现. **先 Top-$K$ 再 Softmax** (KeepTopK, 落选坐标置 $-\infty$), 选中门控之和为 1, Shazeer 原文, Mixtral 与 Qwen 系常用这一条:
@@ -77,15 +77,15 @@ $$
 h_{\mathrm{TopK}}(x)_i=\begin{cases}
 h'(x)_i & i\in\operatorname{TopK}(h'(x))\\
 -\infty & \text{otherwise}
-\end{cases},\qquad
+\end{cases}, \qquad
 g(x)=\operatorname{Softmax}\bigl(h_{\mathrm{TopK}}(x)\bigr) \tag{7}
 $$
 
 **先 Softmax 再截断**, 选中门控之和小于 1, 被丢掉的概率质量仍在 Softmax 的分母里, Switch 的 Top-1 与 DeepSeek V1–V2 用这一条:
 
 $$
-p(x)=\operatorname{Softmax}(h(x)),\qquad
-g_i(x)=p_i(x)\,\mathbb{1}\bigl\{i\in\operatorname{TopK}(p(x))\bigr\} \tag{8}
+p(x)=\operatorname{Softmax}(h(x)), \qquad
+g_i(x)=p_i(x)\, \mathbb{1}\bigl\{i\in\operatorname{TopK}(p(x))\bigr\} \tag{8}
 $$
 
 数值例子: 8 个专家的全局 Softmax 概率 $p=(0.07,0.31,0.06,0.05,0.28,0.08,0.09,0.06)$, Top-2 选中专家 2 与 5. 按式 (8), $g_2=0.31$, $g_5=0.28$, 和为 0.59, $y=0.31E_2(x)+0.28E_5(x)$. 按式 (7), 在选中集合上重新归一化得 $g_2\approx0.525$, $g_5\approx0.475$. 两种写法的选中集合相同, FFN 分支的输出尺度相差约 1.7 倍. 从一种写法迁移到另一种时, 学习率与初始化不能直接沿用.
@@ -101,7 +101,7 @@ Switch 取 $K=1$: 每个被接收的 token 只调用一个专家, 门控是被�
 把散射回原坐标的稀疏向量写成逐坐标阈值, 阈值是第 $K$ 大的分数 $s_{[K]}$:
 
 $$
-\operatorname{TopK}(s,K)_e=s_e\cdot\mathbb{1}\{s_e\ge s_{[K]}\} \tag{9}
+\operatorname{TopK}(s, K)_e=s_e\cdot\mathbb{1}\{s_e\ge s_{[K]}\} \tag{9}
 $$
 
 指示函数在相等点不连续, $s_{[K]}$ 又依赖整个向量: 一个分数跨过截断线, 就会挤出另一个坐标. ReMoE 论文给过两专家 Top-1 的边界例子: Softmax 从 $(0.51,0.49)$ 变成 $(0.49,0.51)$, 稀疏门控从 $(0.51,0)$ 跳到 $(0,0.51)$.
@@ -119,7 +119,7 @@ values.sum().backward()
 `indices` 是整数张量, 没有 `.grad`. 框架保存它, 用于在反向时定位梯度. 设无并列时保存的 indices 为 $I$, 对应的选择矩阵为 $P_I\in\{0,1\}^{K\times N}$, 每一行选取一个输入坐标. 在选中集合不变的邻域内:
 
 $$
-v=P_I s,\qquad
+v=P_I s, \qquad
 \frac{\partial L}{\partial s}=P_I^{\top}\frac{\partial L}{\partial v} \tag{10}
 $$
 
@@ -179,7 +179,7 @@ $$
 
 $$
 \frac{p_i}{\sum_{j\in \mathcal{S}}p_j}
-=\frac{e^{h_i}}{\sum_{j\in \mathcal{S}}e^{h_j}},\qquad i\in\mathcal{S} \tag{14}
+=\frac{e^{h_i}}{\sum_{j\in \mathcal{S}}e^{h_j}}, \qquad i\in\mathcal{S} \tag{14}
 $$
 
 全局分母在式 (14) 中抵消, 结果等价于子集 Softmax. 八专家的例子可以核对: 子集 Softmax 得 $g_A=(0.238071,0,0,0.585561,0,0,0.176368,0)$; 全局 Softmax 后截断得 $g_B=(0.195632,0,0,0.481177,0,0,0.144928,0)$, 选中项和为 0.821736; $g_B$ 除以 0.821736 后与 $g_A$ 一致, 数值误差约 $10^{-16}$.
@@ -187,7 +187,7 @@ $$
 **逐专家 Sigmoid** (DeepSeek V3). 对打分 $a_{i,t}=u_t^{\top}e_i$,
 
 $$
-\frac{\partial s_{i,t}}{\partial a_{j,t}}=\delta_{ij}\,s_{i,t}(1-s_{i,t}) \tag{15}
+\frac{\partial s_{i, t}}{\partial a_{j, t}}=\delta_{ij}\, s_{i, t}(1-s_{i, t}) \tag{15}
 $$
 
 不同专家不出现在彼此的导数中. 直接截断时上例梯度为 $(0.355789,-0.244458,0,0)$. 再在选中集合上归一化, 对 $i,j\in\mathcal{S}$ 有 $\partial g_i/\partial s_j=(\delta_{ij}-g_i)/\sum_{r\in\mathcal{S}}s_r$, 梯度仍只出现在 $\mathcal{S}$ 内. 全局 Softmax 后截断时, 落选专家的 logits 通过分母收到梯度; 子集 Softmax 与 Sigmoid 加子集归一化时, 落选 logits 不在门控路径上, 它们若要收到梯度, 只能来自负载损失这类使用完整概率的项. 离散的 Top-K 边界在三种构造中都存在.
@@ -233,17 +233,17 @@ $$
 $$
 
 $$
-S_i=1-\frac{1}{LTE}\sum_{l,t,e}\mathbb{1}\{R(x^l_t)_e>0\},
+S_i=1-\frac{1}{LTE}\sum_{l, t, e}\mathbb{1}\{R(x^l_t)_e>0\},
 \qquad
-\mathcal{L}_{\mathrm{reg}}=\frac{1}{LT}\sum_{l,t}\lVert R(x^l_t)\rVert_1 \tag{20}
+\mathcal{L}_{\mathrm{reg}}=\frac{1}{LT}\sum_{l, t}\lVert R(x^l_t)\rVert_1 \tag{20}
 $$
 
 $L$ 是层数, $T$ 是 token 数, $i$ 是训练步. 论文取 $\lambda_0=10^{-8}$, $\alpha=1.2$. ReLU 输出非负, $\lVert R\rVert_1$ 就是门控之和, $\lambda_i\mathcal{L}_{\mathrm{reg}}$ 对每个非零门控加一个把它推向 0 的梯度. 把专家激活频率 $f_{l,e}$ 乘进去, 得到兼顾负载的正则:
 
 $$
-\mathcal{L}_{\mathrm{reg,lb}}=\frac{1}{LT}\sum_{l,t,e}f_{l,e}R(x^l_t)_e,
+\mathcal{L}_{\mathrm{reg, lb}}=\frac{1}{LT}\sum_{l, t, e}f_{l, e}R(x^l_t)_e,
 \qquad
-f_{l,e}=\frac{E}{KT}\sum_{t}\mathbb{1}\{R(x^l_t)_e>0\} \tag{21}
+f_{l, e}=\frac{E}{KT}\sum_{t}\mathbb{1}\{R(x^l_t)_e>0\} \tag{21}
 $$
 
 式 (21) 与 Switch 的负载损失形式相同, 但系数不能固定. Top-K 路由的 Softmax 输出和为 1, 负载损失有下界 1; ReLU 的输出可以任意小, $\mathcal{L}_{\mathrm{reg,lb}}$ 的下界是 0, 而且 0 可以由全部门控关掉达到. 固定 $\lambda$ 时, 正则会把路由一路压向 0. 式 (19) 让 $\lambda_i$ 跟着稀疏度上下调整, 稀疏度够了就减小, 这样同一个正则项既控制稀疏度又控制负载. $f_{l,e}$ 按每层被路由的 token 绝对数计算, 激活更密的层受到更强的惩罚, 论文观察到加入负载项后各层的稀疏度分布更平滑.
@@ -259,13 +259,13 @@ ReMoE 与 Hard Top-K 的差别有四点. Top-K 的开关由相对排名决定, �
 Soft-MoE (Puigcerver et al., [arXiv:2308.00951](https://arxiv.org/abs/2308.00951)) 不做离散派遣. 设一段序列 $X\in\mathbb{R}^{m\times d}$, $n$ 个专家, 每专家 $p$ 个 slot, slot 参数 $\Phi\in\mathbb{R}^{d\times(np)}$. 一个 slot 是交给某个专家处理的 $d$ 维向量, 由全部 token 加权混合得到. Dispatch 权重沿 token 维做 Softmax (每列和为 1), Combine 权重沿 slot 维做 Softmax (每行和为 1):
 
 $$
-D_{ij}=\frac{\exp((X\Phi)_{ij})}{\sum_{i'=1}^{m}\exp((X\Phi)_{i'j})},\qquad
+D_{ij}=\frac{\exp((X\Phi)_{ij})}{\sum_{i'=1}^{m}\exp((X\Phi)_{i'j})}, \qquad
 \tilde X=D^{\top} X \tag{22}
 $$
 
 $$
-C_{ij}=\frac{\exp((X\Phi)_{ij})}{\sum_{j'=1}^{np}\exp((X\Phi)_{ij'})},\qquad
-Y=C\tilde Y,\quad \tilde Y_{s}=f_{e(s)}(\tilde X_{s}) \tag{23}
+C_{ij}=\frac{\exp((X\Phi)_{ij})}{\sum_{j'=1}^{np}\exp((X\Phi)_{ij'})}, \qquad
+Y=C\tilde Y, \quad \tilde Y_{s}=f_{e(s)}(\tilde X_{s}) \tag{23}
 $$
 
 $e(s)$ 是 slot $s$ 所属的专家, 按专家优先编号时 $e(s)=1+\lfloor(s-1)/p\rfloor$. 专家处理 slot, 不直接处理原始 token; 专家调用次数等于 slot 总数 $np$, 与 token 数无关. 若 $X\Phi=0$, 三个 token 四个 slot 时 $D$ 每个元素为 $1/3$, $C$ 每个元素为 $1/4$, 可以用来核对归一化轴. 论文实现还对 $X$ 的行与 $\Phi$ 的列做 L2 归一化并加可学习缩放.
@@ -277,7 +277,7 @@ Soft-MoE 的每个输出 token 依赖全部 slot, 每个 slot 依赖全部 token
 V-MoE (Riquelme et al., [arXiv:2106.05974](https://arxiv.org/abs/2106.05974)) 在 ViT 的部分 Encoder block 中把 FFN 换成 Token-Choice MoE, 门控为 $g_t=\operatorname{Softmax}(Wx_t+\epsilon)$. 容量按专家分别检查:
 
 $$
-B_e=\operatorname{round}\!\left(\frac{kTC}{E}\right) \tag{24}
+B_e=\operatorname{round}\! \left(\frac{kTC}{E}\right) \tag{24}
 $$
 
 $T$ 是路由组内 token 数, $C$ 是容量比. 默认派遣顺序按 token 位置, 容量满时位置靠后的 token 被丢. Batch Prioritized Routing (BPR) 改成按优先级派遣: 先完成所有 token 的第 1 选择, 再处理第 2 选择, 同一轮内按优先级 $s_t=\max_e g_{t,e}$ 从高到低. BPR 不替 token 改选专家, 只改变既定 Top-$k$ 派遣的尝试顺序.
@@ -309,7 +309,7 @@ $$
 [GRIN](https://arxiv.org/abs/2409.12136) (Liu et al., 2024) 用 SparseMixer-v2: 训练时由 MaskedSoftmax 产生采样分布, 用无放回采样扩展到 Top-$K$, 以 Heun 三阶方法构造反向. 其 Top-1 算法计算 $h=p_D E_D(x)$, 采样 $B\sim\operatorname{Bernoulli}(1/4)$, 并用
 
 $$
-a=\max\!\left(\delta_D,\frac{1+2B}{3}\right),\qquad
+a=\max\! \left(\delta_D, \frac{1+2B}{3}\right), \qquad
 y=h+\operatorname{detach}(ah-h) \tag{26}
 $$
 

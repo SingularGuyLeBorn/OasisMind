@@ -39,7 +39,7 @@ excerpt: "token 送到专家所在的卡以后, 剩下的问题是怎么把一�
 专家 $i$ 收到 $n_i$ 个 token, 实际计算的行数是 $b_M\lceil n_i/b_M\rceil$, 一张卡的填充行数
 
 $$
-P=\sum_{i}\Bigl(b_M\Bigl\lceil\frac{n_i}{b_M}\Bigr\rceil-n_i\Bigr)<E_{\mathrm{local}}\,b_M, \tag{1}
+P=\sum_{i}\Bigl(b_M\Bigl\lceil\frac{n_i}{b_M}\Bigr\rceil-n_i\Bigr)<E_{\mathrm{local}}\, b_M, \tag{1}
 $$
 
 $E_{\mathrm{local}}$ 是本卡专家数. 上界与 token 总数无关, 只与本卡专家数有关. 以 V3 训练为例, 每卡 4 个专家, $b_M=128$, 填充少于 512 行; 若每卡每个 micro-batch 有 4096 个 token, $K=8$, 均匀路由下每卡收到约 32768 行, 填充不到 1.6%. 换成每个专家只有 100 个 token 的情形, 单个专家补 28 行, 占 28%. 专家越细, $n_i$ 越小, 同样的上界占有效计算的比例就越大.

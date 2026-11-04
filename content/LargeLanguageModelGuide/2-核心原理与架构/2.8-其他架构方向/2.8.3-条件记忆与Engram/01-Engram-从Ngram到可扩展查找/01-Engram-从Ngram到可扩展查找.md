@@ -52,8 +52,8 @@ Tito Svenstrup et al. (2017, [arXiv: 1709.03933](https://arxiv.org/abs/1709.0393
 子词分词器优先保证可逆, 不保证语义合一: `Apple` 和 `␣apple` 往往是两个 ID. Engram 预计算一个满射 $\mathcal{P}:V\to V'$, 按 NFKC 正规化, 小写等把等价文本压成规范 ID. 论文 Appendix C Table 6 给出的压缩率是 **23.43%** (128k 词表). 合并最多的五个规范 token: 空白 `␣` 吸收了 163 个原始 token (`\t`, `\n`, `\r`, 多个空格, `\n\n` 等); `a` 吸收 54 个 (`A`, `␣a`, `á`, `ä`, `ą` 等); `o` 吸收 40 个, `e` 35 个, `i` 30 个. 合并的主要是空白变体, 大小写, 前导空格和带变音符号的字母. 位置 $t$ 的原始 ID $x_t$ 变成
 
 $$
-x'_t = \mathcal{P}(x_t),\qquad
-g_{t,n} = (x'_{t-n+1},\ldots,x'_t)
+x'_t = \mathcal{P}(x_t), \qquad
+g_{t, n} = (x'_{t-n+1}, \ldots, x'_t)
 \tag{2}
 $$
 
@@ -64,16 +64,16 @@ $g_{t,n}$ 是压缩后的后缀 $n$-gram. 压缩只改钥匙, 不改 Transformer
 对每个阶 $n$ 准备 $K$ 个独立哈希头. 头 $k$ 把 $g_{t,n}$ 映到素数大小 $M_{n,k}$ 的表 $E_{n,k}$ 上的一个下标 (素数是为了乘法哈希的周期更干净):
 
 $$
-z_{t,n,k} \triangleq \varphi_{n,k}(g_{t,n}),
+z_{t, n, k} \triangleq \varphi_{n, k}(g_{t, n}),
 \qquad
-e_{t,n,k} = E_{n,k}[z_{t,n,k}]
+e_{t, n, k} = E_{n, k}[z_{t, n, k}]
 \tag{3}
 $$
 
 $\varphi_{n,k}$ 是轻量 multiplicative-XOR, **只看 token ID, 不看隐藏态**. 最终记忆向量是各阶, 各头取出的行拼接:
 
 $$
-e_t \triangleq \big\|_{n=2}^{N}\big\|_{k=1}^{K} e_{t,n,k} \in \mathbb{R}^{d_{\mathrm{mem}}}
+e_t \triangleq \big\|_{n=2}^{N}\big\|_{k=1}^{K} e_{t, n, k} \in \mathbb{R}^{d_{\mathrm{mem}}}
 \tag{4}
 $$
 
@@ -124,14 +124,14 @@ $\rho=1$ 是纯 MoE; $\rho$ 下降则减少路由专家, 把腾出来的参数�
 
 不同 $\rho$ 只改路由专家数和 Engram 槽数, 训练流程与优化超参完全相同. 验证损失随 $\rho$ 呈 **U 形**. 把 MoE 份额压到 $\rho\approx 40\%$ (5.7B 档只剩 46 个专家, 9.9B 档 43 个) 时, 损失仍与纯 MoE 相当. 最优大约把 **20%–25%** 的 $P_{\mathrm{sparse}}$ 给 Engram (即 $\rho\approx 75\%\text{–}80\%$). 10B 档 ($6\times 10^{20}$ FLOPs) 上, 纯 MoE 验证损失 1.7248, 最优点附近 $\rho\approx 80\%$ 降到 1.7109($\Delta=0.0139$). Engram-27B 落地用 $\rho=74.3\%$: 路由专家 $72\to 55$, 腾出 5.7B 做表.
 
-**无限记忆区间 (论文 §3.2).** 另一组实验放开参数预算: 固定一个 $P_{\mathrm{tot}}\approx 3$B, $P_{\mathrm{act}}=568$M 的 MoE 骨干, 训 100B token, 在上面挂 Engram 表, 槽数 $M$ 从 $2.58\times10^{5}$ 扫到 $1.0\times10^{7}$, 最多增加约 13B 参数. 按每槽 $d_{\mathrm{mem}}=1280$ 维估算, $10^{7}\times 1280=1.28\times10^{10}$, 与「约 13B」一致. 验证损失随槽数在对数坐标下近似一条直线, 即幂律. 对照组 OverEncoding 把 $N$-gram 嵌入与词表嵌入取平均, 也随表变大而改善, 但同样的记忆预算下 Engram 降得更多. SCONE 需要额外的 f-gram 模型和训练 FLOPs, 不满足等计算约束, 没有纳入对照.
+**无限记忆区间 (论文 §3.2). ** 另一组实验放开参数预算: 固定一个 $P_{\mathrm{tot}}\approx 3$B, $P_{\mathrm{act}}=568$M 的 MoE 骨干, 训 100B token, 在上面挂 Engram 表, 槽数 $M$ 从 $2.58\times10^{5}$ 扫到 $1.0\times10^{7}$, 最多增加约 13B 参数. 按每槽 $d_{\mathrm{mem}}=1280$ 维估算, $10^{7}\times 1280=1.28\times10^{10}$, 与「约 13B」一致. 验证损失随槽数在对数坐标下近似一条直线, 即幂律. 对照组 OverEncoding 把 $N$-gram 嵌入与词表嵌入取平均, 也随表变大而改善, 但同样的记忆预算下 Engram 降得更多. SCONE 需要额外的 f-gram 模型和训练 FLOPs, 不满足等计算约束, 没有纳入对照.
 
 ### 门控并入残差: 查到的先验怎么进主干
 
 $e_t$ 是与上下文无关的先验. 哈希碰撞和多义词会把它变成噪声. Engram 用当前隐藏态 $h_t$ 当 Query (前面的 Attention 已经聚合过全局信息), 从 $e_t$ 生成 Key / Value:
 
 $$
-k_t = W_K e_t,\qquad v_t = W_V e_t
+k_t = W_K e_t, \qquad v_t = W_V e_t
 \tag{6}
 $$
 
@@ -140,7 +140,7 @@ $$
 $$
 \alpha_t
 =
-\sigma\!\left(
+\sigma\! \left(
 \frac{\mathrm{RMSNorm}(h_t)^{\top}\mathrm{RMSNorm}(k_t)}{\sqrt{d}}
 \right)
 \tag{7}
@@ -167,7 +167,7 @@ $$
 $$
 \alpha_t^{(m)}
 =
-\sigma\!\left(
+\sigma\! \left(
 \frac{\mathrm{RMSNorm}(h_t^{(m)})^{\top}\mathrm{RMSNorm}(W_K^{(m)} e_t)}{\sqrt{d}}
 \right)
 \tag{10}
@@ -188,7 +188,7 @@ $$
 
 Engram 只插在少数几层. 词表嵌入和 un-embedding 保持原样. 27B / 40B 实验: 30 层, 隐藏维 2560, MLA 32 头, mHC 扩张 4, Muon 训骨干; Engram 插在 **第 2 层和第 15 层**. 每层内部顺序按式 (9): **Engram → Attention → MoE**.
 
-Appendix A Table 5 的其余设置: MoE 模型第 1 层是稠密层, 负载均衡用 loss-free 方法; RoPE $\theta=10000$; 序列长 4096, batch 1280 条, 共 50000 步, 合计 $4096\times1280\times50000\approx 2.62\times10^{11}$, 即 262B token. 骨干用 Muon, 基础学习率 4e-4, 阶梯衰减, weight decay 0.1. Engram 嵌入表单独用 Adam, 学习率乘 5, weight decay 为 0; 卷积零初始化. 表的槽数 Engram-27B 为 2,262,400, Engram-40B 为 7,239,680. 槽数乘 $d_{\mathrm{mem}}=1280$ 再乘两个插入层: $2262400\times1280\times2\approx 5.79\times10^{9}$, $7239680\times1280\times2\approx 1.85\times10^{10}$, 分别对应正文的 5.7B 和 18.5B.
+Appendix A Table 5 的其余设置: MoE 模型第 1 层是稠密层, 负载均衡用 loss-free 方法; RoPE $\theta=10000$; 序列长 4096, batch 1280 条, 共 50000 步, 合计 $4096\times1280\times50000\approx 2.62\times10^{11}$, 即 262B token. 骨干用 Muon, 基础学习率 4e-4, 阶梯衰减, weight decay 0.1. Engram 嵌入表单独用 Adam, 学习率乘 5, weight decay 为 0; 卷积零初始化. 表的槽数 Engram-27B 为 2, 262, 400, Engram-40B 为 7, 239, 680. 槽数乘 $d_{\mathrm{mem}}=1280$ 再乘两个插入层: $2262400\times1280\times2\approx 5.79\times10^{9}$, $7239680\times1280\times2\approx 1.85\times10^{10}$, 分别对应正文的 5.7B 和 18.5B.
 
 第 2 层的位置要和第 0 层 (只在输入处加) 及更深的层比较. 12 层 3B MoE + 1.6B 表的层扫描 (论文 Figure 5) 给出权衡:
 
@@ -214,15 +214,15 @@ LogitLens: 把每层隐藏态直接过最终 LM head, 算它与最终输出分�
 CKA (论文 §6.1.2) 用线性核的 Gram 矩阵 $K=XX^{\top}$, $L=YY^{\top}$:
 
 $$
-\mathrm{CKA}(K,L)=\frac{\mathrm{HSIC}(K,L)}{\sqrt{\mathrm{HSIC}(K,K)\,\mathrm{HSIC}(L,L)}}
+\mathrm{CKA}(K, L)=\frac{\mathrm{HSIC}(K, L)}{\sqrt{\mathrm{HSIC}(K, K)\, \mathrm{HSIC}(L, L)}}
 \tag{12}
 $$
 
 HSIC 用无偏的 minibatch 估计, 数据是 Few-NERD 中命名实体最终一个 token 的隐藏态. 得到 MoE 第 $i$ 层与 Engram 第 $j$ 层的相似度矩阵 $S$ 之后, 取与第 $j$ 层最相似的 top-$k$ ($k=5$) 个 MoE 层, 按相似度加权求层号重心:
 
 $$
-a_j=\frac{\sum_{i\in\mathcal{I}_j}S_{i,j}\cdot i}{\sum_{i\in\mathcal{I}_j}S_{i,j}},\qquad
-\mathcal{I}_j=\operatorname{argtop}k_i\,(S_{i,j})
+a_j=\frac{\sum_{i\in\mathcal{I}_j}S_{i, j}\cdot i}{\sum_{i\in\mathcal{I}_j}S_{i, j}}, \qquad
+\mathcal{I}_j=\operatorname{argtop}k_i\, (S_{i, j})
 \tag{13}
 $$
 
@@ -238,10 +238,10 @@ MoE 路由依赖 $h_t$, 专家权重的访问模式要等到该层前向算完�
 
 | 骨干 | 配置 | 吞吐 (tok/s) | 相对跌幅 |
 |------|------|--------------|----------|
-| 4B-Dense | Baseline | 9,031.62 | — |
-| 4B-Dense | +100B Engram (CPU offload) | 8,858.28 | 1.9% |
-| 8B-Dense | Baseline | 6,315.52 | — |
-| 8B-Dense | +100B Engram (CPU offload) | 6,140.02 | **2.8%** |
+| 4B-Dense | Baseline | 9, 031.62 | — |
+| 4B-Dense | +100B Engram (CPU offload) | 8, 858.28 | 1.9% |
+| 8B-Dense | Baseline | 6, 315.52 | — |
+| 8B-Dense | +100B Engram (CPU offload) | 6, 140.02 | **2.8%** |
 
 正文口径: 100B 表 offload 到 host memory, 惩罚可忽略, 8B 骨干上到顶 **2.8%** (引言写 $<3\%$). 这是保守基线: 所有访问都走 PCIe, 没有把高频 $n$-gram 缓进 HBM. 通信体积跟**激活槽数**成正比, 跟表的总行数不成正比. $n$-gram 服从 Zipf, 论文因此还画了多层缓存: 热行可留 HBM/DRAM, 长尾可以落到 NVMe; Table 4 本身没有测 SSD.
 
@@ -259,7 +259,7 @@ OverEncoding, SCONE 一类把 $n$-gram 嵌在**输入层 (Layer 0)** 的做法, 
 | 激活 | 3.8B | 3.8B | 3.8B | 3.8B |
 | 专家 (共享+路由, top-$k$) | — | 2+72 (top-6) | 2+55 (top-6) | 2+55 (top-6) |
 | Engram 参数 | — | — | 5.7B | 18.5B |
-| 表槽 (Appendix Table 5) | — | — | 2,262,400 | 7,239,680 |
+| 表槽 (Appendix Table 5) | — | — | 2, 262, 400 | 7, 239, 680 |
 | 插入层 | — | — | [2, 15] | [2, 15] |
 
 Table 1 节选如下. 摘要写 MMLU +3.4, Table 1 中是 60.4 对 57.4, 即 +3.0, 正文增量与表一致.
@@ -305,18 +305,18 @@ Table 2 其余列 (MoE-27B 对 Engram-27B 50k): LongPPL 的 Book 4.38 对 4.14, 
 
 ### Qwen3.8-Flash-Next: 公开权重里的 51B 级 n-gram 表
 
-Qwen3.8-Flash-Next (权重 2026-08-26) 把主干写成 **125B 总 / 6B 每 token 激活**, 另外加 **51B n-gram 嵌入**. 51B **不进入**每 token 激活 6B, 也不进矩阵乘预算. 官方 Hugging Face 卡片: 词表嵌入 248320; **N-gram Embedding 20,000,000 (bigram/trigram, 第 2 层)**; 48 层; 隐藏维 2560. 两个数对得上: $2\times10^7$ 行乘 2560 维是 $5.12\times10^{10}$, 即约 51B. 博文与报告口径一致: 表可放 Host, 地址预先算, 和计算异步 prefetch; **只在网络靠前放一层**.
+Qwen3.8-Flash-Next (权重 2026-08-26) 把主干写成 **125B 总 / 6B 每 token 激活**, 另外加 **51B n-gram 嵌入**. 51B **不进入**每 token 激活 6B, 也不进矩阵乘预算. 官方 Hugging Face 卡片: 词表嵌入 248320; **N-gram Embedding 20, 000, 000 (bigram/trigram, 第 2 层)**; 48 层; 隐藏维 2560. 两个数对得上: $2\times10^7$ 行乘 2560 维是 $5.12\times10^{10}$, 即约 51B. 博文与报告口径一致: 表可放 Host, 地址预先算, 和计算异步 prefetch; **只在网络靠前放一层**.
 
 三个数字含义不同: 125B 是主模型参数, 51B 是额外的 N-gram 表, 6B 是每 token 激活参数. 51B 仍占存储容量和 Host↔GPU 带宽, 只是通过分片, 缓存和预取移出了 GPU 常驻显存与主矩阵乘路径.
 
-**有没有点名 2601.07372 / Engram.** 技术报告 PDF (*On the Design of Qwen3.8-Next Architecture*, 28 页) 正文写 `Cheng et al., 2026`, 参考文献条目是 Xin Cheng 等, 题目 *Conditional memory via scalable lookup: A new axis of sparsity for large language models*, 会议写成 ACL 2026, 即 2601.07372. PDF 正文没有出现字符串 `Engram` 或 `2601.07372`. 阿里云博文则写 "Inspired by Per-Layer Embedding in Gemma 3n and works such as **DeepSeek Engram**". 报告引用了该文 (Cheng 2026 / 条件记忆), 博文点名 Engram.
+**有没有点名 2601.07372 / Engram. ** 技术报告 PDF (*On the Design of Qwen3.8-Next Architecture*, 28 页) 正文写 `Cheng et al., 2026`, 参考文献条目是 Xin Cheng 等, 题目 *Conditional memory via scalable lookup: A new axis of sparsity for large language models*, 会议写成 ACL 2026, 即 2601.07372. PDF 正文没有出现字符串 `Engram` 或 `2601.07372`. 阿里云博文则写 "Inspired by Per-Layer Embedding in Gemma 3n and works such as **DeepSeek Engram**". 报告引用了该文 (Cheng 2026 / 条件记忆), 博文点名 Engram.
 
 和 Engram-27B 的差别 (以 Qwen 报告为准):
 
-- **一层 vs 两层.** Qwen Table 7 扫了第 1/2/3/4/10/15/25 层以及 2+15, 2+25. 单层第 2 层综合最好; 多层分摊同一预算没有稳定好处. 最终放 Layer 2, 让 prefetch 和第 1 层重叠, 和 Engram 层扫描的结论同方向.
-- **固定总参下的 U 形.** Table 8 把 n-gram 槽加大同时减专家, loss 在 10× 词表 (约 25% 参数比) 最低, 报告写这与 Cheng et al. (2026) 的分配甜点一致; 下游分数却没有对 MoE-only 形成清晰优势. 于是他们改成 **MoE 预算固定, 表往上加** (Table 9).
-- **Tokenizer 压缩.** 报告写尝试了 Cheng et al. (2026) 的 token normalization 等, **没有稳定收益**.
-- **残差.** Qwen 用 Gated Residual($n_r=4$), 不是 mHC 的双随机混合. 查表仍是「加进靠前层的残差流」.
+- **一层 vs 两层. ** Qwen Table 7 扫了第 1/2/3/4/10/15/25 层以及 2+15, 2+25. 单层第 2 层综合最好; 多层分摊同一预算没有稳定好处. 最终放 Layer 2, 让 prefetch 和第 1 层重叠, 和 Engram 层扫描的结论同方向.
+- **固定总参下的 U 形. ** Table 8 把 n-gram 槽加大同时减专家, loss 在 10× 词表 (约 25% 参数比) 最低, 报告写这与 Cheng et al. (2026) 的分配甜点一致; 下游分数却没有对 MoE-only 形成清晰优势. 于是他们改成 **MoE 预算固定, 表往上加** (Table 9).
+- **Tokenizer 压缩. ** 报告写尝试了 Cheng et al. (2026) 的 token normalization 等, **没有稳定收益**.
+- **残差. ** Qwen 用 Gated Residual($n_r=4$), 不是 mHC 的双随机混合. 查表仍是「加进靠前层的残差流」.
 
 截至 2026-09-02 的公开模型, 论文和技术报告中, Qwen3.8-Flash-Next 是第一个明确把 Engram 类 N-gram 条件记忆放进 100B+ 主模型的模型; Qwen 官方把模块命名为 N-gram Embedding. Gemma 3n 的 Per-Layer Embedding, RWKV DeepEmbed 也用大表扩容, 但机制与 Engram 的哈希 N-gram 条件记忆不同.
 
@@ -324,13 +324,13 @@ Qwen3.8-Flash-Next (权重 2026-08-26) 把主干写成 **125B 总 / 6B 每 token
 
 ### 其他采用者与相近机制
 
-**出厂型号.** 截至 2026-08-30, 公开材料里把「确定性 $n$-gram 大表 + Host prefetch」捆进可下载权重的, 是 Qwen3.8-Flash-Next. DeepSeek 自己的 Engram-27B / 40B 是论文实验体, 代码在 [deepseek-ai/Engram](https://github.com/deepseek-ai/Engram), V3/V4 的发布权重里没有这个模块.
+**出厂型号. ** 截至 2026-08-30, 公开材料里把「确定性 $n$-gram 大表 + Host prefetch」捆进可下载权重的, 是 Qwen3.8-Flash-Next. DeepSeek 自己的 Engram-27B / 40B 是论文实验体, 代码在 [deepseek-ai/Engram](https://github.com/deepseek-ai/Engram), V3/V4 的发布权重里没有这个模块.
 
-**DeepSeek-V4.** 技术报告把 Cheng et al. (2026) 写在未来工作: 将探索「更稀疏的嵌入模块」, 参考文献列出 2601.07372. 这是路线图, V4 本身没有使用 Engram.
+**DeepSeek-V4. ** 技术报告把 Cheng et al. (2026) 写在未来工作: 将探索「更稀疏的嵌入模块」, 参考文献列出 2601.07372. 这是路线图, V4 本身没有使用 Engram.
 
-**跟进论文.** Tiny-Engram ([arXiv: 2605.20309](https://arxiv.org/abs/2605.20309)) 把触发式概念表当 PEFT; *User as Engram* ([arXiv: 2606.19172](https://arxiv.org/abs/2606.19172)) 把人均记忆写成局部参数编辑; Memory Grafting ([arXiv: 2605.20948](https://arxiv.org/abs/2605.20948)) 用冻结模型的隐状态做离线 $n$-gram 记忆; CXL pooling ([arXiv: 2603.10087](https://arxiv.org/abs/2603.10087)) 讨论条件记忆的内存池. 它们引用 2601.07372, 没有构成第二个公开百 B 出厂件.
+**跟进论文. ** Tiny-Engram ([arXiv: 2605.20309](https://arxiv.org/abs/2605.20309)) 把触发式概念表当 PEFT; *User as Engram* ([arXiv: 2606.19172](https://arxiv.org/abs/2606.19172)) 把人均记忆写成局部参数编辑; Memory Grafting ([arXiv: 2605.20948](https://arxiv.org/abs/2605.20948)) 用冻结模型的隐状态做离线 $n$-gram 记忆; CXL pooling ([arXiv: 2603.10087](https://arxiv.org/abs/2603.10087)) 讨论条件记忆的内存池. 它们引用 2601.07372, 没有构成第二个公开百 B 出厂件.
 
-**Engram 相关工作点了名的.** PEER (He, 2024, [arXiv: 2407.04153](https://arxiv.org/abs/2407.04153)), PKM, RETRO, OverEncoding, SCONE, BLT, Gemma 3n PLE. 论文 §7 的归类是: SuperBPE 把多词表达合并成「超词」token, SCONE 用辅助编码模型处理高频模式, OverEncoding 和 BLT 分别在 token 级和字节级用哈希 $N$-gram 嵌入; PKM, PEER, UltraMem 属于参数化记忆, 把大规模稀疏键值存储放进层内; REALM, RETRO 属于非参数记忆, 外部库可编辑. 论文没有讨论 kNN-LM 与 Hash Layers, 下表这两行是按各自原文做的机制对比.
+**Engram 相关工作点了名的. ** PEER (He, 2024, [arXiv: 2407.04153](https://arxiv.org/abs/2407.04153)), PKM, RETRO, OverEncoding, SCONE, BLT, Gemma 3n PLE. 论文 §7 的归类是: SuperBPE 把多词表达合并成「超词」token, SCONE 用辅助编码模型处理高频模式, OverEncoding 和 BLT 分别在 token 级和字节级用哈希 $N$-gram 嵌入; PKM, PEER, UltraMem 属于参数化记忆, 把大规模稀疏键值存储放进层内; REALM, RETRO 属于非参数记忆, 外部库可编辑. 论文没有讨论 kNN-LM 与 Hash Layers, 下表这两行是按各自原文做的机制对比.
 
 | 机制 | 一手 | 地址 | 取出来的东西 | 为何不是 Engram |
 |------|------|------|--------------|-----------------|

@@ -17,12 +17,12 @@ excerpt: "MoE 的专家参数放不进一张卡, 专家固定在卡上以后, �
 专家固定在卡上以后, 移动的只能是 token. 设 EP 组有 $R$ 张卡, 每卡持有 $N/R$ 个专家, 本卡有 $t$ 个 token, 每个 token 选 $k$ 个专家. 路由均匀时, 每张卡在一次 dispatch 中发出的数据量约为
 
 $$
-V_{\mathrm{dispatch}}=t\,k\,d\,b\cdot\frac{R-1}{R} \tag{1}
+V_{\mathrm{dispatch}}=t\, k\, d\, b\cdot\frac{R-1}{R} \tag{1}
 $$
 
 字节, 其中 $b$ 是每个元素的字节数, $(R-1)/R$ 是目标专家不在本卡的比例. combine 把专家输出送回源卡, 数据量相同, 方向相反. 式 (1) 与专家数 $N$ 无关, 与 $k$ 和 $d$ 成正比. 专家权重始终留在自己的卡上, 不出现在式 (1) 里; EP 的集合通信搬的是激活. [LatentMoE](../../../../2-核心原理与架构/2.6-MoE/04-Stable-LatentMoE与Quantile-Balancing/04-Stable-LatentMoE与Quantile-Balancing.md) 把路由专家放进宽度 $\ell<d$ 的潜空间, 改的就是式 (1) 里的 $d$.
 
-代入 V3 的数字: $k=8$, $d=7168$. 每 token 每层前向的路由专家计算为 $8\times2\times3\times7168\times2048\approx7.05\times10^8$ FLOPs. dispatch 以 FP8 发送, 8 个副本共 $8\times7168=57344$ 字节; combine 以 BF16 返回, 共 114688 字节. 两者相比, 每字节通信对应约 4100 FLOPs 的专家计算. V3 报告的估计是, 跨节点专家并行让训练中的计算与通信之比约为 1:1, 不做重叠时通信会占去一半时间. 第 3 节的 DualPipe 和第 4 节的通信 kernel 都是围绕这个比例设计的.
+代入 V3 的数字: $k=8$, $d=7168$. 每 token 每层前向的路由专家计算为 $8\times2\times3\times7168\times2048\approx7.05\times10^8$ FLOPs. dispatch 以 FP8 发送, 8 个副本共 $8\times7168=57344$ 字节; combine 以 BF16 返回, 共 114688 字节. 两者相比, 每字节通信对应约 4100 FLOPs 的专家计算. V3 报告的估计是, 跨节点专家并行让训练中的计算与通信之比约为 1: 1, 不做重叠时通信会占去一半时间. 第 3 节的 DualPipe 和第 4 节的通信 kernel 都是围绕这个比例设计的.
 
 ### 1.2 五种切法与 AllReduce
 
@@ -153,7 +153,7 @@ Flux ([Chang et al., 2024](https://arxiv.org/abs/2406.06858)) 处理的是 TP �
 5. DeepSeek-AI. (2024). [DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437). §3.2, §3.3, §3.5.1, Table 2.
 6. DeepSeek. [DeepEP](https://github.com/deepseek-ai/DeepEP). README: `EPBuffer`, 异步 dispatch / combine, FP8 dispatch.
 7. Zhang, S., et al. (2025). [Comet: Fine-grained Computation-communication Overlapping for Mixture-of-Experts](https://arxiv.org/abs/2502.19811).
-8. Chang, L.-W., et al. (2024). [FLUX: Fast Software-based Communication Overlap On GPUs Through Kernel Fusion](https://arxiv.org/abs/2406.06858).
+8. Chang, L. -W., et al. (2024). [FLUX: Fast Software-based Communication Overlap On GPUs Through Kernel Fusion](https://arxiv.org/abs/2406.06858).
 9. Zheng, S., et al. (2025). [Triton-distributed: Programming Overlapping Kernels on Distributed AI Systems with the Triton Compiler](https://arxiv.org/abs/2504.19442).
 10. Rajbhandari, S., Rasley, J., Ruwase, O., & He, Y. (2020). [ZeRO: Memory Optimizations Toward Training Trillion Parameter Models](https://arxiv.org/abs/1910.02054). SC20.
 11. Patarasuk, P., & Yuan, X. (2009). [Bandwidth Optimal All-reduce Algorithms for Clusters of Workstations](https://doi.org/10.1016/j.jpdc.2008.09.002). *Journal of Parallel and Distributed Computing*, 69(2).

@@ -8,7 +8,7 @@ excerpt: "TRPO 从性能差恒等式出发, 证明带 KL 罚的替代目标是�
 
 > 相关阅读: [04-PPO](../04-PPO/04-PPO.md) · [01-GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) · [4.4.0 强化学习的数学原理](../01-强化学习的数学原理/01-强化学习的数学原理.md)
 
-材料是 Schulman 等人的 TRPO 论文 (ICML 2015, arXiv:1502.05477), 以及 PPO 论文里与它对照的部分. 问题是策略梯度只给了方向, 一步该走多远; 步子太大, 基于旧数据的估计失效, 真实回报可能大幅下降.
+材料是 Schulman 等人的 TRPO 论文 (ICML 2015, arXiv: 1502.05477), 以及 PPO 论文里与它对照的部分. 问题是策略梯度只给了方向, 一步该走多远; 步子太大, 基于旧数据的估计失效, 真实回报可能大幅下降.
 
 ## 问题与替代目标
 
@@ -17,16 +17,16 @@ excerpt: "TRPO 从性能差恒等式出发, 证明带 KL 罚的替代目标是�
 无限时域折扣 MDP $(\mathcal{S},\mathcal{A},P,r,\rho_0,\gamma)$, 随机策略 $\pi$ 的性能是期望折扣回报
 
 $$
-\eta(\pi)=\mathbb{E}_{s_0,a_0,\ldots}\Bigl[\sum_{t=0}^{\infty}\gamma^t r(s_t)\Bigr],\qquad s_0\sim\rho_0,\;a_t\sim\pi(\cdot\mid s_t),\;s_{t+1}\sim P(\cdot\mid s_t,a_t). \tag{1}
+\eta(\pi)=\mathbb{E}_{s_0, a_0, \ldots}\Bigl[\sum_{t=0}^{\infty}\gamma^t r(s_t)\Bigr], \qquad s_0\sim\rho_0, \; a_t\sim\pi(\cdot\mid s_t), \; s_{t+1}\sim P(\cdot\mid s_t, a_t). \tag{1}
 $$
 
 $Q_\pi$, $V_\pi$ 按标准定义, 优势 $A_\pi(s,a)=Q_\pi(s,a)-V_\pi(s)$.
 
 **三个难点**
 
-1. **方向有了, 步长没有.** 策略梯度是 $\eta$ 在当前参数处的一阶信息. 用固定学习率沿梯度走, 策略分布可能变化很大, 新策略访问的状态和旧数据完全不同.
-2. **参数距离不等于策略距离.** 同样大小的 $\Delta\theta$, 在网络的不同位置对输出分布的影响差别很大. 用 $\|\Delta\theta\|_2$ 限步长 (即普通梯度上升) 不能反映策略实际改变了多少.
-3. **无梯度方法在大策略上失效.** 论文引言提到, CEM, CMA 这类无梯度方法在许多问题上效果好, 也容易实现, 但样本复杂度随参数量上升, 难以处理几万参数的神经网络策略.
+1. **方向有了, 步长没有. ** 策略梯度是 $\eta$ 在当前参数处的一阶信息. 用固定学习率沿梯度走, 策略分布可能变化很大, 新策略访问的状态和旧数据完全不同.
+2. **参数距离不等于策略距离. ** 同样大小的 $\Delta\theta$, 在网络的不同位置对输出分布的影响差别很大. 用 $\|\Delta\theta\|_2$ 限步长 (即普通梯度上升) 不能反映策略实际改变了多少.
+3. **无梯度方法在大策略上失效. ** 论文引言提到, CEM, CMA 这类无梯度方法在许多问题上效果好, 也容易实现, 但样本复杂度随参数量上升, 难以处理几万参数的神经网络策略.
 
 TRPO 的回答: 用 KL 散度度量策略之间的距离, 在 KL 不超过 $\delta$ 的范围内最大化一个可以用旧数据估计的目标.
 
@@ -35,7 +35,7 @@ TRPO 的回答: 用 KL 散度度量策略之间的距离, 在 KL 不超过 $\del
 Kakade 与 Langford (2002) 给出新旧策略的性能差 (TRPO 式 (1), 附录 A 有证明):
 
 $$
-\eta(\tilde\pi)=\eta(\pi)+\mathbb{E}_{s_0,a_0,\ldots\sim\tilde\pi}\Bigl[\sum_{t=0}^{\infty}\gamma^tA_\pi(s_t,a_t)\Bigr]. \tag{2}
+\eta(\tilde\pi)=\eta(\pi)+\mathbb{E}_{s_0, a_0, \ldots\sim\tilde\pi}\Bigl[\sum_{t=0}^{\infty}\gamma^tA_\pi(s_t, a_t)\Bigr]. \tag{2}
 $$
 
 期望在新策略 $\tilde\pi$ 的轨迹上取, 优势却属于旧策略 $\pi$. 证明只用到 $A_\pi(s,a)=\mathbb{E}_{s'}[r(s)+\gamma V_\pi(s')-V_\pi(s)]$: 沿 $\tilde\pi$ 的轨迹把 $\gamma^tA_\pi(s_t,a_t)$ 加起来, $\gamma^{t+1}V_\pi(s_{t+1})$ 和下一项的 $-\gamma^{t+1}V_\pi(s_{t+1})$ 相消, 只剩 $-V_\pi(s_0)+\sum_t\gamma^tr(s_t)$, 对 $s_0$ 取期望就是 $\eta(\tilde\pi)-\eta(\pi)$.
@@ -43,7 +43,7 @@ $$
 记未归一化的折扣访问频率 $\rho_\pi(s)=\sum_{t\ge0}\gamma^tP(s_t=s\mid\pi)$, 式 (2) 改写为对状态求和:
 
 $$
-\eta(\tilde\pi)=\eta(\pi)+\sum_s\rho_{\tilde\pi}(s)\sum_a\tilde\pi(a\mid s)A_\pi(s,a). \tag{3}
+\eta(\tilde\pi)=\eta(\pi)+\sum_s\rho_{\tilde\pi}(s)\sum_a\tilde\pi(a\mid s)A_\pi(s, a). \tag{3}
 $$
 
 如果每个状态上 $\sum_a\tilde\pi(a\mid s)A_\pi(s,a)\ge0$, 则 $\eta$ 不降. 精确策略迭代取 $\tilde\pi(s)=\arg\max_aA_\pi(s,a)$, 就是这种情况. 近似场景下, 估计误差和函数近似误差使得总有一些状态的期望优势为负; 而且 $\rho_{\tilde\pi}$ 依赖于还没确定的 $\tilde\pi$, 式 (3) 无法直接优化.
@@ -53,13 +53,13 @@ $$
 把 $\rho_{\tilde\pi}$ 换成 $\rho_\pi$ (TRPO 式 (3)):
 
 $$
-L_\pi(\tilde\pi)=\eta(\pi)+\sum_s\rho_\pi(s)\sum_a\tilde\pi(a\mid s)A_\pi(s,a). \tag{4}
+L_\pi(\tilde\pi)=\eta(\pi)+\sum_s\rho_\pi(s)\sum_a\tilde\pi(a\mid s)A_\pi(s, a). \tag{4}
 $$
 
 $L_\pi$ 忽略了策略变化引起的状态分布变化. 对参数化策略 $\pi_\theta$, 它与 $\eta$ 在当前点一阶相等 (TRPO 式 (4)):
 
 $$
-L_{\pi_{\theta_0}}(\pi_{\theta_0})=\eta(\pi_{\theta_0}),\qquad\nabla_\theta L_{\pi_{\theta_0}}(\pi_\theta)\big|_{\theta=\theta_0}=\nabla_\theta\eta(\pi_\theta)\big|_{\theta=\theta_0}. \tag{5}
+L_{\pi_{\theta_0}}(\pi_{\theta_0})=\eta(\pi_{\theta_0}), \qquad\nabla_\theta L_{\pi_{\theta_0}}(\pi_\theta)\big|_{\theta=\theta_0}=\nabla_\theta\eta(\pi_\theta)\big|_{\theta=\theta_0}. \tag{5}
 $$
 
 所以足够小的一步, 只要提高 $L$, 也会提高 $\eta$. 式 (5) 不告诉我们「足够小」是多小.
@@ -95,7 +95,7 @@ $$
 
 TRPO 把混合系数 $\alpha$ 换成两个策略之间的最大总变差 $D_{\mathrm{TV}}^{\max}(\pi,\tilde\pi)=\max_sD_{\mathrm{TV}}(\pi(\cdot\mid s)\|\tilde\pi(\cdot\mid s))$, 其中 $D_{\mathrm{TV}}(p\|q)=\frac12\sum_i|p_i-q_i|$.
 
-**定理 1.** 令 $\alpha=D_{\mathrm{TV}}^{\max}(\pi_{\mathrm{old}},\pi_{\mathrm{new}})$, $\epsilon=\max_{s,a}|A_\pi(s,a)|$, 则
+**定理 1. ** 令 $\alpha=D_{\mathrm{TV}}^{\max}(\pi_{\mathrm{old}},\pi_{\mathrm{new}})$, $\epsilon=\max_{s,a}|A_\pi(s,a)|$, 则
 
 $$
 \eta(\pi_{\mathrm{new}})\ge L_{\pi_{\mathrm{old}}}(\pi_{\mathrm{new}})-\frac{4\epsilon\gamma}{(1-\gamma)^2}\alpha^2. \tag{7}
@@ -116,7 +116,7 @@ $$
 利用 $D_{\mathrm{TV}}(p\|q)^2\le D_{\mathrm{KL}}(p\|q)$ (Pollard, 2000), 记 $D_{\mathrm{KL}}^{\max}(\pi,\tilde\pi)=\max_sD_{\mathrm{KL}}(\pi(\cdot\mid s)\|\tilde\pi(\cdot\mid s))$, 得到 TRPO 式 (9):
 
 $$
-\eta(\tilde\pi)\ge L_\pi(\tilde\pi)-C\,D_{\mathrm{KL}}^{\max}(\pi,\tilde\pi),\qquad C=\frac{4\epsilon\gamma}{(1-\gamma)^2}. \tag{9}
+\eta(\tilde\pi)\ge L_\pi(\tilde\pi)-C\, D_{\mathrm{KL}}^{\max}(\pi, \tilde\pi), \qquad C=\frac{4\epsilon\gamma}{(1-\gamma)^2}. \tag{9}
 $$
 
 ### MM 算法与理论系数
@@ -129,7 +129,7 @@ $$
 
 最终一个不等号成立是因为 $\pi_{i+1}$ 是 $M_i$ 的最大值点, 至少不比 $\pi_i$ 差. 这是一种 minorization-maximization 算法, EM 也属于这一类: $M_i$ 处处不高于 $\eta$, 并在 $\pi_i$ 处相等. 这里假设优势值精确已知.
 
-**手算: 理论系数有多大.** 取 $\gamma=0.99$, 优势的最大绝对值 $\epsilon=1$. $C=4\times1\times0.99/(0.01)^2=39600$. 若新旧策略的最大 KL 是 $0.01$, 罚项为 $396$. 在优势绝对值不超过 1 的问题里, $L$ 的提升量 $\sum_s\rho_\pi(s)\sum_a\tilde\pi(a\mid s)A_\pi(s,a)$ 的量级受 $\frac{1}{1-\gamma}=100$ 限制, 一次小幅更新带来的提升远小于 396. 要让 $M_i$ 上升, KL 必须小到 $10^{-5}$ 量级, 策略几乎不动. 这就是论文说的「按理论推荐的罚系数, 步长会很小」.
+**手算: 理论系数有多大. ** 取 $\gamma=0.99$, 优势的最大绝对值 $\epsilon=1$. $C=4\times1\times0.99/(0.01)^2=39600$. 若新旧策略的最大 KL 是 $0.01$, 罚项为 $396$. 在优势绝对值不超过 1 的问题里, $L$ 的提升量 $\sum_s\rho_\pi(s)\sum_a\tilde\pi(a\mid s)A_\pi(s,a)$ 的量级受 $\frac{1}{1-\gamma}=100$ 限制, 一次小幅更新带来的提升远小于 396. 要让 $M_i$ 上升, KL 必须小到 $10^{-5}$ 量级, 策略几乎不动. 这就是论文说的「按理论推荐的罚系数, 步长会很小」.
 
 ## 实用算法
 
@@ -138,19 +138,19 @@ $$
 罚系数 $C$ 太大, 而且很难在不同问题间稳定地选一个系数. TRPO 改用 KL 约束 (信任域), 先写成最大 KL 形式 (TRPO 式 (11)):
 
 $$
-\max_\theta L_{\theta_{\mathrm{old}}}(\theta)\quad\text{s.t.}\quad D_{\mathrm{KL}}^{\max}(\theta_{\mathrm{old}},\theta)\le\delta. \tag{11}
+\max_\theta L_{\theta_{\mathrm{old}}}(\theta)\quad\text{s. t. }\quad D_{\mathrm{KL}}^{\max}(\theta_{\mathrm{old}}, \theta)\le\delta. \tag{11}
 $$
 
 这要求每个状态都满足约束, 约束条数等于状态数, 数值上不可解. 论文改用在旧策略访问分布上平均的 KL:
 
 $$
-\overline{D}_{\mathrm{KL}}^{\rho}(\theta_1,\theta_2)=\mathbb{E}_{s\sim\rho}\bigl[D_{\mathrm{KL}}(\pi_{\theta_1}(\cdot\mid s)\|\pi_{\theta_2}(\cdot\mid s))\bigr], \tag{12}
+\overline{D}_{\mathrm{KL}}^{\rho}(\theta_1, \theta_2)=\mathbb{E}_{s\sim\rho}\bigl[D_{\mathrm{KL}}(\pi_{\theta_1}(\cdot\mid s)\|\pi_{\theta_2}(\cdot\mid s))\bigr], \tag{12}
 $$
 
 实际求解的问题是 (TRPO 式 (12))
 
 $$
-\max_\theta L_{\theta_{\mathrm{old}}}(\theta)\quad\text{s.t.}\quad\overline{D}_{\mathrm{KL}}^{\rho_{\theta_{\mathrm{old}}}}(\theta_{\mathrm{old}},\theta)\le\delta. \tag{13}
+\max_\theta L_{\theta_{\mathrm{old}}}(\theta)\quad\text{s. t. }\quad\overline{D}_{\mathrm{KL}}^{\rho_{\theta_{\mathrm{old}}}}(\theta_{\mathrm{old}}, \theta)\le\delta. \tag{13}
 $$
 
 平均 KL 是启发式近似. 论文在 Cart-pole 上实现了最大 KL 版本作对照, 它学得稍慢 (约束更严), 但整体效果接近, 说明平均约束与理论上的最大约束作用相似. 注意 KL 的方向: 旧策略在前, $D_{\mathrm{KL}}(\pi_{\mathrm{old}}\|\pi_\theta)$, 实现时不要写反.
@@ -160,23 +160,23 @@ $$
 把式 (13) 展开: 先把 $\sum_s\rho_{\theta_{\mathrm{old}}}(s)[\cdot]$ 换成 $\frac{1}{1-\gamma}\mathbb{E}_{s\sim\rho_{\theta_{\mathrm{old}}}}[\cdot]$; 再把 $A_{\theta_{\mathrm{old}}}$ 换成 $Q_{\theta_{\mathrm{old}}}$, 这只让目标差一个常数, 因为 $\sum_a\pi_\theta(a\mid s)V(s)=V(s)$ 与 $\theta$ 无关; 最终用重要性采样替换对动作的求和, 采样分布记为 $q$. 得到 TRPO 式 (14):
 
 $$
-\max_\theta\;\mathbb{E}_{s\sim\rho_{\theta_{\mathrm{old}}},\,a\sim q}\Bigl[\frac{\pi_\theta(a\mid s)}{q(a\mid s)}Q_{\theta_{\mathrm{old}}}(s,a)\Bigr]\quad\text{s.t.}\quad\mathbb{E}_{s\sim\rho_{\theta_{\mathrm{old}}}}\bigl[D_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}}(\cdot\mid s)\|\pi_\theta(\cdot\mid s))\bigr]\le\delta. \tag{14}
+\max_\theta\; \mathbb{E}_{s\sim\rho_{\theta_{\mathrm{old}}}, \, a\sim q}\Bigl[\frac{\pi_\theta(a\mid s)}{q(a\mid s)}Q_{\theta_{\mathrm{old}}}(s, a)\Bigr]\quad\text{s. t. }\quad\mathbb{E}_{s\sim\rho_{\theta_{\mathrm{old}}}}\bigl[D_{\mathrm{KL}}(\pi_{\theta_{\mathrm{old}}}(\cdot\mid s)\|\pi_\theta(\cdot\mid s))\bigr]\le\delta. \tag{14}
 $$
 
 ### Single path 与 vine
 
-**Single path.** 从 $s_0\sim\rho_0$ 出发, 用 $\pi_{\theta_{\mathrm{old}}}$ 跑轨迹, 所以 $q=\pi_{\theta_{\mathrm{old}}}$. 每个 $(s_t,a_t)$ 的 $Q$ 用这条轨迹之后的折扣回报估计. 不需要把环境重置到任意状态, 可以直接在实体系统上采样.
+**Single path. ** 从 $s_0\sim\rho_0$ 出发, 用 $\pi_{\theta_{\mathrm{old}}}$ 跑轨迹, 所以 $q=\pi_{\theta_{\mathrm{old}}}$. 每个 $(s_t,a_t)$ 的 $Q$ 用这条轨迹之后的折扣回报估计. 不需要把环境重置到任意状态, 可以直接在实体系统上采样.
 
-**Vine.** 先跑一批「主干」轨迹, 从中选 $N$ 个状态作为 rollout 集合. 每个状态 $s_n$ 采 $K$ 个动作 $a_{n,k}\sim q(\cdot\mid s_n)$, 每个动作接一段短 rollout 估计 $\hat{Q}(s_n,a_{n,k})$. 同一状态的 $K$ 条 rollout 使用相同的随机数序列 (common random numbers), 降低 $Q$ 值之差的方差. 论文发现连续控制上 $q=\pi_{\theta_i}$ 效果好, Atari 上均匀分布有时探索更好. 动作空间小时可以对每个动作都做 rollout:
+**Vine. ** 先跑一批「主干」轨迹, 从中选 $N$ 个状态作为 rollout 集合. 每个状态 $s_n$ 采 $K$ 个动作 $a_{n,k}\sim q(\cdot\mid s_n)$, 每个动作接一段短 rollout 估计 $\hat{Q}(s_n,a_{n,k})$. 同一状态的 $K$ 条 rollout 使用相同的随机数序列 (common random numbers), 降低 $Q$ 值之差的方差. 论文发现连续控制上 $q=\pi_{\theta_i}$ 效果好, Atari 上均匀分布有时探索更好. 动作空间小时可以对每个动作都做 rollout:
 
 $$
-L_n(\theta)=\sum_{k=1}^{K}\pi_\theta(a_k\mid s_n)\hat{Q}(s_n,a_k). \tag{15}
+L_n(\theta)=\sum_{k=1}^{K}\pi_\theta(a_k\mid s_n)\hat{Q}(s_n, a_k). \tag{15}
 $$
 
 动作空间大或连续时, 用自归一化重要性采样:
 
 $$
-L_n(\theta)=\frac{\sum_{k=1}^{K}\frac{\pi_\theta(a_{n,k}\mid s_n)}{\pi_{\theta_{\mathrm{old}}}(a_{n,k}\mid s_n)}\hat{Q}(s_n,a_{n,k})}{\sum_{k=1}^{K}\frac{\pi_\theta(a_{n,k}\mid s_n)}{\pi_{\theta_{\mathrm{old}}}(a_{n,k}\mid s_n)}}. \tag{16}
+L_n(\theta)=\frac{\sum_{k=1}^{K}\frac{\pi_\theta(a_{n, k}\mid s_n)}{\pi_{\theta_{\mathrm{old}}}(a_{n, k}\mid s_n)}\hat{Q}(s_n, a_{n, k})}{\sum_{k=1}^{K}\frac{\pi_\theta(a_{n, k}\mid s_n)}{\pi_{\theta_{\mathrm{old}}}(a_{n, k}\mid s_n)}}. \tag{16}
 $$
 
 自归一化让 $Q$ 值不需要减基线: $Q$ 整体加一个常数, 式 (16) 也只加同一个常数, 梯度不变.
@@ -193,7 +193,7 @@ Vine 的优势估计方差低得多, 代价是模拟器调用次数多, 并且�
 
 论文同时列出了实用算法与理论之间的三处差距: 用 KL 约束代替罚项, 理由是罚系数 $C$ 会导致过小的步长; 用平均 KL 代替难以优化和估计的最大 KL; 忽略优势函数的估计误差. 第三处在 Kakade 与 Langford 的原始推导里有所处理, 论文为简单起见没有加入.
 
-**手算: 一次实验要多少仿真.** 按 §5.3 表格的 Hopper 设置, 每轮 1M 仿真步, 200 轮共 $2\times10^8$ 步. vine 每轮 14 分钟, 200 轮约 $14\times200/60\approx47$ 小时; single path 每轮 35 分钟, 约 117 小时. Walker 的 single path 每轮 100 分钟, 200 轮约 333 小时. Atari 的 vine 每轮约 400K 步, 500 轮约 $2\times10^8$ 步, 论文报告 16 核机器上约 30 小时. 这些耗时针对的是 2015 年的 CPU 实现, 用来说明样本量的级别: TRPO 每轮都丢弃旧数据重新采样, 总样本量与迭代次数成正比.
+**手算: 一次实验要多少仿真. ** 按 §5.3 表格的 Hopper 设置, 每轮 1M 仿真步, 200 轮共 $2\times10^8$ 步. vine 每轮 14 分钟, 200 轮约 $14\times200/60\approx47$ 小时; single path 每轮 35 分钟, 约 117 小时. Walker 的 single path 每轮 100 分钟, 200 轮约 333 小时. Atari 的 vine 每轮约 400K 步, 500 轮约 $2\times10^8$ 步, 论文报告 16 核机器上约 30 小时. 这些耗时针对的是 2015 年的 CPU 实现, 用来说明样本量的级别: TRPO 每轮都丢弃旧数据重新采样, 总样本量与迭代次数成正比.
 
 ## 共轭梯度与线搜索
 
@@ -202,10 +202,10 @@ Vine 的优势估计方差低得多, 代价是模拟器调用次数多, 并且�
 目标在 $\theta_{\mathrm{old}}$ 处一阶展开, $g=\nabla_\theta L$; 平均 KL 二阶展开, 一阶项为 0 (KL 在 $\theta=\theta_{\mathrm{old}}$ 处取最小值 0):
 
 $$
-\overline{D}_{\mathrm{KL}}(\theta_{\mathrm{old}},\theta)\approx\frac12(\theta-\theta_{\mathrm{old}})^\top A(\theta-\theta_{\mathrm{old}}),\qquad A_{ij}=\frac{\partial^2}{\partial\theta_i\partial\theta_j}\overline{D}_{\mathrm{KL}}(\theta_{\mathrm{old}},\theta)\Big|_{\theta=\theta_{\mathrm{old}}}. \tag{17}
+\overline{D}_{\mathrm{KL}}(\theta_{\mathrm{old}}, \theta)\approx\frac12(\theta-\theta_{\mathrm{old}})^\top A(\theta-\theta_{\mathrm{old}}), \qquad A_{ij}=\frac{\partial^2}{\partial\theta_i\partial\theta_j}\overline{D}_{\mathrm{KL}}(\theta_{\mathrm{old}}, \theta)\Big|_{\theta=\theta_{\mathrm{old}}}. \tag{17}
 $$
 
-$A$ 就是 Fisher 信息矩阵. 问题变为 $\max_s g^\top s$, s.t. $\frac12s^\top As\le\delta$. 由拉格朗日条件, 解的方向是 $s\propto A^{-1}g$. 令 $\theta=\theta_{\mathrm{old}}+\beta s$, 代入约束取等号, $\delta=\frac12\beta^2s^\top As$, 得最大步长
+$A$ 就是 Fisher 信息矩阵. 问题变为 $\max_s g^\top s$, s. t. $\frac12s^\top As\le\delta$. 由拉格朗日条件, 解的方向是 $s\propto A^{-1}g$. 令 $\theta=\theta_{\mathrm{old}}+\beta s$, 代入约束取等号, $\delta=\frac12\beta^2s^\top As$, 得最大步长
 
 $$
 \beta=\sqrt{\frac{2\delta}{s^\top As}}. \tag{18}
@@ -216,21 +216,21 @@ $$
 网络参数多时, $A$ 存不下, 更不能求逆. 共轭梯度法只需要能计算 $y\mapsto Ay$, 就能近似求解 $Ax=g$. 附录 C.1 给出高效算法: 策略先把输入映射到分布参数 $\mu_\theta(x)$, KL 写成 $\mathrm{kl}(\mu_\theta(x),\mu_{\mathrm{old}})$. 对 $\theta$ 求二阶导时, 含 $\mu$ 二阶导数的那一项在 $\theta=\theta_{\mathrm{old}}$ 处为 0 (因为此时 KL 对 $\mu$ 的一阶导为 0), 只剩
 
 $$
-A=J^\top MJ,\qquad J=\frac{\partial\mu}{\partial\theta},\quad M=\frac{\partial^2\mathrm{kl}}{\partial\mu\,\partial\mu}. \tag{19}
+A=J^\top MJ, \qquad J=\frac{\partial\mu}{\partial\theta}, \quad M=\frac{\partial^2\mathrm{kl}}{\partial\mu\, \partial\mu}. \tag{19}
 $$
 
 $Jy$ 和 $J^\top z$ 分别是前向和反向自动微分, $M$ 对常见分布有简单的闭式. 也可以直接用通用的 Hessian–向量积对 $\overline{D}_{\mathrm{KL}}$ 求二阶, 实现更省事, 只是多算了那一项, 略慢.
 
 论文还说明了 Fisher 矩阵的估计方式: 对每个采样状态的 KL 求解析 Hessian 再平均, 而不是用 $\nabla\log\pi$ 外积的经验 Fisher. 解析估计在每个状态上对动作积分, 与那个状态实际采到的动作无关; 大规模时不用存稠密 Hessian, 也不用存整批的策略梯度. 实验里两种估计的策略改进速度相近.
 
-**代价.** 一次 Fisher–向量积的开销与算一次梯度相当. 论文取 CG 迭代 $k=10$, 更大的 $k$ 不会让策略改进更快. 朴素实现会把 90% 以上的计算花在 Fisher–向量积上. 由于 Fisher 矩阵只充当度量, 可以只在 10% 的数据上计算, 这样全部 Hessian–向量积的总开销约等于一次梯度. 论文的说法是, 共轭梯度加线搜索总体只比算一次梯度略贵.
+**代价. ** 一次 Fisher–向量积的开销与算一次梯度相当. 论文取 CG 迭代 $k=10$, 更大的 $k$ 不会让策略改进更快. 朴素实现会把 90% 以上的计算花在 Fisher–向量积上. 由于 Fisher 矩阵只充当度量, 可以只在 10% 的数据上计算, 这样全部 Hessian–向量积的总开销约等于一次梯度. 论文的说法是, 共轭梯度加线搜索总体只比算一次梯度略贵.
 
 **两类策略的 $M$**
 
 附录 D 给出了实验用的两种策略参数化. 连续控制用高斯策略: 网络输出均值 $\mu_\theta(s)$, 标准差 $\sigma=\exp(r)$, $r$ 是与状态无关的参数向量. 单个维度上两个高斯的 KL 为
 
 $$
-D_{\mathrm{KL}}\bigl(\mathcal{N}(\mu_0,\sigma_0^2)\|\mathcal{N}(\mu,\sigma^2)\bigr)=\ln\frac{\sigma}{\sigma_0}+\frac{\sigma_0^2+(\mu_0-\mu)^2}{2\sigma^2}-\frac12. \tag{20}
+D_{\mathrm{KL}}\bigl(\mathcal{N}(\mu_0, \sigma_0^2)\|\mathcal{N}(\mu, \sigma^2)\bigr)=\ln\frac{\sigma}{\sigma_0}+\frac{\sigma_0^2+(\mu_0-\mu)^2}{2\sigma^2}-\frac12. \tag{20}
 $$
 
 在 $\mu=\mu_0$, $\sigma=\sigma_0$ 处对 $\mu$ 求二阶导得 $1/\sigma_0^2$, 对 $\log\sigma$ 求二阶导得 2, 交叉项为 0. 所以式 (19) 里的 $M$ 是对角阵, 均值方向的权重是 $1/\sigma^2$: 探索噪声越小, 同样的均值移动对应的 KL 越大, 允许的步长越小. Atari 用分类分布 (factored categorical), 以概率向量 $p$ 为分布参数时 $M=\mathrm{diag}(1/p)$, 概率小的动作上同样的概率变化代价更高. 两种情况下 $M$ 都可以逐样本闭式计算, Fisher–向量积的主要开销是 $J$ 和 $J^\top$ 的两次自动微分.
@@ -239,7 +239,7 @@ $$
 
 二阶近似不精确. 线搜索在非线性目标 $L_{\theta_{\mathrm{old}}}(\theta)-\mathcal{X}[\overline{D}_{\mathrm{KL}}(\theta_{\mathrm{old}},\theta)\le\delta]$ 上进行, $\mathcal{X}[\cdot]$ 在条件成立时为 0, 不成立时为 $+\infty$. 从式 (18) 的 $\beta$ 开始按指数缩小, 直到目标上升. 附录 C 写明, 不做线搜索时, 算法偶尔会迈出导致性能灾难性下降的大步. 线搜索只缩短步长, 方向保持 CG 给出的 $s$.
 
-**实现.**
+**实现. **
 
 ```python
 def conjugate_gradient(fvp, g, iters=10, tol=1e-10):
@@ -292,7 +292,7 @@ def trpo_step(params, surrogate, mean_kl, fvp, delta=0.01, backtrack=0.5, max_tr
 **图 2 解析**
 
 - 左列标题 Unconstrained PG: 蓝框 $\pi_{\mathrm{old}}$, 经标注 unconstrained 的箭头到橙框 $\Delta\theta=\alpha\nabla\eta$, 再到深橙框 $\pi_{\mathrm{far}}$, 最终一段虚线标 approx fails, 指向红框 $\eta$ drops.
-- 右列标题 TRPO: 蓝框 $\pi_{\mathrm{old}}$ 到黄框 maximize $L$, 经标注 s.t. 的箭头到青框 mean $KL\le\delta$, 再到绿框 $\pi_{\mathrm{new}}$ inside.
+- 右列标题 TRPO: 蓝框 $\pi_{\mathrm{old}}$ 到黄框 maximize $L$, 经标注 s. t. 的箭头到青框 mean $KL\le\delta$, 再到绿框 $\pi_{\mathrm{new}}$ inside.
 - 底注: 实际约束是平均 KL, 不是最大 KL.
 - 图中没有坐标曲线, 学习曲线见论文 Figure 4 (运动控制) 和附录 F 的 Figure 5 (Atari).
 
@@ -335,7 +335,7 @@ MuJoCo 上的三个机器人, 状态是广义位置和速度, 控制是关节力
 
 对照方法: CEM, CMA (无梯度); 自然梯度 (与 single path 的唯一区别是用固定罚系数代替 KL 约束, 步长按 3 倍间隔扫描, 取最终表现最好的一档); 经验 Fisher (用梯度协方差估计 Fisher); 最大 KL (只在 Cart-pole 上可解). 每种方法 5 次随机初始化, 曲线取平均.
 
-结果: single path 和 vine 解决了全部问题, 效果最好. 自然梯度在两个较容易的任务上表现不错, 但在 Hopper 和 Walker 上学不出向前移动的步态. 这两个任务不前进也能拿到 $-1$ 分 (纵轴为 cost), 对应只学会保持站立. CEM 和 CMA 在较大问题上表现差. 论文认为这说明约束 KL 比固定罚系数更稳健. TRPO 使用通用网络和简单奖励就学会了这些步态, 而之前的运动控制方法大多依赖手工设计的、显式编码平衡和迈步的策略结构.
+结果: single path 和 vine 解决了全部问题, 效果最好. 自然梯度在两个较容易的任务上表现不错, 但在 Hopper 和 Walker 上学不出向前移动的步态. 这两个任务不前进也能拿到 $-1$ 分 (纵轴为 cost), 对应只学会保持站立. CEM 和 CMA 在较大问题上表现差. 论文认为这说明约束 KL 比固定罚系数更稳健. TRPO 使用通用网络和简单奖励就学会了这些步态, 而之前的运动控制方法大多依赖手工设计的, 显式编码平衡和迈步的策略结构.
 
 ### 实验: Atari
 
@@ -386,15 +386,15 @@ TRPO 与自然梯度的区别看起来很小: 方向相同 ($A^{-1}g$), 一个�
 | vine 无法用于实体系统 | 需要从指定状态重新采样 | 只能用 single path |
 | 样本只能用一次 | on-policy, 式 (14) 的期望在 $\rho_{\theta_{\mathrm{old}}}$ 下 | 每轮重新采样 |
 
-论文在讨论中写道: 尽管实用算法偏离了理论, TRPO 往往仍给出单调改进, 超参数也很少需要调. 这句话是实验观察, 不是式 (9) 的推论; 理论保证针对的是带最大 KL 罚项的 Algorithm 1. GAE (arXiv:1506.02438) 是同一批作者之后的工作, 这篇 TRPO 用蒙特卡洛回报估计 $Q$.
+论文在讨论中写道: 尽管实用算法偏离了理论, TRPO 往往仍给出单调改进, 超参数也很少需要调. 这句话是实验观察, 不是式 (9) 的推论; 理论保证针对的是带最大 KL 罚项的 Algorithm 1. GAE (arXiv: 1506.02438) 是同一批作者之后的工作, 这篇 TRPO 用蒙特卡洛回报估计 $Q$.
 
 **参考文献**
 
-1. Schulman, J., Levine, S., Moritz, P., Jordan, M. I., & Abbeel, P. (2015). *Trust Region Policy Optimization*. ICML 2015. arXiv:1502.05477. https://arxiv.org/abs/1502.05477
+1. Schulman, J., Levine, S., Moritz, P., Jordan, M. I., & Abbeel, P. (2015). *Trust Region Policy Optimization*. ICML 2015. arXiv: 1502.05477. https://arxiv.org/abs/1502.05477
 2. Kakade, S., & Langford, J. (2002). *Approximately Optimal Approximate Reinforcement Learning*. ICML 2002.
 3. Kakade, S. (2002). *A Natural Policy Gradient*. NeurIPS 2002.
-4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv:1707.06347. https://arxiv.org/abs/1707.06347
-5. Schulman, J., Moritz, P., Levine, S., Jordan, M., & Abbeel, P. (2016). *High-Dimensional Continuous Control Using Generalized Advantage Estimation*. ICLR 2016. arXiv:1506.02438. https://arxiv.org/abs/1506.02438
+4. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., & Klimov, O. (2017). *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347. https://arxiv.org/abs/1707.06347
+5. Schulman, J., Moritz, P., Levine, S., Jordan, M., & Abbeel, P. (2016). *High-Dimensional Continuous Control Using Generalized Advantage Estimation*. ICLR 2016. arXiv: 1506.02438. https://arxiv.org/abs/1506.02438
 6. Peters, J., Mülling, K., & Altun, Y. (2010). *Relative Entropy Policy Search*. AAAI 2010.
-7. Mnih, V., et al. (2013). *Playing Atari with Deep Reinforcement Learning*. arXiv:1312.5602. https://arxiv.org/abs/1312.5602
+7. Mnih, V., et al. (2013). *Playing Atari with Deep Reinforcement Learning*. arXiv: 1312.5602. https://arxiv.org/abs/1312.5602
 8. Hunter, D. R., & Lange, K. (2004). *A Tutorial on MM Algorithms*. The American Statistician, 58(1), 30–37.

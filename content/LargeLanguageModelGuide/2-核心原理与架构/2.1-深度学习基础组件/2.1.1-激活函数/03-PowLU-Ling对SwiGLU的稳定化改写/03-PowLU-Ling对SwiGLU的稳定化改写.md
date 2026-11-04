@@ -44,9 +44,9 @@ $x\to+\infty$ 时 $\sigma(x)\to1$, 函数按 $x^2$ 增长. 输入放大 10 倍, 
 论文的主要对照是 SwiGLU-Clip, 引自 gpt-oss 模型卡 (Agarwal et al., 2025). 模型卡把 gpt-oss 的 SwiGLU 描述为包含截断和残差连接, 不同于常规写法的实现; 官方 PyTorch 实现里, 记门控预激活为 $g$, 线性为 $v$:
 
 $$
-\tilde g=\min(g,L),\qquad
-\tilde v=\mathrm{clip}(v,-L,L),\qquad
-\phi_{\text{clip}}(g,v)=\tilde g\,\sigma(\alpha\tilde g)\,(\tilde v+1)
+\tilde g=\min(g, L), \qquad
+\tilde v=\mathrm{clip}(v, -L, L), \qquad
+\phi_{\text{clip}}(g, v)=\tilde g\, \sigma(\alpha\tilde g)\, (\tilde v+1)
 \tag{2}
 $$
 
@@ -68,7 +68,7 @@ $$
 \mathrm{PowLU}(x)=
 \begin{cases}
 x\cdot x^{m/(\sqrt x+1)}\cdot\sigma(x), & x>0\\
-x^2\,\sigma(x), & x\le0
+x^2\, \sigma(x), & x\le0
 \end{cases}
 \tag{3}
 $$
@@ -80,7 +80,7 @@ $$
 与 $x$ 相比:
 
 $$
-\frac{\mathrm{PowLU}(x)}{x}=\exp\Bigl(\frac{m\ln x}{\sqrt x+1}\Bigr)\,\sigma(x)
+\frac{\mathrm{PowLU}(x)}{x}=\exp\Bigl(\frac{m\ln x}{\sqrt x+1}\Bigr)\, \sigma(x)
 \tag{4}
 $$
 
@@ -118,9 +118,9 @@ $\ln x/\sqrt x\to0$, $\sigma(x)\to1$, 所以 $x\to+\infty$ 时 $\mathrm{PowLU}(x
 
 论文 §4.4.2 做了组件消融, 设计了三个正半轴变体 (负半轴都与 SwiGLU 相同): $x^{1+m/x}$, $x^{1+m/(x+1)}$, $x^{1+m/(x+1)}\sigma(x)$. Fig. 8 画出函数和导数: 大输入时 PowLU 的增长速度介于 SwiGLU 和三个变体之间, 三个变体彼此相近; PowLU 的导数大于三个变体. Fig. 9 比较训练 loss 与 SwiGLU 的差, PowLU 在参与比较的函数中 loss 最低, 论文据此认为 $\sqrt x$ 和 Sigmoid 两项有效. 三个改动各自的作用:
 
-- **分母里的 $+1$.** 去掉它, 指数 $1+m/x$ 在 $x\to0^+$ 时发散. 论文指出 $x^{1+m/x}$ 在 $(0,0.5]$ 上梯度几乎为 0. 代入 $x=0.5$, $m=3$ 可得 $0.5^{7}\approx0.0078$, 函数值本身已经很小. 加 1 后指数在原点有限, 等于 $1+m$.
-- **$\sqrt x$ 代替 $x$.** 指数 $m/(x+1)$ 衰减很快, $x=10$ 时只剩 0.27, 函数在中等输入上就近似线性了; $m/(\sqrt x+1)$ 在 $x=10$ 时还有 0.72, 保留了更宽的非线性区间.
-- **乘 $\sigma(x)$.** 让正半轴和负半轴在原点平滑衔接, 也让正半轴小输入处多一段弯曲. 没有它时, 正半轴就是纯幂函数.
+- **分母里的 $+1$. ** 去掉它, 指数 $1+m/x$ 在 $x\to0^+$ 时发散. 论文指出 $x^{1+m/x}$ 在 $(0,0.5]$ 上梯度几乎为 0. 代入 $x=0.5$, $m=3$ 可得 $0.5^{7}\approx0.0078$, 函数值本身已经很小. 加 1 后指数在原点有限, 等于 $1+m$.
+- **$\sqrt x$ 代替 $x$. ** 指数 $m/(x+1)$ 衰减很快, $x=10$ 时只剩 0.27, 函数在中等输入上就近似线性了; $m/(\sqrt x+1)$ 在 $x=10$ 时还有 0.72, 保留了更宽的非线性区间.
+- **乘 $\sigma(x)$. ** 让正半轴和负半轴在原点平滑衔接, 也让正半轴小输入处多一段弯曲. 没有它时, 正半轴就是纯幂函数.
 
 ---
 
@@ -129,7 +129,7 @@ $\ln x/\sqrt x\to0$, $\sigma(x)\to1$, 所以 $x\to+\infty$ 时 $\mathrm{PowLU}(x
 正半轴记 $t=\sqrt x$, 对 $\ln\mathrm{PowLU}(x)=\bigl(1+\tfrac{m}{t+1}\bigr)\ln x+\ln\sigma(x)$ 求导, 两边乘 $t^2(t+1)^2$ 整理可得: 导数为正当且仅当
 
 $$
-(t+1)^2+m\,\varphi(t)+t^2(t+1)^2\bigl(1-\sigma(t^2)\bigr)>0,\qquad
+(t+1)^2+m\, \varphi(t)+t^2(t+1)^2\bigl(1-\sigma(t^2)\bigr)>0, \qquad
 \varphi(t)=t+1-t\ln t
 \tag{5}
 $$
@@ -156,11 +156,11 @@ $$
 FFN 里两路输入不同. 记线性支路为 $x_1$, 门控支路为 $x_2$, PowLU 写成
 
 $$
-\mathrm{PowLU}(x_1,x_2)=x_1\odot f(x_2),\qquad
+\mathrm{PowLU}(x_1, x_2)=x_1\odot f(x_2), \qquad
 f(x_2)=
 \begin{cases}
-x_2^{m/(\sqrt{x_2}+1)}\,\sigma(x_2), & x_2>0\\
-x_2\,\sigma(x_2), & x_2\le0
+x_2^{m/(\sqrt{x_2}+1)}\, \sigma(x_2), & x_2>0\\
+x_2\, \sigma(x_2), & x_2\le0
 \end{cases}
 \tag{7}
 $$
@@ -179,7 +179,7 @@ $$
 $x_2\to+\infty$ 时 $x_2^{m/(\sqrt{x_2}+1)}\to1$, 门控趋于 1, 不是趋于无穷. 中间存在一个最大值. 对 $m\ln x_2/(\sqrt{x_2}+1)$ 求导并令其为 0, 记 $t=\sqrt{x_2}$, 得到 $t+1=t\ln t$, 也就是 $\varphi(t)=0$, 解恰好是第 2.5 节的 $t_0\approx3.59$. 把 $\ln t_0=(t_0+1)/t_0$ 代回, 幂次因子的最大值是
 
 $$
-\max_{x_2>0}\,x_2^{m/(\sqrt{x_2}+1)}=\exp\Bigl(\frac{2m}{t_0}\Bigr)\approx e^{0.557m}
+\max_{x_2>0}\, x_2^{m/(\sqrt{x_2}+1)}=\exp\Bigl(\frac{2m}{t_0}\Bigr)\approx e^{0.557m}
 \tag{9}
 $$
 
@@ -205,8 +205,8 @@ $$
 双支路形式下, 输出 $h=x_1 f(x_2)$ 对两路的偏导是
 
 $$
-\frac{\partial h}{\partial x_1}=f(x_2),\qquad
-\frac{\partial h}{\partial x_2}=x_1\,f'(x_2)
+\frac{\partial h}{\partial x_1}=f(x_2), \qquad
+\frac{\partial h}{\partial x_2}=x_1\, f'(x_2)
 \tag{10}
 $$
 
@@ -371,8 +371,8 @@ PowLU 12 项更高, SwiGLU 5 项 (MMLU-Pro, C-Eval, CMMLU, WinoGrande, GSM8K). 7
 
 论文 §4.3.1 的 Fig. 4 有四条曲线: BF16 SwiGLU 作基线, 以及 FP8 下的 SwiGLU, SwiGLU-Clip, PowLU. 观察到的现象:
 
-- loss spike 主要出现在 76,200 步之后. BF16 SwiGLU 的 loss 最低, 训练平稳.
-- FP8 SwiGLU-Clip 比 FP8 SwiGLU 推迟了 spike, 但在约 77,000 步也出现了.
+- loss spike 主要出现在 76, 200 步之后. BF16 SwiGLU 的 loss 最低, 训练平稳.
+- FP8 SwiGLU-Clip 比 FP8 SwiGLU 推迟了 spike, 但在约 77, 000 步也出现了.
 - FP8 PowLU 在图示区间内保持在约 1.32, 没有明显偏离.
 
 读这张图要注意协议. 论文对 BF16 曲线 loss 最低的解释有两条: 一是 BF16 精度比 FP8 高; 二是 SwiGLU-Clip 和 PowLU 两条曲线不是从头训练的, 而是先用 SwiGLU 训练一段, 再换成新激活, 经过一段 loss 恢复期, 所以 loss 偏高. 模型的具体规模论文只说是大规模模型. 所以四条曲线的绝对 loss 不能直接相比, 能读出的只是: 同在 FP8 下, SwiGLU 和 SwiGLU-Clip 出现了 spike, PowLU 没有. 硬截断把乘积限制在 56 以内仍然出现 spike, 说明问题不只在于最大值, 这与论文强调的「截断丢失信息」和「截断点外梯度为 0」相呼应; 论文没有对 spike 的成因做进一步的拆分实验.
@@ -433,11 +433,11 @@ def powlu_ffn(x, w_gate, w_up, w_down, m: float = 3.0):
 
 ## 参考文献
 
-1. Jiang, P., Feng, Y., Peng, C., Zhao, Q., Liu, J., Chen, K., Zhang, Z., & Zhou, J. (Ling Team, Ant Group). (2026, May 25). [PowLU: An Activation Function for Stable Pre-Training of LLMs](https://arxiv.org/abs/2605.25704). *arXiv:2605.25704*. 式 (1), §4.1.1, §4.3.1, §4.4.2, Table 1 至 Table 4, Fig. 2 至 Fig. 9, 附录单调性证明.
-2. Agarwal, S., et al. (2025). [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925). *arXiv:2508.10925*. 官方实现见 [gpt-oss model.py](https://github.com/openai/gpt-oss/blob/main/gpt_oss/torch/model.py), `swiglu_limit=7.0`, `alpha=1.702`.
-3. Ling Team. (2025). [Every Activation Boosted: Scaling General Reasoner to 1 Trillion Open Language Foundation](https://arxiv.org/abs/2510.22115). *arXiv:2510.22115*. Ling 2.0 结构, SwiGLU.
-4. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv:2002.05202*. SwiGLU 定义.
-5. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv:2607.24653*. SiTU-GLU.
+1. Jiang, P., Feng, Y., Peng, C., Zhao, Q., Liu, J., Chen, K., Zhang, Z., & Zhou, J. (Ling Team, Ant Group). (2026, May 25). [PowLU: An Activation Function for Stable Pre-Training of LLMs](https://arxiv.org/abs/2605.25704). *arXiv: 2605.25704*. 式 (1), §4.1.1, §4.3.1, §4.4.2, Table 1 至 Table 4, Fig. 2 至 Fig. 9, 附录单调性证明.
+2. Agarwal, S., et al. (2025). [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925). *arXiv: 2508.10925*. 官方实现见 [gpt-oss model.py](https://github.com/openai/gpt-oss/blob/main/gpt_oss/torch/model.py), `swiglu_limit=7.0`, `alpha=1.702`.
+3. Ling Team. (2025). [Every Activation Boosted: Scaling General Reasoner to 1 Trillion Open Language Foundation](https://arxiv.org/abs/2510.22115). *arXiv: 2510.22115*. Ling 2.0 结构, SwiGLU.
+4. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv: 2002.05202*. SwiGLU 定义.
+5. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv: 2607.24653*. SiTU-GLU.
 6. DeepSeek-AI. (2026). DeepSeek-V4 技术报告, 见本库 [DeepSeek-V4 原文整理](../../../../../model-library/03-模型家族/01-deepseek/deepseek-v4/deepseek-v4-bi.md). SwiGLU 截断阈值.
 7. Huang, T., et al. (2025). [SPAM: Spike-Aware Adam with Momentum Reset for Stable LLM Training](https://arxiv.org/abs/2501.06842). *ICLR*.
 

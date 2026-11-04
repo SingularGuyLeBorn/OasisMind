@@ -8,7 +8,7 @@ excerpt: "HC 把单流残差扩成 n 条可学习混合的流, 在 27B MoE 上�
 
 > 相关阅读: [2.1.3 残差连接](../2.1.3-残差连接.md) · [02 xHC](../02-xHC-Expanded-Hyper-Connections/02-xHC-Expanded-Hyper-Connections.md) · [03 Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · 相关模型: [GLM-5.3-Flash](../../../../../model-library/03-模型家族/13-glm/glm-5-3-flash/glm-5-3-flash-bi.md)
 
-Hyper-Connections (HC) 是 ByteDance 2024 年的工作 (arXiv:2409.19606), 把单条残差流扩成 $n$ 条可学习混合的流; mHC 是 DeepSeek 2025 年在 HC 之上的改进 (arXiv:2512.24880), 处理 HC 放大到 27B 时的训练失稳. 两篇围绕同一个问题: 残差连接除了恒等相加, 还能不能学出别的拓扑, 学了之后怎样保住恒等通路.
+Hyper-Connections (HC) 是 ByteDance 2024 年的工作 (arXiv: 2409.19606), 把单条残差流扩成 $n$ 条可学习混合的流; mHC 是 DeepSeek 2025 年在 HC 之上的改进 (arXiv: 2512.24880), 处理 HC 放大到 27B 时的训练失稳. 两篇围绕同一个问题: 残差连接除了恒等相加, 还能不能学出别的拓扑, 学了之后怎样保住恒等通路.
 
 ## 单流残差的两条限制
 
@@ -17,13 +17,13 @@ Hyper-Connections (HC) 是 ByteDance 2024 年的工作 (arXiv:2409.19606), 把�
 标准残差一层写成
 
 $$
-\mathbf{x}_{l+1}=\mathbf{x}_{l}+\mathcal{F}(\mathbf{x}_{l},\mathcal{W}_{l}) \tag{1}
+\mathbf{x}_{l+1}=\mathbf{x}_{l}+\mathcal{F}(\mathbf{x}_{l}, \mathcal{W}_{l}) \tag{1}
 $$
 
 沿深度递归展开 (mHC 论文式 (2)):
 
 $$
-\mathbf{x}_{L}=\mathbf{x}_{l}+\sum_{i=l}^{L-1}\mathcal{F}(\mathbf{x}_{i},\mathcal{W}_{i}) \tag{2}
+\mathbf{x}_{L}=\mathbf{x}_{l}+\sum_{i=l}^{L-1}\mathcal{F}(\mathbf{x}_{i}, \mathcal{W}_{i}) \tag{2}
 $$
 
 浅层的 $\mathbf{x}_{l}$ 不经任何可学矩阵就出现在深层 $\mathbf{x}_{L}$ 里. He 等人 2016 年的 *Identity Mappings in Deep Residual Networks* 把这条性质称为恒等映射: 某层学不好时可以让 $\mathcal{F}\to 0$ 退回恒等, 反向梯度 $\partial\mathbf{x}_L/\partial\mathbf{x}_l$ 里也始终有一项单位阵. 后面讨论的三种改法 (HC, mHC, xHC) 都以「这一项能否保住」作为稳定性的判据.
@@ -56,13 +56,13 @@ HC 论文在 OLMo-1B 上直接比较过其中两种 (HC Table 4): AltUp $\times 
 HC 把第 $k$ 层的输入写成超隐藏矩阵 $\mathbf{H}\in\mathbb{R}^{n\times d}$, 每行一条流 ($d$ 即 mHC 记号里的 $C$). 一层的连接由 $(n+1)\times(n+1)$ 的矩阵描述 (HC 论文式 (1)):
 
 $$
-\mathcal{HC}=\begin{pmatrix}\mathbf{0}_{1\times 1} & \mathbf{B}\\ \mathbf{A}_{m} & \mathbf{A}_{r}\end{pmatrix},\qquad \mathbf{B}\in\mathbb{R}^{1\times n},\ \mathbf{A}_{m}\in\mathbb{R}^{n\times 1},\ \mathbf{A}_{r}\in\mathbb{R}^{n\times n} \tag{4}
+\mathcal{HC}=\begin{pmatrix}\mathbf{0}_{1\times 1} & \mathbf{B}\\ \mathbf{A}_{m} & \mathbf{A}_{r}\end{pmatrix}, \qquad \mathbf{B}\in\mathbb{R}^{1\times n}, \ \mathbf{A}_{m}\in\mathbb{R}^{n\times 1}, \ \mathbf{A}_{r}\in\mathbb{R}^{n\times n} \tag{4}
 $$
 
 前向计算是 (HC 论文式 (2)):
 
 $$
-\hat{\mathbf{H}}=\mathbf{B}^{\top}\,\mathcal{T}\!\left(\mathbf{H}^{\top}\mathbf{A}_{m}\right)^{\top}+\mathbf{A}_{r}^{\top}\mathbf{H} \tag{5}
+\hat{\mathbf{H}}=\mathbf{B}^{\top}\, \mathcal{T}\! \left(\mathbf{H}^{\top}\mathbf{A}_{m}\right)^{\top}+\mathbf{A}_{r}^{\top}\mathbf{H} \tag{5}
 $$
 
 其中 $\mathcal{T}$ 是 Attention 或 FFN 子层. $\mathbf{A}_m$ 把 $n$ 条流加权成一份 $d$ 维输入交给子层; $\mathbf{B}$ 把子层输出按权重写回各流; $\mathbf{A}_r$ 让流与流直接交换. 论文把 $\mathbf{B}$ 和 $\mathbf{A}_m$ 合称深度连接 (depth-connections, 层输入与层输出之间), 把 $\mathbf{A}_r$ 称为宽度连接 (width-connections, 同一层内流与流之间).
@@ -75,10 +75,10 @@ $$
 
 $$
 \begin{aligned}
-\bar{\mathbf{H}}&=\mathrm{norm}(\mathbf{H}),\\
-\mathbf{B}(\mathbf{H})&=s_{\beta}\circ\tanh\!\left(\bar{\mathbf{H}}\mathbf{W}_{\beta}\right)^{\top}+\mathbf{B},\\
-\mathbf{A}_{m}(\mathbf{H})&=s_{\alpha}\circ\tanh\!\left(\bar{\mathbf{H}}\mathbf{W}_{m}\right)+\mathbf{A}_{m},\\
-\mathbf{A}_{r}(\mathbf{H})&=s_{\alpha}\circ\tanh\!\left(\bar{\mathbf{H}}\mathbf{W}_{r}\right)+\mathbf{A}_{r}
+\bar{\mathbf{H}}&=\mathrm{norm}(\mathbf{H}), \\
+\mathbf{B}(\mathbf{H})&=s_{\beta}\circ\tanh\! \left(\bar{\mathbf{H}}\mathbf{W}_{\beta}\right)^{\top}+\mathbf{B}, \\
+\mathbf{A}_{m}(\mathbf{H})&=s_{\alpha}\circ\tanh\! \left(\bar{\mathbf{H}}\mathbf{W}_{m}\right)+\mathbf{A}_{m}, \\
+\mathbf{A}_{r}(\mathbf{H})&=s_{\alpha}\circ\tanh\! \left(\bar{\mathbf{H}}\mathbf{W}_{r}\right)+\mathbf{A}_{r}
 \end{aligned} \tag{6}
 $$
 
@@ -91,7 +91,7 @@ $\mathbf{W}_{\beta},\mathbf{W}_{m}\in\mathbb{R}^{d\times 1}$, $\mathbf{W}_{r}\in
 mHC 把一层写成 (mHC 论文式 (3)):
 
 $$
-\mathbf{x}_{l+1}=\mathcal{H}_{l}^{\mathrm{res}}\mathbf{x}_{l}+\mathcal{H}_{l}^{\mathrm{post}\,\top}\mathcal{F}\!\bigl(\mathcal{H}_{l}^{\mathrm{pre}}\mathbf{x}_{l},\mathcal{W}_{l}\bigr) \tag{7}
+\mathbf{x}_{l+1}=\mathcal{H}_{l}^{\mathrm{res}}\mathbf{x}_{l}+\mathcal{H}_{l}^{\mathrm{post}\, \top}\mathcal{F}\! \bigl(\mathcal{H}_{l}^{\mathrm{pre}}\mathbf{x}_{l}, \mathcal{W}_{l}\bigr) \tag{7}
 $$
 
 | 映射 | 形状 | HC 记号 | 作用 |
@@ -136,7 +136,7 @@ $$
 把式 (7) 沿深度展开 (mHC 论文式 (4)):
 
 $$
-\mathbf{x}_{L}=\Biggl(\prod_{i=1}^{L-l}\mathcal{H}_{L-i}^{\mathrm{res}}\Biggr)\mathbf{x}_{l}+\sum_{i=l}^{L-1}\Biggl(\prod_{j=1}^{L-1-i}\mathcal{H}_{L-j}^{\mathrm{res}}\Biggr)\mathcal{H}_{i}^{\mathrm{post}\,\top}\mathcal{F}(\mathcal{H}_{i}^{\mathrm{pre}}\mathbf{x}_{i},\mathcal{W}_{i}) \tag{8}
+\mathbf{x}_{L}=\Biggl(\prod_{i=1}^{L-l}\mathcal{H}_{L-i}^{\mathrm{res}}\Biggr)\mathbf{x}_{l}+\sum_{i=l}^{L-1}\Biggl(\prod_{j=1}^{L-1-i}\mathcal{H}_{L-j}^{\mathrm{res}}\Biggr)\mathcal{H}_{i}^{\mathrm{post}\, \top}\mathcal{F}(\mathcal{H}_{i}^{\mathrm{pre}}\mathbf{x}_{i}, \mathcal{W}_{i}) \tag{8}
 $$
 
 对比式 (2), 浅层 $\mathbf{x}_l$ 前面的系数从单位阵变成了一串 $\mathcal{H}^{\mathrm{res}}$ 的乘积. HC 对 $\mathcal{H}^{\mathrm{res}}$ 不加约束 (动态项是 $\tanh$ 乘小门, 再加无约束的静态偏置, mHC 论文式 (5)), 乘积的行和与列和可以偏离 1, 并沿深度按指数累积.
@@ -165,7 +165,7 @@ FLOPs 几乎不变, 墙钟时间却会变. 残差状态从 $C$ 扩到 $nC$ 后, 
 mHC 要求 $\mathcal{H}^{\mathrm{res}}$ 落在双随机矩阵集合里 (mHC 论文式 (6)):
 
 $$
-\mathcal{M}^{\mathrm{res}}=\bigl\{\mathcal{H}\in\mathbb{R}^{n\times n}\mid\mathcal{H}\mathbf{1}_{n}=\mathbf{1}_{n},\ \mathbf{1}_{n}^{\top}\mathcal{H}=\mathbf{1}_{n}^{\top},\ \mathcal{H}\geqslant 0\bigr\} \tag{9}
+\mathcal{M}^{\mathrm{res}}=\bigl\{\mathcal{H}\in\mathbb{R}^{n\times n}\mid\mathcal{H}\mathbf{1}_{n}=\mathbf{1}_{n}, \ \mathbf{1}_{n}^{\top}\mathcal{H}=\mathbf{1}_{n}^{\top}, \ \mathcal{H}\geqslant 0\bigr\} \tag{9}
 $$
 
 这个集合叫 Birkhoff 多面体, 是全部 $n\times n$ 置换矩阵的凸包, 所以每个 $\mathcal{H}^{\mathrm{res}}$ 都可以看成若干种「流的重排」的加权平均. mHC 的出发点是: 多流结构下理想的恒等映射应当是一种守恒机制, 前向和反向时各流的平均信号强度保持不变; HC 的复合映射不保持特征的全局均值, 这才导致无界放大或衰减. 双随机约束带来三条性质:
@@ -184,9 +184,9 @@ HC 对隐状态的最终一维做 norm 再按流投影. mHC 先把 $\mathbf{x}_{
 
 $$
 \begin{aligned}
-\vec{\mathbf{x}}'_{l}&=\mathrm{RMSNorm}(\vec{\mathbf{x}}_{l}),\\
-\tilde{\mathcal{H}}^{\mathrm{pre}}_{l}&=\alpha^{\mathrm{pre}}_{l}\cdot(\vec{\mathbf{x}}'_{l}\varphi^{\mathrm{pre}}_{l})+\mathbf{b}^{\mathrm{pre}}_{l},\\
-\tilde{\mathcal{H}}^{\mathrm{post}}_{l}&=\alpha^{\mathrm{post}}_{l}\cdot(\vec{\mathbf{x}}'_{l}\varphi^{\mathrm{post}}_{l})+\mathbf{b}^{\mathrm{post}}_{l},\\
+\vec{\mathbf{x}}'_{l}&=\mathrm{RMSNorm}(\vec{\mathbf{x}}_{l}), \\
+\tilde{\mathcal{H}}^{\mathrm{pre}}_{l}&=\alpha^{\mathrm{pre}}_{l}\cdot(\vec{\mathbf{x}}'_{l}\varphi^{\mathrm{pre}}_{l})+\mathbf{b}^{\mathrm{pre}}_{l}, \\
+\tilde{\mathcal{H}}^{\mathrm{post}}_{l}&=\alpha^{\mathrm{post}}_{l}\cdot(\vec{\mathbf{x}}'_{l}\varphi^{\mathrm{post}}_{l})+\mathbf{b}^{\mathrm{post}}_{l}, \\
 \tilde{\mathcal{H}}^{\mathrm{res}}_{l}&=\alpha^{\mathrm{res}}_{l}\cdot\mathrm{mat}(\vec{\mathbf{x}}'_{l}\varphi^{\mathrm{res}}_{l})+\mathbf{b}^{\mathrm{res}}_{l}
 \end{aligned} \tag{10}
 $$
@@ -194,7 +194,7 @@ $$
 $\varphi^{\mathrm{pre}},\varphi^{\mathrm{post}}\in\mathbb{R}^{nC\times n}$, $\varphi^{\mathrm{res}}\in\mathbb{R}^{nC\times n^{2}}$, $\mathrm{mat}$ 把 $1\times n^2$ 还原成 $n\times n$. 门 $\alpha$ 初始化为 0.01, 训练初期系数几乎就是静态偏置. 然后投影 (mHC 论文式 (8)):
 
 $$
-\mathcal{H}^{\mathrm{pre}}_{l}=\sigma(\tilde{\mathcal{H}}^{\mathrm{pre}}_{l}),\qquad\mathcal{H}^{\mathrm{post}}_{l}=2\sigma(\tilde{\mathcal{H}}^{\mathrm{post}}_{l}),\qquad\mathcal{H}^{\mathrm{res}}_{l}=\mathrm{SinkhornKnopp}(\tilde{\mathcal{H}}^{\mathrm{res}}_{l}) \tag{11}
+\mathcal{H}^{\mathrm{pre}}_{l}=\sigma(\tilde{\mathcal{H}}^{\mathrm{pre}}_{l}), \qquad\mathcal{H}^{\mathrm{post}}_{l}=2\sigma(\tilde{\mathcal{H}}^{\mathrm{post}}_{l}), \qquad\mathcal{H}^{\mathrm{res}}_{l}=\mathrm{SinkhornKnopp}(\tilde{\mathcal{H}}^{\mathrm{res}}_{l}) \tag{11}
 $$
 
 读权重落在 $(0,1)$. 写权重落在 $(0,2)$, 动态项和偏置都为 0 时恰好是 1, 与初始化的 Pre-Norm 等价形式对齐, 同时保留写得更强的余地, 但有硬上界. 几个数值: $\tilde{\mathcal{H}}^{\mathrm{post}}=2$ 时写权重 $2\sigma(2)\approx1.76$, 为 $-2$ 时约 0.24, logit 再大也到不了 2.
@@ -222,7 +222,7 @@ mHC §4 的三项基础设施把 6.7% 的额外时间压出来.
 **选择性重计算**. 前向结束后丢掉 mHC 核的中间激活, 反向时只重跑 mHC 核 (不重跑 $\mathcal{F}$) 把它们算回来. mHC Table 3 列出每 token 的激活: 子层输出 $\mathcal{F}(\mathcal{H}^{\mathrm{pre}}_{l}\mathbf{x}_{l})$ ($C$ 个元素) 每层都存; 对连续 $L_r$ 层组成的块, 只存首层输入 $\mathbf{x}_{l_0}$ ($nC$ 个元素); 块内的 $\mathbf{x}_{l}$ ($nC$), $\mathcal{H}^{\mathrm{pre}}_{l}\mathbf{x}_{l}$ ($C$) 和它的 RMSNorm ($C$) 在反向时临时重算. 常驻部分是 $\lceil L/L_r\rceil$ 个块首状态, 临时部分是当前块的 $(n+2)C\times L_r$, 总量最小的块长是 (mHC 论文式 (20)):
 
 $$
-L_{r}^{*}=\arg\min_{L_{r}}\left[nC\left\lceil\frac{L}{L_{r}}\right\rceil+(n+2)C\,L_{r}\right]\approx\sqrt{\frac{nL}{n+2}} \tag{13}
+L_{r}^{*}=\arg\min_{L_{r}}\left[nC\left\lceil\frac{L}{L_{r}}\right\rceil+(n+2)C\, L_{r}\right]\approx\sqrt{\frac{nL}{n+2}} \tag{13}
 $$
 
 忽略取整时对 $L_r$ 求导, $-nCL/L_r^2+(n+2)C=0$, 就得到右边的近似. 代入 $n=4$, $L=60$ (30 层, 每层两个子层), $L_r^*\approx\sqrt{40}\approx 6.3$. 流水线并行要求重计算块不跨 stage 边界; mHC 观察到理论最优值通常与每个 stage 的层数接近, 于是直接让重计算边界与 stage 对齐. 每个 stage 的首个激活 $\mathbf{x}_{l_0}$ 本地已有缓存, 重计算因此不依赖流水线通信.
@@ -278,7 +278,7 @@ mHC 会在四种情况下失效或收益变小. 第一是 Sinkhorn-Knopp 迭代�
 | $n>1$, 系数固定, $\mathcal{H}^{\mathrm{res}}=I$ | 多流但不交换, 对应 mHC Table 1 的对照组 |
 | $n>1$, $\mathcal{H}^{\mathrm{res}}$ 不约束 | HC (SHC 或 DHC) |
 | $n>1$, $\mathcal{H}^{\mathrm{res}}$ 双随机 | mHC |
-| $n>1$, $\mathcal{H}^{\mathrm{res}}$ 换成其他约束集合 | mHC 结论部分提出的方向; Liu, Zhang 与 Li 2026 的谱球约束 HC (arXiv:2603.20896) 属于这一类 |
+| $n>1$, $\mathcal{H}^{\mathrm{res}}$ 换成其他约束集合 | mHC 结论部分提出的方向; Liu, Zhang 与 Li 2026 的谱球约束 HC (arXiv: 2603.20896) 属于这一类 |
 | $n$ 加大到 16, 写回稀疏, 读用时间维增强 | xHC |
 | 保留多流, 删掉 $\mathcal{H}^{\mathrm{res}}$, 读改逐元素门 | [Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) |
 
@@ -288,9 +288,9 @@ mHC 会在四种情况下失效或收益变小. 第一是 Sinkhorn-Knopp 迭代�
 
 **参考文献**
 
-1. [Zhu, D., et al. (2024). Hyper-Connections.](https://arxiv.org/abs/2409.19606) *arXiv:2409.19606*. 式 (1)(2)(10)-(19), Table 1/3/4/6, Figure 1/3, OLMo-7B 与 OLMoE-1B-7B 结果.
-2. [Xie, Z., et al. (2025). mHC: Manifold-Constrained Hyper-Connections.](https://arxiv.org/abs/2512.24880) *arXiv:2512.24880*. 式 (2)-(9)(20), Table 1/2/4/5, Figure 2/3/5-8, 6.7% 额外开销.
-3. [Zhang, X., et al. (2026). xHC: Expanded Hyper-Connections.](https://arxiv.org/abs/2607.14530) *arXiv:2607.14530*. 第 1 节 mHC 从 $N=4$ 到 16 的 loss 与 FLOPs.
+1. [Zhu, D., et al. (2024). Hyper-Connections.](https://arxiv.org/abs/2409.19606) *arXiv: 2409.19606*. 式 (1)(2)(10)-(19), Table 1/3/4/6, Figure 1/3, OLMo-7B 与 OLMoE-1B-7B 结果.
+2. [Xie, Z., et al. (2025). mHC: Manifold-Constrained Hyper-Connections.](https://arxiv.org/abs/2512.24880) *arXiv: 2512.24880*. 式 (2)-(9)(20), Table 1/2/4/5, Figure 2/3/5-8, 6.7% 额外开销.
+3. [Zhang, X., et al. (2026). xHC: Expanded Hyper-Connections.](https://arxiv.org/abs/2607.14530) *arXiv: 2607.14530*. 第 1 节 mHC 从 $N=4$ 到 16 的 loss 与 FLOPs.
 4. [zai-org. GLM-5.3-Flash config.json.](https://huggingface.co/zai-org/GLM-5.3-Flash/blob/main/config.json) Hugging Face.
 5. Sinkhorn, R., & Knopp, P. (1967). Concerning nonnegative matrices and doubly stochastic matrices. *Pacific Journal of Mathematics*, 21(2), 343-348.
 6. He, K., Zhang, X., Ren, S., & Sun, J. (2016). Identity Mappings in Deep Residual Networks. *ECCV*.

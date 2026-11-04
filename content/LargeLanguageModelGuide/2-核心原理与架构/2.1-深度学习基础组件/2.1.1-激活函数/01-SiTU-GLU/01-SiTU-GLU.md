@@ -24,15 +24,15 @@ Kimi K3 是 2.8T 总参数, 104B 激活的 MoE 模型, 每层 896 个路由专�
 K3 的报告用列向量记号, 本文沿用. 路由专家的输入是降维后的 $z\in\mathbb{R}^{\ell}$, $\ell=3584$. 用 SwiGLU 时, 一个专家计算
 
 $$
-E(z)=W_2\bigl[\mathrm{Swish}_1(W_gz)\odot W_uz\bigr],\qquad
-W_g,W_u\in\mathbb{R}^{3072\times3584},\;W_2\in\mathbb{R}^{3584\times3072}
+E(z)=W_2\bigl[\mathrm{Swish}_1(W_gz)\odot W_uz\bigr], \qquad
+W_g, W_u\in\mathbb{R}^{3072\times3584}, \; W_2\in\mathbb{R}^{3584\times3072}
 \tag{1}
 $$
 
 3072 是 Table 1 里的 MoE Hidden Dimension per Expert. 记 $g=W_gz$, $u=W_uz$, 中间张量的第 $i$ 个坐标是
 
 $$
-h_i=g_i\,\sigma(g_i)\,u_i
+h_i=g_i\, \sigma(g_i)\, u_i
 \tag{2}
 $$
 
@@ -61,9 +61,9 @@ $g$ 为正时 $g\,\sigma(g)\approx g$, 所以 $h_i\approx g_iu_i$, 两个输入�
 在 K3 之前, 大模型报告里的常见做法是直接截断. DeepSeek-V4 技术报告写的是: SwiGLU 的线性支路截到 $[-10,10]$, 门控支路的上界截到 10, 经验上能消除离群值, 稳住训练且不损伤效果. gpt-oss 官方实现里的 `swiglu` 函数是:
 
 $$
-\tilde g=\min(g,7),\qquad
-\tilde u=\mathrm{clip}(u,-7,7),\qquad
-h=\tilde g\,\sigma(1.702\,\tilde g)\,(\tilde u+1)
+\tilde g=\min(g, 7), \qquad
+\tilde u=\mathrm{clip}(u, -7, 7), \qquad
+h=\tilde g\, \sigma(1.702\, \tilde g)\, (\tilde u+1)
 \tag{3}
 $$
 
@@ -88,7 +88,7 @@ Pre-norm 结构里 FFN 的输入先过 RMSNorm, 路由支路的 $z$ 来自归一
 报告先定义一个光滑上界函数:
 
 $$
-\mathrm{softcap}(x,\beta)=\beta\tanh\Bigl(\frac{x}{\beta}\Bigr)
+\mathrm{softcap}(x, \beta)=\beta\tanh\Bigl(\frac{x}{\beta}\Bigr)
 \tag{4}
 $$
 
@@ -231,8 +231,8 @@ SwiGLU 的门控因子 $g\,\sigma(g)$ 的导数是 $\sigma(g)+g\,\sigma(g)(1-\si
 上界不只作用在前向. 对一个坐标 $h=a(g)\,c(u)$, 其中 $c(u)=25\tanh(u/25)$, 反向传播时
 
 $$
-\frac{\partial h}{\partial u}=a(g)\,\mathrm{sech}^2\Bigl(\frac{u}{25}\Bigr),\qquad
-\frac{\partial h}{\partial g}=a'(g)\,c(u)
+\frac{\partial h}{\partial u}=a(g)\, \mathrm{sech}^2\Bigl(\frac{u}{25}\Bigr), \qquad
+\frac{\partial h}{\partial g}=a'(g)\, c(u)
 \tag{9}
 $$
 
@@ -247,8 +247,8 @@ $$
 K3 的 MoE 层沿用 DeepSeekMoE 的共享专家加路由专家结构, 路由支路走 LatentMoE 的降维. 对输入 $x\in\mathbb{R}^d$, $d=7168$ (K3 报告式 (11)):
 
 $$
-u=\sum_{i\in\mathcal{T}_k(x)}p_i\,E_i^{\text{routed}}\bigl(W^{\downarrow}x\bigr),\qquad
-y=\sum_{j=1}^{N_s}E_j^{\text{shared}}(x)+W^{\uparrow}\,\mathrm{RMSNorm}(u)
+u=\sum_{i\in\mathcal{T}_k(x)}p_i\, E_i^{\text{routed}}\bigl(W^{\downarrow}x\bigr), \qquad
+y=\sum_{j=1}^{N_s}E_j^{\text{shared}}(x)+W^{\uparrow}\, \mathrm{RMSNorm}(u)
 \tag{10}
 $$
 
@@ -358,20 +358,20 @@ $W_g$ 与 $W_u$ 拼成一个矩阵做一次矩阵乘, 再切成两半, 这是 Sw
 
 ## 参考文献
 
-1. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv:2607.24653*. §2.3 式 (11), §2.3.2 式 (12), Fig. 4, Table 1, 附录 B 式 (18), (19); 后训练 MXFP4 / MXFP8 量化范围. 本库原文整理见 [Kimi K3](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md).
-2. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv:2002.05202*. SwiGLU 定义.
+1. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv: 2607.24653*. §2.3 式 (11), §2.3.2 式 (12), Fig. 4, Table 1, 附录 B 式 (18), (19); 后训练 MXFP4 / MXFP8 量化范围. 本库原文整理见 [Kimi K3](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md).
+2. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv: 2002.05202*. SwiGLU 定义.
 3. Dauphin, Y. N., Fan, A., Auli, M., & Grangier, D. (2017). [Language Modeling with Gated Convolutional Networks](https://arxiv.org/abs/1612.08083). *ICML*. GLU 定义.
-4. Elango, V., et al. (2026). [LatentMoE](https://arxiv.org/abs/2601.18089). *arXiv:2601.18089*. 路由支路降维.
-5. Dai, D., et al. (2024). [DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066). *arXiv:2401.06066*. 共享专家加路由专家结构.
+4. Elango, V., et al. (2026). [LatentMoE](https://arxiv.org/abs/2601.18089). *arXiv: 2601.18089*. 路由支路降维.
+5. Dai, D., et al. (2024). [DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066). *arXiv: 2401.06066*. 共享专家加路由专家结构.
 6. OpenAI. (2025). [gpt-oss 官方 PyTorch 实现](https://github.com/openai/gpt-oss/blob/main/gpt_oss/torch/model.py). `swiglu` 函数, `limit=7.0`, `alpha=1.702`.
 7. DeepSeek-AI. (2026). DeepSeek-V4 技术报告, 见本库 [DeepSeek-V4 原文整理](../../../../../model-library/03-模型家族/01-deepseek/deepseek-v4/deepseek-v4-bi.md). SwiGLU 截断.
-8. Jiang, P., et al. (Ling Team). (2026). [PowLU: An Activation Function for Stable Pre-Training of LLMs](https://arxiv.org/abs/2605.25704). *arXiv:2605.25704*.
-9. Rouhani, B. D., et al. (2023). [Microscaling Data Formats for Deep Learning](https://arxiv.org/abs/2310.10537). *arXiv:2310.10537*. MX 格式的 32 元素块与共享缩放因子.
-10. Gemma Team. (2024). [Gemma 2: Improving Open Language Models at a Practical Size](https://arxiv.org/abs/2408.00118). *arXiv:2408.00118*. logit soft-capping.
-11. Kimi Team. (2025). [Kimi K2: Open Agentic Intelligence](https://arxiv.org/abs/2507.20534). *arXiv:2507.20534*. MuonClip 与 QK-Clip.
-12. OpenAI. (2025). [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925). *arXiv:2508.10925*. SwiGLU 带截断与残差连接.
+8. Jiang, P., et al. (Ling Team). (2026). [PowLU: An Activation Function for Stable Pre-Training of LLMs](https://arxiv.org/abs/2605.25704). *arXiv: 2605.25704*.
+9. Rouhani, B. D., et al. (2023). [Microscaling Data Formats for Deep Learning](https://arxiv.org/abs/2310.10537). *arXiv: 2310.10537*. MX 格式的 32 元素块与共享缩放因子.
+10. Gemma Team. (2024). [Gemma 2: Improving Open Language Models at a Practical Size](https://arxiv.org/abs/2408.00118). *arXiv: 2408.00118*. logit soft-capping.
+11. Kimi Team. (2025). [Kimi K2: Open Agentic Intelligence](https://arxiv.org/abs/2507.20534). *arXiv: 2507.20534*. MuonClip 与 QK-Clip.
+12. OpenAI. (2025). [gpt-oss-120b & gpt-oss-20b Model Card](https://arxiv.org/abs/2508.10925). *arXiv: 2508.10925*. SwiGLU 带截断与残差连接.
 13. xAI. (2024). [Grok-1 开源代码](https://github.com/xai-org/grok-1/blob/main/model.py). 注意力 logits 的 $30\tanh(x/30)$.
-14. Gemma Team. (2025). [Gemma 3 Technical Report](https://arxiv.org/abs/2503.19786). *arXiv:2503.19786*. 以 QK-norm 取代 soft-capping.
+14. Gemma Team. (2025). [Gemma 3 Technical Report](https://arxiv.org/abs/2503.19786). *arXiv: 2503.19786*. 以 QK-norm 取代 soft-capping.
 
 ---
 

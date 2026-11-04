@@ -19,9 +19,9 @@ Ziegler, Stiennon, Ouyang 等人的 RLHF 流程分三段. 第一段在下游任�
 $$
 p^*(y_1\succ y_2\mid x)
 =
-\frac{\exp\bigl(r^*(x,y_1)\bigr)}{\exp\bigl(r^*(x,y_1)\bigr)+\exp\bigl(r^*(x,y_2)\bigr)}
+\frac{\exp\bigl(r^*(x, y_1)\bigr)}{\exp\bigl(r^*(x, y_1)\bigr)+\exp\bigl(r^*(x, y_2)\bigr)}
 =
-\sigma\bigl(r^*(x,y_1)-r^*(x,y_2)\bigr).
+\sigma\bigl(r^*(x, y_1)-r^*(x, y_2)\bigr).
 \tag{1}
 $$
 
@@ -32,10 +32,10 @@ $$
 给定静态比较集 $\mathcal{D}=\{x^{(i)},y_w^{(i)},y_l^{(i)}\}_{i=1}^{N}$, 奖励模型按二元分类的负对数似然训练:
 
 $$
-\mathcal{L}_R(r_\phi,\mathcal{D})
+\mathcal{L}_R(r_\phi, \mathcal{D})
 =
--\mathbb{E}_{(x,y_w,y_l)\sim\mathcal{D}}
-\bigl[\log\sigma\bigl(r_\phi(x,y_w)-r_\phi(x,y_l)\bigr)\bigr].
+-\mathbb{E}_{(x, y_w, y_l)\sim\mathcal{D}}
+\bigl[\log\sigma\bigl(r_\phi(x, y_w)-r_\phi(x, y_l)\bigr)\bigr].
 \tag{2}
 $$
 
@@ -47,10 +47,10 @@ $$
 
 $$
 \max_{\pi_\theta}\;
-\mathbb{E}_{x\sim\mathcal{D},\,y\sim\pi_\theta(y\mid x)}
-\bigl[r_\phi(x,y)\bigr]
+\mathbb{E}_{x\sim\mathcal{D}, \, y\sim\pi_\theta(y\mid x)}
+\bigl[r_\phi(x, y)\bigr]
 -
-\beta\,\mathbb{D}_{\mathrm{KL}}\bigl[\pi_\theta(y\mid x)\,\Vert\,\pi_{\mathrm{ref}}(y\mid x)\bigr].
+\beta\, \mathbb{D}_{\mathrm{KL}}\bigl[\pi_\theta(y\mid x)\, \Vert\, \pi_{\mathrm{ref}}(y\mid x)\bigr].
 \tag{3}
 $$
 
@@ -78,16 +78,16 @@ DPO 保留式 (3) 这个目标, 改的是奖励的参数化方式. 奖励改由�
 
 $$
 \begin{aligned}
-&\max_\pi\;\mathbb{E}_{y\sim\pi}\bigl[r(x,y)\bigr]-\beta\,\mathbb{D}_{\mathrm{KL}}\bigl[\pi\Vert\pi_{\mathrm{ref}}\bigr]\\
-=\;&\min_\pi\;\mathbb{E}_{y\sim\pi}\Bigl[\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\frac{1}{\beta}r(x,y)\Bigr]\\
-=\;&\min_\pi\;\mathbb{E}_{y\sim\pi}\Biggl[\log\frac{\pi(y\mid x)}{\frac{1}{Z(x)}\pi_{\mathrm{ref}}(y\mid x)\exp\bigl(\frac{1}{\beta}r(x,y)\bigr)}-\log Z(x)\Biggr].
+&\max_\pi\; \mathbb{E}_{y\sim\pi}\bigl[r(x, y)\bigr]-\beta\, \mathbb{D}_{\mathrm{KL}}\bigl[\pi\Vert\pi_{\mathrm{ref}}\bigr]\\
+=\; &\min_\pi\; \mathbb{E}_{y\sim\pi}\Bigl[\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\frac{1}{\beta}r(x, y)\Bigr]\\
+=\; &\min_\pi\; \mathbb{E}_{y\sim\pi}\Biggl[\log\frac{\pi(y\mid x)}{\frac{1}{Z(x)}\pi_{\mathrm{ref}}(y\mid x)\exp\bigl(\frac{1}{\beta}r(x, y)\bigr)}-\log Z(x)\Biggr].
 \end{aligned}
 $$
 
 第二行是把整个式子除以 $-\beta$, 最大化变成最小化. 第三行在分母里乘了 $1/Z(x)$, 再在外面减掉 $\log Z(x)$ 补回来. 只要 $Z(x)$ 选成
 
 $$
-Z(x)=\sum_y \pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r(x,y)\Bigr),
+Z(x)=\sum_y \pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y)\Bigr),
 $$
 
 分母就是一个合法的概率分布, 记作 $\pi^*$. 这时目标变成 $\mathbb{D}_{\mathrm{KL}}(\pi\Vert\pi^*)-\log Z(x)$. $Z(x)$ 与正在优化的 $\pi$ 无关, KL 散度非负, 且只在两个分布相等时取 0 (Gibbs 不等式). 所以最优解是
@@ -97,7 +97,7 @@ $$
 =
 \frac{1}{Z(x)}\,
 \pi_{\mathrm{ref}}(y\mid x)
-\exp\Bigl(\frac{1}{\beta}r(x,y)\Bigr).
+\exp\Bigl(\frac{1}{\beta}r(x, y)\Bigr).
 \tag{4}
 $$
 
@@ -120,7 +120,7 @@ $$
 对式 (4) 两边取对数并移项:
 
 $$
-r(x,y)
+r(x, y)
 =
 \beta\log\frac{\pi_r(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
 +
@@ -154,7 +154,7 @@ $$
 训练时用可训的 $\pi_\theta$ 代替未知的 $\pi^*$, 隐式奖励定义为
 
 $$
-\hat r_\theta(x,y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)},
+\hat r_\theta(x, y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)},
 $$
 
 其中没有 $Z(x)$. 去掉 $Z(x)$ 为什么合法, 论文 §5.1 用等价类说明. 若 $r'(x,y)=r(x,y)+f(x)$, 则两者诱导的 Bradley-Terry 偏好分布相同 (Lemma 1), 在式 (3) 下的最优策略也相同 (Lemma 2). Theorem 1 进一步证明: 在 $\pi_{\mathrm{ref}}(y\mid x)>0$, $\beta>0$ 的条件下, 与 Plackett-Luce (含 Bradley-Terry) 模型相容的每个奖励等价类, 都能用 $r(x,y)=\beta\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}$ 表示, 其中 $\pi$ 是某个合法分布.
@@ -162,7 +162,7 @@ $$
 证明的构造是投影
 
 $$
-f(r;\pi_{\mathrm{ref}},\beta)(x,y)=r(x,y)-\beta\log\sum_{y'}\pi_{\mathrm{ref}}(y'\mid x)\exp\Bigl(\frac{1}{\beta}r(x,y')\Bigr),
+f(r; \pi_{\mathrm{ref}}, \beta)(x, y)=r(x, y)-\beta\log\sum_{y'}\pi_{\mathrm{ref}}(y'\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y')\Bigr),
 $$
 
 也就是把 $\beta\log Z(x)$ 从奖励里减掉. 减掉之后, $\pi_{\mathrm{ref}}\exp(f/\beta)$ 对 $y$ 的和恰好是 1. 论文的 Proposition 1 补充了唯一性: 每个等价类里只有一个奖励能写成这种对数比形式. 所以 DPO 并没有损失表达能力, 它只是在每个等价类里挑出满足「对应策略是合法分布」的那一个代表.
@@ -188,9 +188,9 @@ $$
 式 (6) 已经是「人更喜欢 $y_w$」的概率, 参数只在 $\pi_\theta$ 和冻结的 $\pi_{\mathrm{ref}}$ 上. 对它做最大似然, 取负对数:
 
 $$
-\mathcal{L}_{\mathrm{DPO}}(\pi_\theta;\pi_{\mathrm{ref}})
+\mathcal{L}_{\mathrm{DPO}}(\pi_\theta; \pi_{\mathrm{ref}})
 =
--\mathbb{E}_{(x,y_w,y_l)\sim\mathcal{D}}
+-\mathbb{E}_{(x, y_w, y_l)\sim\mathcal{D}}
 \Biggl[
 \log\sigma
 \Biggl(
@@ -206,7 +206,7 @@ $$
 
 训练是离线的二元分类. batch 里每条样本都是标好的三元组, 训练过程中不从当前策略采样. $\sigma$ 的自变量是两条回答的隐式奖励差. 差越大, $\sigma$ 越接近 1, 这条样本的损失越接近 0. 差为负时, 隐式奖励把输赢排反了, 损失接近 $-\log\sigma$(大负数), 梯度也大.
 
-式 (7) 里需要手动设定的只有 $\beta$. 它来自式 (3), 含义和 RLHF 中的 KL 系数相同. 论文附录 B 的默认设置是 $\beta=0.1$, batch size 64, RMSprop 优化器, 学习率 $1\times10^{-6}$, 前 150 步线性 warmup. TL;DR 摘要实验把 $\beta$ 改成 0.5, 其他不变. 论文说明几乎没有调超参, 因此 TL;DR 上的结果可能低估了 DPO. IMDb 实验扫过 $\beta\in\{0.05,0.1,1,5\}$. $\beta$ 增大, 策略更难离开 $\pi_{\mathrm{ref}}$; 减小, 策略更敢拉大偏好差.
+式 (7) 里需要手动设定的只有 $\beta$. 它来自式 (3), 含义和 RLHF 中的 KL 系数相同. 论文附录 B 的默认设置是 $\beta=0.1$, batch size 64, RMSprop 优化器, 学习率 $1\times10^{-6}$, 前 150 步线性 warmup. TL; DR 摘要实验把 $\beta$ 改成 0.5, 其他不变. 论文说明几乎没有调超参, 因此 TL; DR 上的结果可能低估了 DPO. IMDb 实验扫过 $\beta\in\{0.05,0.1,1,5\}$. $\beta$ 增大, 策略更难离开 $\pi_{\mathrm{ref}}$; 减小, 策略更敢拉大偏好差.
 
 **参考模型的选择**
 
@@ -221,9 +221,9 @@ $$
 $$
 \nabla_\theta\mathcal{L}_{\mathrm{DPO}}
 =
--\beta\,\mathbb{E}_{(x,y_w,y_l)\sim\mathcal{D}}
+-\beta\, \mathbb{E}_{(x, y_w, y_l)\sim\mathcal{D}}
 \Bigl[
-\sigma\bigl(\hat r_\theta(x,y_l)-\hat r_\theta(x,y_w)\bigr)
+\sigma\bigl(\hat r_\theta(x, y_l)-\hat r_\theta(x, y_w)\bigr)
 \bigl(
 \nabla_\theta\log\pi_\theta(y_w\mid x)
 -
@@ -237,14 +237,14 @@ $$
 
 权重的大小可以手算. 设 $\beta=0.1$. 若 $\log(\pi_\theta/\pi_{\mathrm{ref}})$ 在 $y_w$ 上是 $2.0$, 在 $y_l$ 上是 $0$, 则 $\hat r_w=0.20$, $\hat r_l=0$, 权重 $\sigma(-0.20)\approx0.45$. 若排反, $\hat r_w=0$, $\hat r_l=0.40$, 权重 $\sigma(0.40)\approx0.60$, 更新更重. 若已经拉开到 $\hat r_w=2$, $\hat r_l=0$, 权重 $\sigma(-2)\approx0.12$, 更新很轻. 三种情况的梯度方向一样, 大小相差五倍.
 
-这个权重不能省. 把 $\sigma$ 权重拿掉, 就是 Unlikelihood 训练: 最大化 $\log\pi(y_w)$, 同时最小化 $\log\pi(y_l)$, 后者可以乘一个系数 $\alpha\in[0,1]$. 论文在 IMDb 情感任务上还保留了它, 在摘要和对话任务上不再报告, 因为它生成的是无意义文本. 附录 Table 3 给了两条温度 1.0 下的 TL;DR 样本, 摘要都退化成 `when when when` 一类的重复. 论文的解释是: 不加约束地压低 $y_l$ 的似然会破坏语言模型. 式 (8) 的权重让已经排对的样本停下来, 防止 $y_l$ 的似然被一直往下压.
+这个权重不能省. 把 $\sigma$ 权重拿掉, 就是 Unlikelihood 训练: 最大化 $\log\pi(y_w)$, 同时最小化 $\log\pi(y_l)$, 后者可以乘一个系数 $\alpha\in[0,1]$. 论文在 IMDb 情感任务上还保留了它, 在摘要和对话任务上不再报告, 因为它生成的是无意义文本. 附录 Table 3 给了两条温度 1.0 下的 TL; DR 样本, 摘要都退化成 `when when when` 一类的重复. 论文的解释是: 不加约束地压低 $y_l$ 的似然会破坏语言模型. 式 (8) 的权重让已经排对的样本停下来, 防止 $y_l$ 的似然被一直往下压.
 
 ### 用同一套参数化看 PPO 的不稳定
 
 论文 §5.2 把同样的分析用在 PPO 上. 从 control as inference 的角度, RL 阶段相当于最小化 $\mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi^*]$, 展开后目标里会出现
 
 $$
-r_\phi(x,y)-\beta\log\sum_y\pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r_\phi(x,y)\Bigr)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}.
+r_\phi(x, y)-\beta\log\sum_y\pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r_\phi(x, y)\Bigr)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}.
 $$
 
 中间那一项是参考策略在奖励 $r_\phi$ 下的 soft value. 它不改变最优解, 但去掉它, 策略梯度的方差会变大. 以往的做法是学一个价值函数, 或者用人类回答的奖励当单样本基线, 去近似这一项. DPO 选出的奖励表示已经满足配分函数为 1, 所以不需要额外的基线.
@@ -261,7 +261,7 @@ $$
 
 结果 (Figure 2 左): DPO 的奖励-KL 前沿在所有方法之上, 连能直接看到真实奖励的 PPO-GT 也在它下面. 两者优化的是同一个式 (3), 差别在于优化效率.
 
-**TL;DR 摘要: 胜率与温度**
+**TL; DR 摘要: 胜率与温度**
 
 数据是 Reddit 帖子和 Stiennon 等人标注的摘要偏好. SFT 模型是 CarperAI 基于 GPT-J 训的 `openai_summarize_tldr_sft`, DPO, PPO, Preferred-FT 都从它出发. 偏好数据由另一个训练方式相近的 SFT 模型采样生成, 所以这里的数据并非当前模型的在线样本. 在测试集上, 用 GPT-4 对比模型摘要和人写的参考摘要, 统计胜率, 采样温度从 0.0 扫到 1.0.
 
@@ -273,10 +273,10 @@ $$
 
 **分布外: CNN/DailyMail**
 
-把 TL;DR 上训好的 DPO 和 PPO 直接用在 CNN/DailyMail 新闻上, 提示词里的 forum post 换成 news article, 用 GPT-4 对比数据集自带的参考摘要. 温度取 TL;DR 上表现最好的 0 和 0.25 (Table 1):
+把 TL; DR 上训好的 DPO 和 PPO 直接用在 CNN/DailyMail 新闻上, 提示词里的 forum post 换成 news article, 用 GPT-4 对比数据集自带的参考摘要. 温度取 TL; DR 上表现最好的 0 和 0.25 (Table 1):
 
 | 算法 | 温度 0 | 温度 0.25 |
-|------|------:|---------:|
+|------|------: |---------: |
 | DPO | 0.36 | 0.31 |
 | PPO | 0.26 | 0.23 |
 
@@ -295,7 +295,7 @@ Anthropic Helpful and Harmless 数据集有 170k 段人机对话, 每段末尾�
 为了验证 GPT-4 胜率的可信度, 论文做了人工评测 (Table 2). 三组对比都以温度 0 的 PPO 为对手: 温度 0.25 的 DPO, 温度 0.25 的 SFT, 温度 1.0 的 PPO. GPT-4 用了两套提示: (S) 只问哪条摘要更好地概括了要点; (C) 额外要求简洁. 评测者是 25 名志愿者, 每人评 25 条, 来自斯坦福 STEM 专业.
 
 | | DPO | SFT | PPO-1 |
-|--|----:|----:|------:|
+|--|----: |----: |------: |
 | 评分数 $N$ | 272 | 122 | 199 |
 | GPT-4 (S) 胜率 % | 47 | 27 | 13 |
 | GPT-4 (C) 胜率 % | 54 | 32 | 12 |
@@ -364,19 +364,19 @@ PPO 和组相对的 GRPO 都需要在线采样, 见 [04-PPO](../../../4.4-强化
 
 ### 失效模式
 
-**离线数据与策略的分布偏移.** 式 (7) 只在 $\mathcal{D}$ 上算, 而 $\mathcal{D}$ 一般来自别的模型. 训练推进后, 当前策略生成的回答越来越偏离数据分布, 损失在这部分区域没有约束. 用 chosen 做 SFT 来构造参考模型只能缓解, 不能消除. 在线变体 (OAIF, Self-Rewarding) 针对的就是这个问题.
+**离线数据与策略的分布偏移. ** 式 (7) 只在 $\mathcal{D}$ 上算, 而 $\mathcal{D}$ 一般来自别的模型. 训练推进后, 当前策略生成的回答越来越偏离数据分布, 损失在这部分区域没有约束. 用 chosen 做 SFT 来构造参考模型只能缓解, 不能消除. 在线变体 (OAIF, Self-Rewarding) 针对的就是这个问题.
 
-**小 $\beta$ 下的过度优化.** 第 5.3 节的计算表明, 要把损失压低, 对数比的差需要不断拉大. 偏好数据中输赢接近确定时, 损失的最优解会把 $\pi_\theta(y_l)$ 压向 0, KL 约束的作用变弱. 论文在讨论中提到 Figure 3 右侧训练后期胜率略有下降, 是否属于过度优化留作未来工作.
+**小 $\beta$ 下的过度优化. ** 第 5.3 节的计算表明, 要把损失压低, 对数比的差需要不断拉大. 偏好数据中输赢接近确定时, 损失的最优解会把 $\pi_\theta(y_l)$ 压向 0, KL 约束的作用变弱. 论文在讨论中提到 Figure 3 右侧训练后期胜率略有下降, 是否属于过度优化留作未来工作.
 
-**标签噪声.** Bradley-Terry 假设偏好由潜在奖励差决定. 标签反了, 式 (7) 照样学, 而且排错的样本权重最大. 两条回答质量相近的偏好对, 标签本身随机性很强, 对训练的贡献主要是噪声.
+**标签噪声. ** Bradley-Terry 假设偏好由潜在奖励差决定. 标签反了, 式 (7) 照样学, 而且排错的样本权重最大. 两条回答质量相近的偏好对, 标签本身随机性很强, 对训练的贡献主要是噪声.
 
-**生成长度变化.** DPO 的隐式奖励是整条序列对数概率之差, 没有对长度做归一化. 后续工作报告过 DPO 训练后回答变长的现象, SimPO 在 UltraFeedback 上量化了隐式奖励排序和平均对数似然排序之间的错位, 数字见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
+**生成长度变化. ** DPO 的隐式奖励是整条序列对数概率之差, 没有对长度做归一化. 后续工作报告过 DPO 训练后回答变长的现象, SimPO 在 UltraFeedback 上量化了隐式奖励排序和平均对数似然排序之间的错位, 数字见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
 
-**评测代理的偏差.** GPT-4 胜率随提示词变化, (S) 和 (C) 两套提示得到的胜率相差 7 个百分点 (DPO 列 47 对 54). 第 4.5 节的 7 加 2 例子说明裁判也会判错事实.
+**评测代理的偏差. ** GPT-4 胜率随提示词变化, (S) 和 (C) 两套提示得到的胜率相差 7 个百分点 (DPO 列 47 对 54). 第 4.5 节的 7 加 2 例子说明裁判也会判错事实.
 
-**没有在线探索.** 训练中不采样, 需要试错才能学到的能力 (多步推理, 可验证奖励的任务) 更适合 PPO 或 GRPO 一类在线方法.
+**没有在线探索. ** 训练中不采样, 需要试错才能学到的能力 (多步推理, 可验证奖励的任务) 更适合 PPO 或 GRPO 一类在线方法.
 
-**实验规模.** 论文实验最大到 6B (GPT-J 与 Pythia), 作者在结论里把扩展到更大模型列为未来工作.
+**实验规模. ** 论文实验最大到 6B (GPT-J 与 Pythia), 作者在结论里把扩展到更大模型列为未来工作.
 
 **参考文献**
 

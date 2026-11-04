@@ -27,7 +27,7 @@ PPO 的优化信号是优势, 即某个状态动作比价值网络估出的基�
 训练时每条 $x$ 有 $k$ 条回答 $y_i$, 由采样策略 $\rho_i$ 生成, $1\le i\le k$. $\rho_i$ 没有限制: 可以是初始模型 $\rho$, 可以是正在学的 $\pi$, 可以是 ChatGPT, GPT-4, 也可以是人写的好坏回答, 训练中途还可以换. 奖励函数给每条回答一个分数 $r_i=R(x,y_i)$. 模型 $\pi$ 自己给每条回答的分数是论文式 (1):
 
 $$
-p_i=\frac{\sum_t\log P_\pi(y_{i,t}|x,y_{i,<t})}{\|y_i\|} \tag{1}
+p_i=\frac{\sum_t\log P_\pi(y_{i, t}|x, y_{i, <t})}{\|y_i\|} \tag{1}
 $$
 
 分子是整条回答逐 token 的条件对数概率之和, 分母 $\|y_i\|$ 是回答长度. 式 (1) 里只有当前模型, 没有参考模型, 也没有温度系数.
@@ -43,7 +43,7 @@ $$
 目标是让 $\pi$ 给更好的回答更大的 $p$, 给更差的回答更小的 $p$. 受 BRIO (Liu 等 2022) 启发, 论文用排序损失, 式 (2):
 
 $$
-L_{\mathrm{rank}}=\sum_{r_i<r_j}\max(0,p_i-p_j) \tag{2}
+L_{\mathrm{rank}}=\sum_{r_i<r_j}\max(0, p_i-p_j) \tag{2}
 $$
 
 求和遍历所有按奖励 $i$ 比 $j$ 差的对. 希望 $p_i<p_j$; 若差回答的 $p_i$ 反而更高, 罚 $p_i-p_j$. 排对的对贡献 0.
@@ -59,7 +59,7 @@ i'=\arg\max_i r_i \tag{3}
 $$
 
 $$
-L_{\mathrm{ft}}=-\sum_t\log P_\pi(y_{i',t}|x,y_{i',<t}) \tag{4}
+L_{\mathrm{ft}}=-\sum_t\log P_\pi(y_{i', t}|x, y_{i', <t}) \tag{4}
 $$
 
 总损失是两项不加权的和, 式 (5):
@@ -75,7 +75,7 @@ BRIO 建议给排序项乘 10 或 100, 论文在预实验里试过, 效果更差
 把式 (1) 代入式 (2), 对一对排反的回答 ($r_i<r_j$ 且 $p_i>p_j$) 求梯度:
 
 $$
-\nabla_\theta\max(0,p_i-p_j)=\frac{1}{\|y_i\|}\sum_t\nabla_\theta\log P_\pi(y_{i,t}|\cdot)-\frac{1}{\|y_j\|}\sum_t\nabla_\theta\log P_\pi(y_{j,t}|\cdot) \tag{6}
+\nabla_\theta\max(0, p_i-p_j)=\frac{1}{\|y_i\|}\sum_t\nabla_\theta\log P_\pi(y_{i, t}|\cdot)-\frac{1}{\|y_j\|}\sum_t\nabla_\theta\log P_\pi(y_{j, t}|\cdot) \tag{6}
 $$
 
 式 (6) 说明三件事. 第一, 下降方向压低差回答每个 token 的对数概率, 抬高好回答的, 每个 token 的权重是 $1/\|y\|$, 长回答单个 token 分到的梯度小. 第二, 权重只有 0 和 1 两档: 排对了就停, 排反了不论差多少, 系数都是 1. 第三, 一条回答可能出现在多个对里, 第三名要同时低于第一名, 高于第四名, 它的梯度是所在各对之和. $k$ 条回答最多 $\binom{k}{2}$ 对, $k=6$ 时 15 对.
@@ -85,7 +85,7 @@ $L_{\mathrm{ft}}$ 的梯度不除长度, 每个 token 权重为 1, 只落在第�
 手算一组数. 设 $k=3$, 奖励 $r=(1.0,0.2,0.8)$, 顺序是 $r_2<r_3<r_1$; 分数 $p=(-0.80,-0.50,-0.90)$.
 
 | 对 | 条件 | $p_i-p_j$ | hinge |
-|----|------|----------:|------:|
+|----|------|----------: |------: |
 | $(2,1)$ | $r_2<r_1$ | $-0.50-(-0.80)=0.30$ | $0.30$ |
 | $(2,3)$ | $r_2<r_3$ | $-0.50-(-0.90)=0.40$ | $0.40$ |
 | $(3,1)$ | $r_3<r_1$ | $-0.90-(-0.80)=-0.10$ | $0$ |
@@ -112,7 +112,7 @@ $L_{\mathrm{rank}}=0.70$. $y_3$ 的分数已经低于 $y_1$, 这一对不更新.
 **和 PPO**. PPO 最大化 $\mathbb{E}_{x\sim\mathcal{D},y\sim\pi(\cdot|x)}[R(x,y)]$, 为了不让策略离初始模型太远, 奖励改写成
 
 $$
-\tilde R(x,y)=R(x,y)-\beta\log\frac{\pi(y|x)}{\rho(y|x)} \tag{7}
+\tilde R(x, y)=R(x, y)-\beta\log\frac{\pi(y|x)}{\rho(y|x)} \tag{7}
 $$
 
 $\beta$ 固定 (InstructGPT) 或动态调整 (Ziegler 等). 论文列了四点差别: PPO 用 $\pi$ 采样, RRHF 用任意 $\rho_i$; PPO 在训练中采样, RRHF 在训练前采样, 式 (7) 的 KL 项因此用不上; PPO 优化奖励的绝对值, RRHF 只用不同回答之间奖励的比较, 论文认为后者更容易学; PPO 需要价值模型给出基线, RRHF 在采样回答之间比较.
@@ -160,7 +160,7 @@ PPO 基线建成逐 token 的马尔可夫决策过程: 动作是第 $t$ 步生�
 Table 2:
 
 | $\rho$ | 设定 | PPL | 奖励 |
-|--------|------|----:|-----:|
+|--------|------|----: |-----: |
 | 数据集好回答 | 不训练 | 21.46 | $-1.24$ |
 | 数据集坏回答 | 不训练 | 121.29 | $-1.48$ |
 | LLaMA | 不训练 | 20.78 | $-1.89$ |
@@ -184,7 +184,7 @@ Alpaca-RRHF-DP 的 $-1.03$ 是三次运行 ($-1.01$, $-1.02$, $-1.05$) 的平均
 代理奖励模型和人的偏好可能不一致, 论文另做了人评, 三组都从 Alpaca 出发. Table 3:
 
 | A | B | 胜 | 平 | 负 |
-|---|---|--:|--:|--:|
+|---|---|--: |--: |--: |
 | RRHF-DP | 数据集好回答 | 59 | 30 | 11 |
 | RRHF-DP | PPO | 27 | 48 | 25 |
 | RRHF-DP | RRHF-IP-2 | 0 | 90 | 10 |
@@ -198,7 +198,7 @@ Table 4 的样例里, RRHF-DP 的回答细节更多. 问能不能用 Clorox 把�
 训好的模型可以用式 (1) 的 $p_i$ 给回答打分. 论文在训练 `Dahoas/gptj-rm-static` 的测试集上算准确率, 即好回答分数高于坏回答的比例. Table 5:
 
 | 打分模型 | 准确率 |
-|---------|-------:|
+|---------|-------: |
 | Dahoas/gptj-rm-static | 68.49% |
 | LLaMA | 45.09% |
 | Alpaca | 45.13% |
@@ -212,7 +212,7 @@ Table 4 的样例里, RRHF-DP 的回答细节更多. 问能不能用 Clorox 把�
 消融分两类: 一类换初始模型和采样方式, 看候选质量怎样决定结果; 另一类去掉排序项, 看式 (2) 自身贡献多少. Table 6 是前一类, 同时给出训练样本奖励的均值, 标准差, 最大值 (每条查询取最大后再平均):
 
 | $\rho$ | 设定 | PPL | 测试奖励 | 均值 | 标准差 | 最大 |
-|--------|------|----:|--------:|-----:|------:|-----:|
+|--------|------|----: |--------: |-----: |------: |-----: |
 | LLaMA | DP | 67.12 | $-1.34$ | $-2.18$ | 0.97 | $-1.27$ |
 | Alpaca | DP | 14.75 | $-1.02$ | $-1.30$ | 0.66 | $-0.95$ |
 | Alpaca-sft | DP | 18.10 | $-1.19$ | $-1.49$ | 0.79 | $-1.11$ |
@@ -242,7 +242,7 @@ Table 4 的样例里, RRHF-DP 的回答细节更多. 问能不能用 Clorox 把�
 
 **OP-32: 骗过奖励模型**
 
-主实验都用初始模型采样. 改成像 PPO 那样用正在训练的 $\pi$ 采样, 需要奖励模型在线打分. 每 32 步更新一次采样模型 (OP-32), 平均奖励很快升到 0.34, 困惑度恶化到 63.78. 人工检查发现输出变成友好但空洞的回答, 如「That sounds great! I appreciate your help. Thanks for your help! You're welcome! ...」, 奖励模型被骗了.
+主实验都用初始模型采样. 改成像 PPO 那样用正在训练的 $\pi$ 采样, 需要奖励模型在线打分. 每 32 步更新一次采样模型 (OP-32), 平均奖励很快升到 0.34, 困惑度恶化到 63.78. 人工检查发现输出变成友好但空洞的回答, 如「That sounds great! I appreciate your help. Thanks for your help! You're welcome! ... 」, 奖励模型被骗了.
 
 缓解办法是像 PPO 一样把 KL 加进奖励, 系数 0.01. OP-32+KL 奖励 $-0.86$, 高于 PPO 和 RRHF-DP, 困惑度 19.76. 代价是要多放一个参考模型算 KL, 还要调 KL 系数, 与 RRHF 少模型, 少超参的初衷相反. 论文总结在线方法 (PPO 与在线 RRHF) 可能上限更高, 但有三个困难: 要更多显存放参考模型; 训练要在自回归采样和并行训练之间切换, 速度慢; 要调 KL 系数和 rollout 步数. 资源有限时, 非在线 RRHF 更好用.
 
@@ -251,7 +251,7 @@ Table 4 的样例里, RRHF-DP 的回答细节更多. 问能不能用 Clorox 把�
 Table 6 里, 测试奖励与训练样本的平均奖励和最大奖励都高度相关, 两者升, 测试奖励也升. 效果好的模型奖励标准差小, 因为它被鼓励更多输出高奖励回答. 最主要的发现是: 非在线设定下, 学到的模型的平均奖励接近训练样本最大奖励的均值. 在线设定会生成作弊模式, 截断这些模式后同样成立. 论文把目标写成式 (8):
 
 $$
-\mathbb{E}_{x,y\sim\pi(x)}R(x,y)=\max_i\mathbb{E}_{x,y_i\sim\rho_i(x)}R(x,y_i) \tag{8}
+\mathbb{E}_{x, y\sim\pi(x)}R(x, y)=\max_i\mathbb{E}_{x, y_i\sim\rho_i(x)}R(x, y_i) \tag{8}
 $$
 
 式 (8) 是论文对实验现象的概括, 没有给出推导. 它的含义是 $\pi$ 的期望奖励高于任何单个采样策略 $\rho_i$, 方差变小. Table 8 比较几种方法每条查询的采样次数:
@@ -273,7 +273,7 @@ $$
 在 Vicuna 的 80 题测试集上比较, Table 9:
 
 | 模型 A | A 得分 | B 得分 | 模型 B |
-|--------|------:|------:|--------|
+|--------|------: |------: |--------|
 | Alpaca | 567 | 616 | Wombat |
 | Alpaca (ChatGPT) | 574 | 612 | Wombat |
 | ChatGPT | 669 | 548 | Wombat |
@@ -285,7 +285,7 @@ Alpaca (ChatGPT) 是用 Alpaca 指令加 ChatGPT 回答做 SFT 的模型. Wombat
 附录 C 在 IMDB 上做正面影评续写, 按 Ramamurthy 等的设置: 输入是至多 64 token 的部分影评, 生成至多 48 token, 奖励是 DistilBERT 情感分类器, 起点是同一个 SFT GPT-2. Table 10:
 
 | 方法 | 设定 | 奖励 | 困惑度 |
-|------|------|-----:|------:|
+|------|------|-----: |------: |
 | SFT | - | 0.539 | 35.472 |
 | PPO | 无 KL | 0.796 | 42.916 |
 | NLPO | 无 KL | 0.777 | 41.035 |
@@ -296,7 +296,7 @@ Alpaca (ChatGPT) 是用 Alpaca 指令加 ChatGPT 回答做 SFT 的模型. Wombat
 | NLPO | KL 0.1 | 0.620 | 34.816 |
 | RRHF-OP-128 | KL 0.1 | 0.635 | 32.088 |
 
-RRHF 只训 5 个 epoch, 有无 KL 两种情况下奖励和困惑度都好于 PPO 和 NLPO. RRHF-OP-128 不加 KL 时奖励 0.990, 困惑度却没变, 样例显示模型对不同输入都续写「It's a great film and I highly recommend it to anyone.」, 和 HH 上 OP-32 的问题同类.
+RRHF 只训 5 个 epoch, 有无 KL 两种情况下奖励和困惑度都好于 PPO 和 NLPO. RRHF-OP-128 不加 KL 时奖励 0.990, 困惑度却没变, 样例显示模型对不同输入都续写「It's a great film and I highly recommend it to anyone. 」, 和 HH 上 OP-32 的问题同类.
 
 ## 对照与边界
 
@@ -353,5 +353,5 @@ RRHF 只训 5 个 epoch, 有无 KL 两种情况下奖励和困惑度都好于 PP
 10. Nakano, R., et al. (2021). [WebGPT: Browser-assisted question-answering with human feedback](https://arxiv.org/abs/2112.09332).
 11. Taori, R., et al. (2023). [Stanford Alpaca: An Instruction-following LLaMA model](https://github.com/tatsu-lab/stanford_alpaca).
 12. Touvron, H., et al. (2023). [LLaMA: Open and Efficient Foundation Language Models](https://arxiv.org/abs/2302.13971).
-13. Chiang, W.-L., et al. (2023). [Vicuna: An Open-Source Chatbot Impressing GPT-4 with 90%* ChatGPT Quality](https://lmsys.org/blog/2023-03-30-vicuna/).
+13. Chiang, W. -L., et al. (2023). [Vicuna: An Open-Source Chatbot Impressing GPT-4 with 90%* ChatGPT Quality](https://lmsys.org/blog/2023-03-30-vicuna/).
 14. Rafailov, R., et al. (2023). [Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290). *NeurIPS*.

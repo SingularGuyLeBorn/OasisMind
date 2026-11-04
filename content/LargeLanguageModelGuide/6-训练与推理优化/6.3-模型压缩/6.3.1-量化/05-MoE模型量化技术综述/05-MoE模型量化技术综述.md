@@ -65,7 +65,7 @@ $\mathbf X\in\mathbb R^{d\times n}$ 是该层在校准数据上的输入, 每列
 MoEQuant (arXiv:[2505.03804](https://arxiv.org/abs/2505.03804)) 把问题分成专家间不均和专家内不均. 对专家间不均, EBSS (Expert-Balanced Self-Sampling) 不用外部数据集, 而让模型自己采样生成校准序列, 目标是困惑度低 (贴近模型自身的分布) 且各专家使用频率的标准差 $\sigma$ 小:
 
 $$
-\mathcal D^{*}=\arg\min_{\mathcal D}\Bigl\{\mathrm{PPL}(\mathcal M,\mathcal D)\cdot\exp\Bigl(\frac{\sigma(\mathcal M,\mathcal D)}{\tau}\Bigr)\Bigr\} \tag{3}
+\mathcal D^{*}=\arg\min_{\mathcal D}\Bigl\{\mathrm{PPL}(\mathcal M, \mathcal D)\cdot\exp\Bigl(\frac{\sigma(\mathcal M, \mathcal D)}{\tau}\Bigr)\Bigr\} \tag{3}
 $$
 
 $\tau$ 控制均衡项的权重. 直接求解是组合爆炸的子集选择, 长度 $n$, 每步 $m$ 个候选时复杂度为 $O(m^n)$. EBSS 保留 $w$ 条分支做束搜索, 每步按「平均负对数概率加 $\sigma/\tau$」给分支打分, 复杂度降到 $O(wn)$; 专家分布只在分支层面计算, 不对词表里每个候选 token 都跑一遍路由. 论文消融中 $\tau=1.2$, $w=4$ 最好.
@@ -73,7 +73,7 @@ $\tau$ 控制均衡项的权重. 直接求解是组合爆炸的子集选择, 长
 对专家内不均, AGQ (Affinity-Guided Quantization) 把门控权重写进误差:
 
 $$
-\mathcal L(\hat{\mathbf W})=\sum_i c_i\,\bigl\|\mathbf W\mathbf x_i-\hat{\mathbf W}\mathbf x_i\bigr\|_2^2 \tag{4}
+\mathcal L(\hat{\mathbf W})=\sum_i c_i\, \bigl\|\mathbf W\mathbf x_i-\hat{\mathbf W}\mathbf x_i\bigr\|_2^2 \tag{4}
 $$
 
 依据是专家输出 $c_iE(\mathbf x_i)$ 中的标量 $c_i$ 可以近似移到专家内部的 gate, up, down 任一线性层上, 每个 token 对该层权重的影响随之按 $c_i$ 缩放. 对 GPTQ, Hessian 相应改为
@@ -93,7 +93,7 @@ $$
 EAQuant (arXiv:[2506.13329](https://arxiv.org/abs/2506.13329)) 面向权重和激活同时量化 (W4A4, W3A4, W3A3, W2A4), 处理三个问题. 第一个是激活平滑. SmoothQuant 一类方法按通道计算平滑向量, 把激活的范围转移到权重上, 再把 $\mathrm{diag}^{-1}(\mathbf s)$ 吸收进前面的 RMSNorm. MoE 的各专家共用同一个 RMSNorm 的输出, 若每个专家各算一个平滑向量, RMSNorm 只能吸收其中一个, 其余要在运行时做 $O(kd)$ 的动态缩放. EAQuant 把各专家的需求聚合, 再与路由器的需求合并:
 
 $$
-\bar s_j=\max\Bigl(\mathbb A_{i}\Bigl(\frac{\max|x^{i}_j|^{\alpha}}{\max|W^{i}_j|^{1-\alpha}}\Bigr),\;\frac{\max|x_j|^{\alpha}}{\max|W^{\mathrm{gate}}_j|^{1-\alpha}}\Bigr) \tag{6}
+\bar s_j=\max\Bigl(\mathbb A_{i}\Bigl(\frac{\max|x^{i}_j|^{\alpha}}{\max|W^{i}_j|^{1-\alpha}}\Bigr), \; \frac{\max|x_j|^{\alpha}}{\max|W^{\mathrm{gate}}_j|^{1-\alpha}}\Bigr) \tag{6}
 $$
 
 $\mathbb A$ 是对专家 $i$ 的聚合, 第二项保证路由器的输入也被平滑. 统一向量吸收进 RMSNorm 的缩放 ($\boldsymbol\gamma\oslash\bar{\mathbf s}$), 路由器和各专家的计算与原来等价, 推理时没有额外开销.
@@ -133,7 +133,7 @@ QuantMoE-Bench (Li et al., arXiv:[2406.08155](https://arxiv.org/abs/2406.08155))
 MC-MoE (Huang et al., arXiv:[2410.06270](https://arxiv.org/abs/2410.06270)) 把专家位宽分配写成整数规划. 专家 $i$ 的重要性取 $\phi_i^{\alpha}w_i^{\beta}$, $\phi_i$ 是激活频率, $w_i$ 是平均路由权重; $\epsilon_{i,j}$ 是专家 $i$ 量化到第 $j$ 种位宽时的 Frobenius 范数误差. 用 $x_{i,j}\in\{0,1\}$ 表示是否选这种位宽, 位宽集合为 $\{1,2,3\}$:
 
 $$
-\min_{x}\sum_{i}\sum_{j}x_{i,j}\,\phi_i^{\alpha}w_i^{\beta}\,\epsilon_{i,j}\quad\text{s.t.}\quad\sum_j x_{i,j}=1,\quad\frac1n\sum_i\sum_j x_{i,j}\,b_j=k \tag{7}
+\min_{x}\sum_{i}\sum_{j}x_{i, j}\, \phi_i^{\alpha}w_i^{\beta}\, \epsilon_{i, j}\quad\text{s. t. }\quad\sum_j x_{i, j}=1, \quad\frac1n\sum_i\sum_j x_{i, j}\, b_j=k \tag{7}
 $$
 
 $b_j$ 是第 $j$ 种位宽, $k$ 是目标平均位宽, 另外要求每层至少有一个 3 bit 和一个 2 bit 专家. 规模只有每层几个到几十个专家, 求解约 1 秒. 非专家部分统一 4 bit, 摊到全部参数上不到 0.05 bit.

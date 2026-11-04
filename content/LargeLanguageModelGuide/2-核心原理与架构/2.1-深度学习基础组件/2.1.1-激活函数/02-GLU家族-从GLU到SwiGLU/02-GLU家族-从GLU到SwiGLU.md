@@ -24,14 +24,14 @@ excerpt: "GLU 把 FFN 的第一层换成两个并列投影, 一路过激活当�
 Transformer 的 FFN 对每个位置的隐藏向量 $x$ (行向量) 做两次线性变换, 中间夹 ReLU. Shazeer (2020) 的式 (1):
 
 $$
-\mathrm{FFN}(x,W_1,W_2,b_1,b_2)=\max(0,\,xW_1+b_1)\,W_2+b_2
+\mathrm{FFN}(x, W_1, W_2, b_1, b_2)=\max(0, \, xW_1+b_1)\, W_2+b_2
 \tag{1}
 $$
 
 论文沿用 T5 代码库的写法去掉偏置 (式 (2)):
 
 $$
-\mathrm{FFN}_{\mathrm{ReLU}}(x,W_1,W_2)=\max(xW_1,0)\,W_2
+\mathrm{FFN}_{\mathrm{ReLU}}(x, W_1, W_2)=\max(xW_1, 0)\, W_2
 \tag{2}
 $$
 
@@ -91,8 +91,8 @@ $$
 Shazeer (2020) 把式 (3) 写成向量形式 (原文式 (4)):
 
 $$
-\mathrm{GLU}(x,W,V,b,c)=\sigma(xW+b)\otimes(xV+c),\qquad
-\mathrm{Bilinear}(x,W,V,b,c)=(xW+b)\otimes(xV+c)
+\mathrm{GLU}(x, W, V, b, c)=\sigma(xW+b)\otimes(xV+c), \qquad
+\mathrm{Bilinear}(x, W, V, b, c)=(xW+b)\otimes(xV+c)
 \tag{6}
 $$
 
@@ -100,9 +100,9 @@ $$
 
 $$
 \begin{aligned}
-\mathrm{ReGLU}(x,W,V,b,c)&=\max(0,\,xW+b)\otimes(xV+c)\\
-\mathrm{GEGLU}(x,W,V,b,c)&=\mathrm{GELU}(xW+b)\otimes(xV+c)\\
-\mathrm{SwiGLU}(x,W,V,b,c,\beta)&=\mathrm{Swish}_\beta(xW+b)\otimes(xV+c)
+\mathrm{ReGLU}(x, W, V, b, c)&=\max(0, \, xW+b)\otimes(xV+c)\\
+\mathrm{GEGLU}(x, W, V, b, c)&=\mathrm{GELU}(xW+b)\otimes(xV+c)\\
+\mathrm{SwiGLU}(x, W, V, b, c, \beta)&=\mathrm{Swish}_\beta(xW+b)\otimes(xV+c)
 \end{aligned}
 \tag{7}
 $$
@@ -115,7 +115,7 @@ $$
 \begin{aligned}
 \mathrm{FFN}_{\mathrm{GLU}}&=\bigl(\sigma(xW)\otimes xV\bigr)W_2 &
 \mathrm{FFN}_{\mathrm{Bilinear}}&=\bigl(xW\otimes xV\bigr)W_2\\
-\mathrm{FFN}_{\mathrm{ReGLU}}&=\bigl(\max(0,xW)\otimes xV\bigr)W_2 &
+\mathrm{FFN}_{\mathrm{ReGLU}}&=\bigl(\max(0, xW)\otimes xV\bigr)W_2 &
 \mathrm{FFN}_{\mathrm{GEGLU}}&=\bigl(\mathrm{GELU}(xW)\otimes xV\bigr)W_2\\
 \mathrm{FFN}_{\mathrm{SwiGLU}}&=\bigl(\mathrm{Swish}_1(xW)\otimes xV\bigr)W_2
 \end{aligned}
@@ -143,7 +143,7 @@ $W$ 那一路叫门控支路 (实现里常叫 gate), $V$ 那一路叫线性支�
 不加激活时, 第 $i$ 个隐藏单元是
 
 $$
-h_i=(x\,w_i)(x\,v_i)=x\,\bigl(w_iv_i^{\top}\bigr)\,x^{\top}
+h_i=(x\, w_i)(x\, v_i)=x\, \bigl(w_iv_i^{\top}\bigr)\, x^{\top}
 \tag{9}
 $$
 
@@ -158,8 +158,8 @@ $w_i$, $v_i$ 是 $W$, $V$ 的第 $i$ 列. 这是 $x$ 的一个秩 1 二次型. �
 对 $h_i=\phi(a_i)\,b_i$ 求导:
 
 $$
-\frac{\partial h_i}{\partial b_i}=\phi(a_i),\qquad
-\frac{\partial h_i}{\partial a_i}=\phi'(a_i)\,b_i
+\frac{\partial h_i}{\partial b_i}=\phi(a_i), \qquad
+\frac{\partial h_i}{\partial a_i}=\phi'(a_i)\, b_i
 \tag{10}
 $$
 
@@ -180,14 +180,14 @@ $$
 式 (8) 的每个变体有三个矩阵 $W, V\in\mathbb{R}^{d\times d_{ff}'}$, $W_2\in\mathbb{R}^{d_{ff}'\times d}$. 要与两矩阵 FFN 的参数量相同:
 
 $$
-2\,d\,d_{ff}=3\,d\,d_{ff}'\;\Longrightarrow\;d_{ff}'=\frac23\,d_{ff}
+2\, d\, d_{ff}=3\, d\, d_{ff}'\; \Longrightarrow\; d_{ff}'=\frac23\, d_{ff}
 \tag{11}
 $$
 
 每个 token 的矩阵乘计算量是参数量的 2 倍 (每个参数一次乘一次加), 所以参数量对齐后计算量也对齐:
 
 $$
-2\times3\,d\,d_{ff}'=2\times2\,d\,d_{ff}=4\,d\,d_{ff}
+2\times3\, d\, d_{ff}'=2\times2\, d\, d_{ff}=4\, d\, d_{ff}
 \tag{12}
 $$
 
@@ -210,11 +210,11 @@ $8d/3$ 是「与 $4d$ 两矩阵 FFN 等参数」的推论, 不是门控结构的
 
 ### 实验设置与预训练结果
 
-与 Raffel et al. 的 T5-base 设置相同: 在 C4 上做 span-filling 预训练 524,288 步; 每个 batch 128 个样本, 每个样本输入 512 个 token, 输出 114 个 token; Adafactor 优化器, 学习率按逆平方根衰减, 最终 10% 的步数线性降到 0. 唯一的改动是预训练不用 dropout, 作者发现这样效果更好. 每一步在 32 核 TPUv2 上约 0.15 秒. 指标是 C4 留出分片上训练目标的 log-perplexity. 每种结构另外用 65,536 步训练 4 次, 估计运行间波动.
+与 Raffel et al. 的 T5-base 设置相同: 在 C4 上做 span-filling 预训练 524, 288 步; 每个 batch 128 个样本, 每个样本输入 512 个 token, 输出 114 个 token; Adafactor 优化器, 学习率按逆平方根衰减, 最终 10% 的步数线性降到 0. 唯一的改动是预训练不用 dropout, 作者发现这样效果更好. 每一步在 32 核 TPUv2 上约 0.15 秒. 指标是 C4 留出分片上训练目标的 log-perplexity. 每种结构另外用 65, 536 步训练 4 次, 估计运行间波动.
 
 Shazeer Table 1 (越低越好, 括号内为 4 次运行的标准差):
 
-| FFN | 65,536 步 | 524,288 步 |
+| FFN | 65, 536 步 | 524, 288 步 |
 |---|---|---|
 | ReLU (基线) | 1.997 (0.005) | 1.677 |
 | GELU | 1.983 (0.005) | 1.679 |
@@ -227,17 +227,17 @@ Shazeer Table 1 (越低越好, 括号内为 4 次运行的标准差):
 
 从表里可以读出四点:
 
-1. 三种单路 FFN 在 524,288 步时相差不到 0.006, 与运行间标准差 (0.003 到 0.005) 同一量级, 排名不可靠.
+1. 三种单路 FFN 在 524, 288 步时相差不到 0.006, 与运行间标准差 (0.003 到 0.005) 同一量级, 排名不可靠.
 2. 门控变体全部好于单路. 最差的 GLU (1.663) 也比最好的单路 ReLU (1.677) 低 0.014.
 3. Bilinear 不含任何激活函数, 却比 GLU 好 0.015. Sigmoid 门的上界是 1, 失去了正半轴的线性增长; 这与 Dauphin 实验里 Bilinear 的强表现一致.
-4. GEGLU 和 SwiGLU 相差 0.003, 而 SwiGLU 在 65,536 步时的标准差是 0.010, 两者分不出高下. 它们比 ReLU 低约 0.04.
-5. 差距不随训练变长而消失. ReLU 与 GEGLU 之差在 65,536 步时是 0.055, 524,288 步时是 0.044; ReLU 与 SwiGLU 之差从 0.053 变成 0.041. 训练长了 8 倍, 差距只缩小约五分之一.
+4. GEGLU 和 SwiGLU 相差 0.003, 而 SwiGLU 在 65, 536 步时的标准差是 0.010, 两者分不出高下. 它们比 ReLU 低约 0.04.
+5. 差距不随训练变长而消失. ReLU 与 GEGLU 之差在 65, 536 步时是 0.055, 524, 288 步时是 0.044; ReLU 与 SwiGLU 之差从 0.053 变成 0.041. 训练长了 8 倍, 差距只缩小约五分之一.
 
 log-perplexity 的 0.044 换成 perplexity 是 $e^{1.677}\approx5.35$ 对 $e^{1.633}\approx5.12$, 低约 4.3%. 这个提升不需要增加任何参数或计算, 只是换了 FFN 的形状.
 
 **下游微调结果**
 
-每个预训练模型在 SQuAD, GLUE, SuperGLUE 的混合上微调一次, 131,072 步, 学习率 $10^{-3}$, 每步的输入序列合计约 65,536 个 token, dropout 0.1 (加在各层输出, FFN 隐藏层和注意力权重上), 嵌入矩阵固定. 这里和 Raffel et al. 不同, 是在所有任务的混合上只微调一次, 而不是每个任务分别微调. 报告的是开发集上所有 checkpoint 中的最好分数:
+每个预训练模型在 SQuAD, GLUE, SuperGLUE 的混合上微调一次, 131, 072 步, 学习率 $10^{-3}$, 每步的输入序列合计约 65, 536 个 token, dropout 0.1 (加在各层输出, FFN 隐藏层和注意力权重上), 嵌入矩阵固定. 这里和 Raffel et al. 不同, 是在所有任务的混合上只微调一次, 而不是每个任务分别微调. 报告的是开发集上所有 checkpoint 中的最好分数:
 
 | FFN | GLUE 平均 | SuperGLUE 平均 | SQuAD EM | SQuAD F1 |
 |---|---|---|---|---|
@@ -336,7 +336,7 @@ Megatron-LM 把 FFN 第一层按列切, 每张卡在本地算激活, 不需要�
 
 单路 ReLU FFN 有一个推理上的便利: $h_i=0$ 时, $W_2$ 的第 $i$ 行对输出没有贡献, 可以跳过不读. ReGLU 同样如此, 只要 $a_i<0$, $h_i=0$, $V$ 的第 $i$ 列和 $W_2$ 的第 $i$ 行都可以跳过. SwiGLU 的门是 SiLU, 负半轴只是很小, 不是精确的 0, 这种跳过就不再严格成立, 只能按阈值近似. 解码阶段 FFN 的开销主要是读权重, 能跳过多少行直接决定省下多少带宽. 利用激活稀疏加速推理, 以及把 SiLU 模型改回 ReLU 的做法, 见 Mirzadeh et al. (2023).
 
-按第 5.2 节的写法不做融合, 一个 token 要把 $2d_{ff}'$ 个数的 $[a\,|\,b]$ 写回显存, 再读出来算 $\mathrm{SiLU}(a)\odot b$, 写回 $d_{ff}'$ 个数的 $h$, 再读给 $W_2$. 代入 T5-base 的 $d_{ff}'=2048$ 可得: 写 $[a\,|\,b]$ 和读回各 4096 个数, 写 $h$ 和读回各 2048 个数, 共 12,288 次. 把激活和乘法放进第一次矩阵乘的收尾阶段 (epilogue) 完成, 只写出 $h$ 再读回, 降到 4096 次, 省掉三分之二. 逐元素运算本身的计算量与 $3d\,d_{ff}'$ 量级的矩阵乘相比可以忽略, 瓶颈只在访存.
+按第 5.2 节的写法不做融合, 一个 token 要把 $2d_{ff}'$ 个数的 $[a\,|\,b]$ 写回显存, 再读出来算 $\mathrm{SiLU}(a)\odot b$, 写回 $d_{ff}'$ 个数的 $h$, 再读给 $W_2$. 代入 T5-base 的 $d_{ff}'=2048$ 可得: 写 $[a\,|\,b]$ 和读回各 4096 个数, 写 $h$ 和读回各 2048 个数, 共 12, 288 次. 把激活和乘法放进第一次矩阵乘的收尾阶段 (epilogue) 完成, 只写出 $h$ 再读回, 降到 4096 次, 省掉三分之二. 逐元素运算本身的计算量与 $3d\,d_{ff}'$ 量级的矩阵乘相比可以忽略, 瓶颈只在访存.
 
 ---
 
@@ -357,21 +357,21 @@ Megatron-LM 把 FFN 第一层按列切, 每张卡在本地算激活, 不需要�
 
 ## 参考文献
 
-1. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv:2002.05202*. 式 (1) 至 (6), Table 1 至 Table 4, §4 Conclusions.
+1. Shazeer, N. (2020). [GLU Variants Improve Transformer](https://arxiv.org/abs/2002.05202). *arXiv: 2002.05202*. 式 (1) 至 (6), Table 1 至 Table 4, §4 Conclusions.
 2. Dauphin, Y. N., Fan, A., Auli, M., & Grangier, D. (2017). [Language Modeling with Gated Convolutional Networks](https://arxiv.org/abs/1612.08083). *ICML*. 式 (1) 至 (3), §5.2, §5.3.
 3. Mnih, A., & Hinton, G. (2007). Three New Graphical Models for Statistical Language Modelling. *ICML*. Bilinear 层.
 4. Vaswani, A., et al. (2017). [Attention Is All You Need](https://arxiv.org/abs/1706.03762). *NeurIPS*.
 5. Raffel, C., et al. (2020). [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer](https://arxiv.org/abs/1910.10683). *JMLR*. T5-base 配置与运行间标准差.
-6. Touvron, H., et al. (2023). [LLaMA: Open and Efficient Foundation Language Models](https://arxiv.org/abs/2302.13971). *arXiv:2302.13971*. SwiGLU, $\frac23\cdot4d$. 7B 的 HF 格式配置见 [huggyllama/llama-7b](https://huggingface.co/huggyllama/llama-7b/blob/main/config.json).
-7. Yang, A., et al. (2025). [Qwen3 Technical Report](https://arxiv.org/abs/2505.09388). *arXiv:2505.09388*. 配置见 [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B/blob/main/config.json) 与 [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json).
-8. Shoeybi, M., et al. (2019). [Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism](https://arxiv.org/abs/1909.08053). *arXiv:1909.08053*.
-9. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv:2607.24653*. Table 1.
+6. Touvron, H., et al. (2023). [LLaMA: Open and Efficient Foundation Language Models](https://arxiv.org/abs/2302.13971). *arXiv: 2302.13971*. SwiGLU, $\frac23\cdot4d$. 7B 的 HF 格式配置见 [huggyllama/llama-7b](https://huggingface.co/huggyllama/llama-7b/blob/main/config.json).
+7. Yang, A., et al. (2025). [Qwen3 Technical Report](https://arxiv.org/abs/2505.09388). *arXiv: 2505.09388*. 配置见 [Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B/blob/main/config.json) 与 [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B/blob/main/config.json).
+8. Shoeybi, M., et al. (2019). [Megatron-LM: Training Multi-Billion Parameter Language Models Using Model Parallelism](https://arxiv.org/abs/1909.08053). *arXiv: 1909.08053*.
+9. Kimi Team. (2026). [Kimi K3 Technical Report](https://arxiv.org/abs/2607.24653). *arXiv: 2607.24653*. Table 1.
 10. OpenAI. (2025). [gpt-oss 官方 PyTorch 实现](https://github.com/openai/gpt-oss/blob/main/gpt_oss/torch/model.py). `swiglu` 函数的交错布局.
-11. Ling Team. (2025). [Every Activation Boosted: Scaling General Reasoner to 1 Trillion Open Language Foundation](https://arxiv.org/abs/2510.22115). *arXiv:2510.22115*. Ling 2.0 使用 SwiGLU.
-12. Mirzadeh, I., et al. (2023). [ReLU Strikes Back: Exploiting Activation Sparsity in Large Language Models](https://arxiv.org/abs/2310.04564). *arXiv:2310.04564*.
-13. DeepSeek-AI. (2024). [DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437). *arXiv:2412.19437*. 671B 总参数, 37B 激活; 配置见 [config.json](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json).
-14. Chowdhery, A., et al. (2022). [PaLM: Scaling Language Modeling with Pathways](https://arxiv.org/abs/2204.02311). *arXiv:2204.02311*. §2 SwiGLU.
-15. Grattafiori, A., et al. (2024). [The Llama 3 Herd of Models](https://arxiv.org/abs/2407.21783). *arXiv:2407.21783*. 8B 配置见 [config.json](https://huggingface.co/meta-llama/Meta-Llama-3-8B/blob/main/config.json).
+11. Ling Team. (2025). [Every Activation Boosted: Scaling General Reasoner to 1 Trillion Open Language Foundation](https://arxiv.org/abs/2510.22115). *arXiv: 2510.22115*. Ling 2.0 使用 SwiGLU.
+12. Mirzadeh, I., et al. (2023). [ReLU Strikes Back: Exploiting Activation Sparsity in Large Language Models](https://arxiv.org/abs/2310.04564). *arXiv: 2310.04564*.
+13. DeepSeek-AI. (2024). [DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437). *arXiv: 2412.19437*. 671B 总参数, 37B 激活; 配置见 [config.json](https://huggingface.co/deepseek-ai/DeepSeek-V3/blob/main/config.json).
+14. Chowdhery, A., et al. (2022). [PaLM: Scaling Language Modeling with Pathways](https://arxiv.org/abs/2204.02311). *arXiv: 2204.02311*. §2 SwiGLU.
+15. Grattafiori, A., et al. (2024). [The Llama 3 Herd of Models](https://arxiv.org/abs/2407.21783). *arXiv: 2407.21783*. 8B 配置见 [config.json](https://huggingface.co/meta-llama/Meta-Llama-3-8B/blob/main/config.json).
 
 ---
 

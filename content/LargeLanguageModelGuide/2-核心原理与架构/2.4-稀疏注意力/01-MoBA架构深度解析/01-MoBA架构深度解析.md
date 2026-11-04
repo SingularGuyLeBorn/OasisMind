@@ -14,9 +14,9 @@ excerpt: "MoBA 把上下文切成连续的块, 每个 query 用自己和各块 k
 
 注意力的计算量随序列长度平方增长. MoBA 论文把已有的长上下文方案分成三类, 各有不足:
 
-- **预设结构.** attention sink, 滑动窗口等方法固定每个 query 能看的位置. 这类结构对某些任务有效, 但偏置很强, 远处的信息只能靠逐层传递, 换一类任务可能就不合适.
-- **推理期动态稀疏.** Quest, MInference, RetrievalAttention 在推理时按 query 选 token 子集, 能减少长序列的计算, 但模型训练时仍是全注意力, 训练成本不降. 要把上下文训到百万级, 训练本身就是瓶颈.
-- **线性注意力.** Mamba, RWKV, RetNet 用线性近似替代 softmax 注意力. 和标准 Transformer 差异大, 改造已有模型代价高, 或者需要从头训练; 论文认为它们在复杂推理任务上的有效性证据还不足.
+- **预设结构. ** attention sink, 滑动窗口等方法固定每个 query 能看的位置. 这类结构对某些任务有效, 但偏置很强, 远处的信息只能靠逐层传递, 换一类任务可能就不合适.
+- **推理期动态稀疏. ** Quest, MInference, RetrievalAttention 在推理时按 query 选 token 子集, 能减少长序列的计算, 但模型训练时仍是全注意力, 训练成本不降. 要把上下文训到百万级, 训练本身就是瓶颈.
+- **线性注意力. ** Mamba, RWKV, RetNet 用线性近似替代 softmax 注意力. 和标准 Transformer 差异大, 改造已有模型代价高, 或者需要从头训练; 论文认为它们在复杂推理任务上的有效性证据还不足.
 
 论文的目标是保留 Transformer 框架, 尽量少引入预设结构, 让模型自己决定看哪里, 并且能在全注意力和稀疏注意力之间无缝切换, 训练和推理都能加速. 训练和 prefill 的计算形态相同: 都是一次处理整段序列, 所有 query 并行算注意力, 反向传播再沿同样的注意力模式算梯度. 一种稀疏模式如果在训练时就使用, 前向和反向都按它算, 训练成本和 prefill 成本一起下降; 只在推理时使用的稀疏方法, 训练时仍要付全注意力的代价. MoBA 属于前者. 它借用的是 MoE 的思路: MoE 让每个 token 从多个 FFN 专家中选 top-k 个, MoBA 让每个 query 从多个 KV 块中选 top-k 个.
 
@@ -25,13 +25,13 @@ excerpt: "MoBA 把上下文切成连续的块, 每个 query 用自己和各块 k
 单个 query $q\in\mathbb{R}^{1\times d}$ 对 $N$ 个 key 和 value $K,V\in\mathbb{R}^{N\times d}$ 的标准注意力是 (论文式 (1)):
 
 $$
-\mathrm{Attn}(q,K,V)=\mathrm{Softmax}\bigl(qK^\top\bigr)V. \tag{1}
+\mathrm{Attn}(q, K, V)=\mathrm{Softmax}\bigl(qK^\top\bigr)V. \tag{1}
 $$
 
 论文为简洁省略了 $1/\sqrt d$ 缩放, 多头情形是把各头输出拼起来. MoBA 让每个 query 只看一个子集 $I\subseteq[N]$ (论文式 (2)):
 
 $$
-\mathrm{MoBA}(q,K,V)=\mathrm{Softmax}\bigl(q\,K[I]^\top\bigr)V[I]. \tag{2}
+\mathrm{MoBA}(q, K, V)=\mathrm{Softmax}\bigl(q\, K[I]^\top\bigr)V[I]. \tag{2}
 $$
 
 ### 1.3 分块与门控
@@ -39,7 +39,7 @@ $$
 上下文分成 $n$ 块, 块大小 $B=N/n$, 第 $i$ 块的下标范围是 (论文式 (3)):
 
 $$
-I_i=\bigl[(i-1)B+1,\ iB\bigr]. \tag{3}
+I_i=\bigl[(i-1)B+1, \ iB\bigr]. \tag{3}
 $$
 
 选中的块的并集就是 $I$:
@@ -51,13 +51,13 @@ $$
 其中 $g_i$ 是门值. 门控先算 query 和每块的亲和分数, 取 key 在块内的均值和 query 做内积 (论文式 (6)):
 
 $$
-s_i=\bigl\langle q,\ \mathrm{mean\_pool}(K[I_i])\bigr\rangle, \tag{5}
+s_i=\bigl\langle q, \ \mathrm{mean\_pool}(K[I_i])\bigr\rangle, \tag{5}
 $$
 
 再在所有块上做 top-$k$ (论文式 (5)):
 
 $$
-g_i=\begin{cases}1, & s_i\in\mathrm{Topk}\bigl(\{s_j\mid j\in[n]\},\,k\bigr),\\ 0, & \text{otherwise}.\end{cases} \tag{6}
+g_i=\begin{cases}1, & s_i\in\mathrm{Topk}\bigl(\{s_j\mid j\in[n]\}, \, k\bigr), \\ 0, & \text{otherwise}. \end{cases} \tag{6}
 $$
 
 内积对 key 是线性的, 所以 $s_i=\frac{1}{B}\sum_{j\in I_i}\langle q,k_j\rangle$, 即块内各 token 注意力 logit (未缩放) 的平均. 门控选的是平均 logit 最高的块. 这和注意力真正关心的东西不完全一样: softmax 后的权重由最大的几个 logit 主导, 而平均值会被块内其余 token 拉低. 举例, $B=4$, 块 A 的四个 logit 是 $(10,0,0,0)$, 均值 2.5; 块 B 是 $(3,3,3,3)$, 均值 3. 门控会选块 B, 但 softmax 下块 A 里那个 logit 为 10 的 token 权重远大于块 B 的任何 token ($e^{10}$ 对 $e^{3}$, 相差约 1100 倍). Quest 用 min/max 估计块内最大 logit 的上界, 就是为了处理这种情况. MoBA 的论文没有讨论这一点, 3.1 节的粒度实验 (块越细越好) 和它相符: 块越小, 均值越接近块内最大值.
@@ -68,9 +68,9 @@ $$
 
 自回归模型里, 一个 token 不能受后面 token 的影响. MoBA 用两条规则保证这一点.
 
-**不看未来块.** 对满足 $\mathrm{pos}(q)<iB$ 的块 $i$, 令 $s_i=-\infty$, $g_i=0$. $iB$ 是第 $i$ 块最终一个位置, 这条规则屏蔽的是最终一个 token 还没出现的块.
+**不看未来块. ** 对满足 $\mathrm{pos}(q)<iB$ 的块 $i$, 令 $s_i=-\infty$, $g_i=0$. $iB$ 是第 $i$ 块最终一个位置, 这条规则屏蔽的是最终一个 token 还没出现的块.
 
-**当前块强制选中, 块内加因果掩码.** 当前块指包含 query 本身的块. 当前块的均值包含了 query 之后的 token, 如果让它参与打分, 均值会泄露未来信息. 所以当前块不参与打分 (按上一条规则, 除非 query 正好在块末, 它的 $s_i$ 本来就是 $-\infty$), 而是强制 $g_i=1$, 并在块内用普通的因果掩码. 论文把当前块对应到 MoE 里的共享专家: 在专家选择之外加一条静态规则, 保证每个 query 总能看到局部上下文.
+**当前块强制选中, 块内加因果掩码. ** 当前块指包含 query 本身的块. 当前块的均值包含了 query 之后的 token, 如果让它参与打分, 均值会泄露未来信息. 所以当前块不参与打分 (按上一条规则, 除非 query 正好在块末, 它的 $s_i$ 本来就是 $-\infty$), 而是强制 $g_i=1$, 并在块内用普通的因果掩码. 论文把当前块对应到 MoE 里的共享专家: 在专家选择之外加一条静态规则, 保证每个 query 总能看到局部上下文.
 
 论文的脚注说明, $k=3$ 时每个 query 最多看 2 个历史块加当前块, 也就是当前块占 $k$ 个名额中的一个.
 
@@ -87,13 +87,13 @@ $$
 
 ### 1.6 静态结构, 细粒度分块与混合
 
-**和滑动窗口, attention sink 的关系.** 论文指出, 滑动窗口可以看成门控总是选最近几个块的 MoBA; attention sink 可以看成门控总是选第一个块和最近块的 MoBA. 所以 MoBA 的表达能力覆盖这两种静态结构, 通过改门控规则可以近似很多静态稀疏模式. 这一说法的前提是块大小和窗口对齐, 窗口按 token 滑动而 MoBA 按块选择, 两者在块边界处并不完全等价.
+**和滑动窗口, attention sink 的关系. ** 论文指出, 滑动窗口可以看成门控总是选最近几个块的 MoBA; attention sink 可以看成门控总是选第一个块和最近块的 MoBA. 所以 MoBA 的表达能力覆盖这两种静态结构, 通过改门控规则可以近似很多静态稀疏模式. 这一说法的前提是块大小和窗口对齐, 窗口按 token 滑动而 MoBA 按块选择, 两者在块边界处并不完全等价.
 
-**细粒度分块.** MoE 文献里, 把专家切得更细 (更多更小的专家, 每次激活更多个) 能提升效果. MoBA 在上下文维度上做同样的事: 同样的稀疏度下, 块更小, 选的块更多. 实验见 3.1 节.
+**细粒度分块. ** MoE 文献里, 把专家切得更细 (更多更小的专家, 每次激活更多个) 能提升效果. MoBA 在上下文维度上做同样的事: 同样的稀疏度下, 块更小, 选的块更多. 实验见 3.1 节.
 
 块大小的选择受两头限制. 块太大, 块均值越难代表块内 token, 而且一次选中就加载一大段, 稀疏度的调节也粗; 块太小, 块数 $n=N/B$ 增多, 打分开销 $O(N^2/B)$ 上升, 每块分到的 query 也更零碎, 变长 FlashAttention 的效率会下降. 论文各实验的块大小随序列长度增加: 8K 用 512, 32K 用 512 或 2048, 1M 用 4096. 每个 query 实际看到的 token 数 $kB$ 分别是 1536, 1536 或 6144, 49152.
 
-**和全注意力混合.** MoBA 参数和全注意力完全相同, 每层在初始化时可以选全注意力或 MoBA, 训练中也可以切换. 实验见 3.2 节.
+**和全注意力混合. ** MoBA 参数和全注意力完全相同, 每层在初始化时可以选全注意力或 MoBA, 训练中也可以切换. 实验见 3.2 节.
 
 ## 2. 实现
 
@@ -119,7 +119,7 @@ $$
 最终一步合并用的是 FlashAttention 内部同样的 online softmax 规则. 设当前块部分的输出是 $o_s$, 对应的最大 logit 和指数和是 $m_s,\ell_s$; 历史块部分是 $o_m,m_m,\ell_m$. 令 $m=\max(m_s,m_m)$, 则
 
 $$
-o=\frac{e^{m_s-m}\ell_s\,o_s+e^{m_m-m}\ell_m\,o_m}{e^{m_s-m}\ell_s+e^{m_m-m}\ell_m}. \tag{7}
+o=\frac{e^{m_s-m}\ell_s\, o_s+e^{m_m-m}\ell_m\, o_m}{e^{m_s-m}\ell_s+e^{m_m-m}\ell_m}. \tag{7}
 $$
 
 这和对两部分 token 合起来做一次 softmax 的结果完全相同, 合并不引入近似. 如果一个 query 选中多个历史块, 同样可以两两合并.
@@ -155,7 +155,7 @@ decode 时每步只有一个新 query. 已闭合块的 key 均值可以预先算
 论文用 $1-kB/N$ 表示注意力稀疏度, 这是一个 query 看到 $kB$ 个 token 时的比例; 对序列前部的 query, 可选的块本来就少, 实际稀疏度更低, 所以论文写作「最高」. 几个设置:
 
 | 设置 | $N$ | $B$ | $k$ | 稀疏度 |
-|---|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |
 | 缩放实验 | 8K | 512 | 3 | 81.25% |
 | 尾部损失实验 | 32K | 512 | 3 | 95.31% |
 | 混合训练 | 32K | 2048 | 3 | 81.25% |
@@ -169,7 +169,7 @@ decode 时每步只有一个新 query. 已闭合块的 key 均值可以预先算
 论文按 Chinchilla 的计算最优配比训练 5 个规模的模型, 每个规模给足训练 token. MoBA 和全注意力只有注意力模块不同, 学习率, batch size 等全部相同 (Table 1):
 
 | 参数量 | 头数 | 层数 | 隐藏维 | 训练 token | 块大小 | top-k |
-|---|---:|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |---: |
 | 568M | 14 | 14 | 1792 | 10.8B | 512 | 3 |
 | 822M | 16 | 16 | 2048 | 15.3B | 512 | 3 |
 | 1.1B | 18 | 18 | 2304 | 20.6B | 512 | 3 |
@@ -182,11 +182,11 @@ decode 时每步只有一个新 query. 已闭合块的 key 均值可以预先算
 
 附录 Table 3 把 32K 序列按位置每 2K 一段分别拟合. 0–2K 段 MoBA $3.075\times C^{-0.078}$, 全注意力 $3.068\times C^{-0.078}$, 几乎相同; 越往后差距越大: 14–16K 段系数是 1.630 对 1.600, 高 1.9%; 30–32K 段就是上面的尾部结果, 高 5.6%. 位置越靠后, 可选的历史块越多, 而 $k=3$ 不变, 实际稀疏度越高, 和这个趋势一致.
 
-**块粒度.** 1.5B 模型, 32K 上下文, 稀疏度固定 75%, 把上下文分成 8, 16, 32, 64, 128 块, 对应选 2, 4, 8, 16, 32 块. 每个 query 看到的 token 数相同, 只是块的粗细不同: 8 块时块大小 4096, 选 2 块共 8192 个 token; 128 块时块大小 256, 选 32 块也是 8192 个 token. 打分开销分别是每个 query 8 次和 128 次内积, 相对 8192 个 token 的注意力都很小. 最粗的设置 (8 选 2) 和更细的设置之间验证损失差约 $10^{-2}$ (Figure 4). 论文的结论是细粒度分段对 MoE 家族普遍有效, MoBA 也是. 一个解释是, 块越大, 块均值越难代表块内各个 token, 打分越粗糙.
+**块粒度. ** 1.5B 模型, 32K 上下文, 稀疏度固定 75%, 把上下文分成 8, 16, 32, 64, 128 块, 对应选 2, 4, 8, 16, 32 块. 每个 query 看到的 token 数相同, 只是块的粗细不同: 8 块时块大小 4096, 选 2 块共 8192 个 token; 128 块时块大小 256, 选 32 块也是 8192 个 token. 打分开销分别是每个 query 8 次和 128 次内积, 相对 8192 个 token 的注意力都很小. 最粗的设置 (8 选 2) 和更细的设置之间验证损失差约 $10^{-2}$ (Figure 4). 论文的结论是细粒度分段对 MoE 家族普遍有效, MoBA 也是. 一个解释是, 块越大, 块均值越难代表块内各个 token, 打分越粗糙.
 
 ### 3.2 和全注意力混合
 
-**MoBA/全注意力混合训练.** 三个 1.5B 模型, 30B token, 32K 上下文, MoBA 块大小 2048, top-3:
+**MoBA/全注意力混合训练. ** 三个 1.5B 模型, 30B token, 32K 上下文, MoBA 块大小 2048, top-3:
 
 - 混合: 前 90% 的 token 用 MoBA, 后 10% 切到全注意力;
 - 全注意力: 全程全注意力;
@@ -196,7 +196,7 @@ decode 时每步只有一个新 query. 已闭合块的 key 均值可以预先算
 
 粗略算一下混合方案省了多少注意力计算. 32K 序列上因果全注意力平均每个 query 看 16384 个 token, MoBA 最多看 $kB=6144$ 个, 约为 0.375. 90% 的 token 用 MoBA, 10% 用全注意力, 注意力计算约为全程全注意力的 $0.9\times0.375+0.1\approx0.44$. 这是只算注意力 token 数的上限估计, 前部 query 实际看得更少, FFN 等部分不受影响.
 
-**分层混合.** 论文观察到 MoBA 在 SFT 阶段有时效果不好 (Figure 5b), 推测和 SFT 的损失掩码有关: prompt token 通常不计损失, 梯度只从少数 token 出发, 稀疏注意力会进一步阻碍梯度传回整个上下文. 做法是把最终几层换成全注意力, 其余层保持 MoBA. Figure 5b 和 5c 显示, 全注意力层数增加时, SFT 损失和 32K 序列最终 2K 的尾部损失都明显下降.
+**分层混合. ** 论文观察到 MoBA 在 SFT 阶段有时效果不好 (Figure 5b), 推测和 SFT 的损失掩码有关: prompt token 通常不计损失, 梯度只从少数 token 出发, 稀疏注意力会进一步阻碍梯度传回整个上下文. 做法是把最终几层换成全注意力, 其余层保持 MoBA. Figure 5b 和 5c 显示, 全注意力层数增加时, SFT 损失和 32K 序列最终 2K 的尾部损失都明显下降.
 
 ### 3.3 Llama 3.1 8B 续训到 1M
 
@@ -210,7 +210,7 @@ decode 时每步只有一个新 query. 已闭合块的 key 均值可以预先算
 对照组 Llama-8B-1M-Full 走同样流程, 只是全程用全注意力. 这个流程里上下文扩展和稀疏化是分开的: 先用位置插值和全注意力把有效上下文从 128K 扩到 1M, 再在 1M 长度上打开 MoBA. MoBA 本身不处理位置编码外推, 它只改变每个 query 看哪些 token. 实验中 MoBA 只用于 prefill, 生成阶段切回全注意力. 论文 Table 2 部分结果:
 
 | 基准 | MoBA | 全注意力 |
-|---|---:|---:|
+|---|---: |---: |
 | AGIEval (0-shot) | 0.5144 | 0.5146 |
 | BBH (3-shot) | 0.6573 | 0.6589 |
 | GSM8K (5-shot) | 0.7278 | 0.7142 |
@@ -258,25 +258,25 @@ Figure 2b 把长度推到 10M: 固定 64 个块和 top-3, 块大小随长度等�
 
 ### 4.2 边界
 
-**打分仍是平方.** 式 (8) 的打分项是 $O(N^2/B)$. 论文设置里它不是主要开销, 但块越小越贵, 细粒度分块受此限制. QSA, DSA 用低维 indexer 和序列压缩处理的就是这一项.
+**打分仍是平方. ** 式 (8) 的打分项是 $O(N^2/B)$. 论文设置里它不是主要开销, 但块越小越贵, 细粒度分块受此限制. QSA, DSA 用低维 indexer 和序列压缩处理的就是这一项.
 
-**生成阶段用全注意力.** 论文的下游实验只在 prefill 用 MoBA, decode 切回全注意力. decode 阶段的 KV 读取量没有减少, 纯 MoBA decode 的效果论文没有报告.
+**生成阶段用全注意力. ** 论文的下游实验只在 prefill 用 MoBA, decode 切回全注意力. decode 阶段的 KV 读取量没有减少, 纯 MoBA decode 的效果论文没有报告.
 
-**需要保留部分全注意力层.** 纯 MoBA 在尾部损失和 SFT 上不如全注意力, 论文的 1M 模型保留最终 3 层全注意力, 预训练也推荐先 MoBA 后全注意力的混合. 全部层都换成 MoBA 的效果不如全注意力.
+**需要保留部分全注意力层. ** 纯 MoBA 在尾部损失和 SFT 上不如全注意力, 论文的 1M 模型保留最终 3 层全注意力, 预训练也推荐先 MoBA 后全注意力的混合. 全部层都换成 MoBA 的效果不如全注意力.
 
-**块均值的代表性.** 打分用块内 key 的均值. 块内只有一两个 token 和 query 相关时, 均值会被其余 token 稀释, 这个块可能选不上. 3.1 节的粒度实验说明块越粗, 这个问题越明显.
+**块均值的代表性. ** 打分用块内 key 的均值. 块内只有一两个 token 和 query 相关时, 均值会被其余 token 稀释, 这个块可能选不上. 3.1 节的粒度实验说明块越粗, 这个问题越明显.
 
-**top-k 不可导.** 打分没有参数, 也没有直接的训练信号, 选择质量完全取决于 $Q,K$ 在注意力训练中学到的表示. 论文没有分析选择的召回率.
+**top-k 不可导. ** 打分没有参数, 也没有直接的训练信号, 选择质量完全取决于 $Q,K$ 在注意力训练中学到的表示. 论文没有分析选择的召回率.
 
-**长上下文检索只有定性结果.** 1M 长度只报告了 Needle in a Haystack 的热力图, 而且是 prefill 用 MoBA, 生成用全注意力; 多针, 多跳等更难的长上下文检索在 1M 上没有对比数字, RULER 只测到 128K.
+**长上下文检索只有定性结果. ** 1M 长度只报告了 Needle in a Haystack 的热力图, 而且是 prefill 用 MoBA, 生成用全注意力; 多针, 多跳等更难的长上下文检索在 1M 上没有对比数字, RULER 只测到 128K.
 
-**前部 query 的稀疏度低.** 稀疏度 $1-kB/N$ 是对序列末尾 query 而言. 位置小于 $kB$ 的 query 能选的块不超过 $k$ 个, 实际上在做全注意力, 短序列上 MoBA 没有加速, Figure 2b 的小图也显示 512K 以内两者相近.
+**前部 query 的稀疏度低. ** 稀疏度 $1-kB/N$ 是对序列末尾 query 而言. 位置小于 $kB$ 的 query 能选的块不超过 $k$ 个, 实际上在做全注意力, 短序列上 MoBA 没有加速, Figure 2b 的小图也显示 512K 以内两者相近.
 
 **参考文献**
 
-1. Lu, E., Jiang, Z., Liu, J., et al. (2025). [MoBA: Mixture of Block Attention for Long-Context LLMs](https://arxiv.org/abs/2502.13189). arXiv:2502.13189. 式 (1)–(6), Algorithm 1, Table 1–3, Figure 2–7. 代码: [MoonshotAI/MoBA](https://github.com/MoonshotAI/MoBA).
-2. Yuan, J., Gao, H., Dai, D., et al. (2025). [Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089). arXiv:2502.11089.
+1. Lu, E., Jiang, Z., Liu, J., et al. (2025). [MoBA: Mixture of Block Attention for Long-Context LLMs](https://arxiv.org/abs/2502.13189). arXiv: 2502.13189. 式 (1)–(6), Algorithm 1, Table 1–3, Figure 2–7. 代码: [MoonshotAI/MoBA](https://github.com/MoonshotAI/MoBA).
+2. Yuan, J., Gao, H., Dai, D., et al. (2025). [Native Sparse Attention: Hardware-Aligned and Natively Trainable Sparse Attention](https://arxiv.org/abs/2502.11089). arXiv: 2502.11089.
 3. Tang, J., Zhao, Y., Zhu, K., et al. (2024). [Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference](https://arxiv.org/abs/2406.10774). *ICML 2024*.
 4. Xiao, G., Tian, Y., Chen, B., Han, S., & Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). *ICLR 2024*.
-5. Dai, D., et al. (2024). [DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066). arXiv:2401.06066.
-6. Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). [Extending Context Window of Large Language Models via Positional Interpolation](https://arxiv.org/abs/2306.15595). arXiv:2306.15595.
+5. Dai, D., et al. (2024). [DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models](https://arxiv.org/abs/2401.06066). arXiv: 2401.06066.
+6. Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). [Extending Context Window of Large Language Models via Positional Interpolation](https://arxiv.org/abs/2306.15595). arXiv: 2306.15595.

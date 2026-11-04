@@ -15,7 +15,7 @@ Meng, Xia, Chen 的 *SimPO: Simple Preference Optimization with a Reference-Free
 DPO 从带 KL 约束的 RLHF 最优策略反解出隐式奖励
 
 $$
-r(x,y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x),
+r(x, y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x),
 \tag{1}
 $$
 
@@ -64,14 +64,14 @@ $$
 改用逐 token 平均:
 
 $$
-p_\theta(y\mid x)=\frac{1}{|y|}\log\pi_\theta(y\mid x)=\frac{1}{|y|}\sum_{t=1}^{|y|}\log\pi_\theta(y_t\mid x,y_{<t}).
+p_\theta(y\mid x)=\frac{1}{|y|}\log\pi_\theta(y\mid x)=\frac{1}{|y|}\sum_{t=1}^{|y|}\log\pi_\theta(y_t\mid x, y_{<t}).
 \tag{3}
 $$
 
 SimPO 把它乘上系数 $\beta$ 作为隐式奖励:
 
 $$
-r_{\mathrm{SimPO}}(x,y)=\frac{\beta}{|y|}\log\pi_\theta(y\mid x)=\frac{\beta}{|y|}\sum_{t=1}^{|y|}\log\pi_\theta(y_t\mid x,y_{<t}).
+r_{\mathrm{SimPO}}(x, y)=\frac{\beta}{|y|}\log\pi_\theta(y\mid x)=\frac{\beta}{|y|}\sum_{t=1}^{|y|}\log\pi_\theta(y_t\mid x, y_{<t}).
 \tag{4}
 $$
 
@@ -118,7 +118,7 @@ DPO 的对数比里没有显式的 $|y|$, 但参考模型那一项能部分抵�
 在 Bradley-Terry 里再减一个正的间隔:
 
 $$
-p(y_w\succ y_l\mid x)=\sigma\bigl(r(x,y_w)-r(x,y_l)-\gamma\bigr).
+p(y_w\succ y_l\mid x)=\sigma\bigl(r(x, y_w)-r(x, y_l)-\gamma\bigr).
 \tag{5}
 $$
 
@@ -144,7 +144,7 @@ $$
 $$
 \nabla_\theta\mathcal{L}_{\mathrm{SimPO}}
 =
--\beta\,\mathbb{E}\Bigl[\sigma(-\Delta)\Bigl(\frac{1}{|y_w|}\nabla_\theta\log\pi_\theta(y_w\mid x)-\frac{1}{|y_l|}\nabla_\theta\log\pi_\theta(y_l\mid x)\Bigr)\Bigr].
+-\beta\, \mathbb{E}\Bigl[\sigma(-\Delta)\Bigl(\frac{1}{|y_w|}\nabla_\theta\log\pi_\theta(y_w\mid x)-\frac{1}{|y_l|}\nabla_\theta\log\pi_\theta(y_l\mid x)\Bigr)\Bigr].
 \tag{7}
 $$
 
@@ -187,7 +187,7 @@ Instruct 设定直接用官方指令模型 (Meta-Llama-3-8B-Instruct, Mistral-7B
 下表列 AlpacaEval 2 LC, WR 和 Arena-Hard WR:
 
 | 设定 | SFT LC | DPO | ORPO | R-DPO | SimPO |
-|------|-------:|-----|------|-------|-------|
+|------|-------: |-----|------|-------|-------|
 | Mistral-Base 7B | 8.4 | 15.1 / 12.5 / 10.4 | 14.7 / 12.2 / 7.0 | 17.4 / 12.8 / 8.0 | 21.5 / 20.8 / 16.6 |
 | Mistral-Instruct 7B | 17.1 | 26.8 / 24.9 / 16.3 | 24.5 / 24.9 / 20.8 | 27.3 / 24.5 / 16.1 | 32.1 / 34.8 / 21.0 |
 | Llama-3-Base 8B | 6.2 | 18.2 / 15.5 / 15.9 | 12.2 / 10.6 / 10.8 | 17.6 / 14.4 / 17.2 | 22.0 / 20.3 / 23.4 |
@@ -235,7 +235,7 @@ Llama-3-Base 设定, 8 张 H100: 相对一个标准的 DPO 实现, SimPO 的训�
 论文发布的 Llama-3-8B-Instruct-SimPO 被社区反馈 MMLU, GSM8K 掉点. 附录 Table 16 用 ZeroEval 零样本评测, 比较了不同学习率:
 
 | | AlpacaEval 2 LC | GSM | MMLU |
-|--|----------------:|----:|-----:|
+|--|----------------: |----: |-----: |
 | Instruct 底座 | 26.0 | 78.5 | 61.7 |
 | SimPO, $4\times10^{-7}$ | 38.8 | 77.9 | 62.6 |
 | SimPO, $5\times10^{-7}$ | 44.6 | 77.0 | 62.3 |
@@ -266,7 +266,7 @@ Open LLM Leaderboard 上 (Table 9), SimPO 并非各项第一. Mistral-Base 上�
 **RRHF** 的奖励形式最接近, 也是 $(1/|y|)\log\pi_\theta$, 区别在损失. RRHF 用 hinge 损失再加 chosen 的 NLL:
 
 $$
-\max\bigl(0,\;-\tfrac{1}{|y_w|}\log\pi_\theta(y_w\mid x)+\tfrac{1}{|y_l|}\log\pi_\theta(y_l\mid x)\bigr)-\lambda\log\pi_\theta(y_w\mid x).
+\max\bigl(0, \; -\tfrac{1}{|y_w|}\log\pi_\theta(y_w\mid x)+\tfrac{1}{|y_l|}\log\pi_\theta(y_l\mid x)\bigr)-\lambda\log\pi_\theta(y_w\mid x).
 $$
 
 它没有 $\gamma$, 也没有 Bradley-Terry 的 $\log\sigma$.
@@ -314,21 +314,21 @@ Instruct 设定只保留 5 条采样里得分最高和最低的两条, 分差小
 
 ### 失效模式
 
-**去掉长度归一.** Base 设定下低于 DPO, 短的胜者学不进去 (第 2.4 节).
+**去掉长度归一. ** Base 设定下低于 DPO, 短的胜者学不进去 (第 2.4 节).
 
-**$\gamma$ 过大.** 奖励准确率还在涨, chosen 的似然已经下降, 生成变差 (第 3.3 节). 监控 chosen 回答的平均对数似然是否持续下降, 比只看奖励准确率更能发现这个问题.
+**$\gamma$ 过大. ** 奖励准确率还在涨, chosen 的似然已经下降, 生成变差 (第 3.3 节). 监控 chosen 回答的平均对数似然是否持续下降, 比只看奖励准确率更能发现这个问题.
 
-**大学习率从强 Instruct 模型续训.** Llama-3-8B-Instruct 上, $1\times10^{-6}$ 让 GSM 从 78.5 掉到 57.4.
+**大学习率从强 Instruct 模型续训. ** Llama-3-8B-Instruct 上, $1\times10^{-6}$ 让 GSM 从 78.5 掉到 57.4.
 
-**没有参考模型约束.** 稳定性依赖小学习率和数据多样性, 没有理论保证.
+**没有参考模型约束. ** 稳定性依赖小学习率和数据多样性, 没有理论保证.
 
-**需要成对数据.** 式 (6) 要一对回答, 只有二值反馈时用 KTO. 论文把偏好对拆成二值跑 KTO 的结果明显低于 SimPO, 但那是在成对数据上比较, 不代表 KTO 在真正的二值数据上表现差.
+**需要成对数据. ** 式 (6) 要一对回答, 只有二值反馈时用 KTO. 论文把偏好对拆成二值跑 KTO 的结果明显低于 SimPO, 但那是在成对数据上比较, 不代表 KTO 在真正的二值数据上表现差.
 
-**离线, 无探索.** 需要在线采样的任务更适合 [GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) 一类方法. 论文也把与 PPO 的比较留给后续工作.
+**离线, 无探索. ** 需要在线采样的任务更适合 [GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) 一类方法. 论文也把与 PPO 的比较留给后续工作.
 
-**推理密集任务掉点.** 没有 SFT 项, GSM8K 下降幅度大于 ORPO, CPO. 加 SFT 项能缓解, 但聊天指标下降.
+**推理密集任务掉点. ** 没有 SFT 项, GSM8K 下降幅度大于 ORPO, CPO. 加 SFT 项能缓解, 但聊天指标下降.
 
-**榜单依赖.** Arena-Hard 没有长度惩罚, 生成更长的 CPO 可能更高; MT-Bench 区分度弱. 结论应以 AlpacaEval 2 LC 和 Arena-Hard 两者结合判断.
+**榜单依赖. ** Arena-Hard 没有长度惩罚, 生成更长的 CPO 可能更高; MT-Bench 区分度弱. 结论应以 AlpacaEval 2 LC 和 Arena-Hard 两者结合判断.
 
 **参考文献**
 

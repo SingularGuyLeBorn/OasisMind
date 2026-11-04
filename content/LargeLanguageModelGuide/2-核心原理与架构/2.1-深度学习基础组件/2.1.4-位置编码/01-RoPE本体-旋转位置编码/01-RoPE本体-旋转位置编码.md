@@ -23,7 +23,7 @@ RoPE (Rotary Position Embedding) 把 token 的绝对位置写成 Query 和 Key �
 先定义记号. 序列有 $N$ 个 token, 第 $m$ 个 token 的输入向量是 $x_m\in\mathbb{R}^{d}$ (这里 $d$ 指单个注意力头的维度, 下文 RoPE 都按头来做). Query, Key, Value 由线性投影得到, 注意力权重和输出是:
 
 $$
-a_{m,n}=\frac{\exp\left(q_m^\top k_n/\sqrt{d}\right)}{\sum_{j=1}^{N}\exp\left(q_m^\top k_j/\sqrt{d}\right)},\qquad o_m=\sum_{n=1}^{N}a_{m,n}v_n \tag{1}
+a_{m, n}=\frac{\exp\left(q_m^\top k_n/\sqrt{d}\right)}{\sum_{j=1}^{N}\exp\left(q_m^\top k_j/\sqrt{d}\right)}, \qquad o_m=\sum_{n=1}^{N}a_{m, n}v_n \tag{1}
 $$
 
 如果 $q_m=W_q x_m$, $k_n=W_k x_n$, 分数 $q_m^\top k_n$ 只取决于两个 token 的内容. 把输入序列里两个 token 对调, 输出也只是跟着对调, 权重结构本身不会知道顺序变了. 这叫置换等变: 不加位置信息, 「狗咬人」和「人咬狗」对模型是同一个集合. 因果掩码会泄露一部分顺序 (第 $m$ 个 token 只能看见前 $m$ 个), 但这只是间接信号, 不能直接给出「这两个 token 相距多远」.
@@ -31,13 +31,13 @@ $$
 所以要把位置 $m$ 注入进去. RoFormer 把所有方案统一写成三个函数:
 
 $$
-q_m=f_q(x_m,m),\qquad k_n=f_k(x_n,n),\qquad v_n=f_v(x_n,n) \tag{2}
+q_m=f_q(x_m, m), \qquad k_n=f_k(x_n, n), \qquad v_n=f_v(x_n, n) \tag{2}
 $$
 
 各种位置编码的区别就是 $f_q,f_k,f_v$ 怎么选. 对语言和代码来说, 很多依赖是相对的: 代词指向前面不远的实体, 变量引用指向前面某处的定义. 模型更需要「离我多远」, 而不是「我是第几个」. RoFormer 把这个需求写成一个条件:
 
 $$
-\langle f_q(x_m,m),\,f_k(x_n,n)\rangle=g(x_m,x_n,m-n) \tag{3}
+\langle f_q(x_m, m), \, f_k(x_n, n)\rangle=g(x_m, x_n, m-n) \tag{3}
 $$
 
 式 (3) 要求内积只能通过 $m-n$ 依赖位置. 只要满足它, 整句平移若干个位置, 每一对 token 的分数都不变. 后面整篇文章都在回答一个问题: 什么样的 $f_q,f_k$ 能满足式 (3).
@@ -47,13 +47,13 @@ $$
 RoPE 之前的方案大致分两类: 在输入端加绝对位置向量, 或者在注意力打分里显式加相对距离项. 它们都是加性的. 先看第一类, 最常见的选择是在投影之前把位置向量加到内容向量上:
 
 $$
-f_{t}(x_i,i)=W_{t}(x_i+p_i),\qquad t\in\{q,k,v\} \tag{4}
+f_{t}(x_i, i)=W_{t}(x_i+p_i), \qquad t\in\{q, k, v\} \tag{4}
 $$
 
 $p_i\in\mathbb{R}^{d}$ 有两种来源. [Vaswani et al. (2017)](https://arxiv.org/abs/1706.03762) 用正弦函数直接算:
 
 $$
-p_{i,2t}=\sin\left(i\,\omega_t\right),\qquad p_{i,2t+1}=\cos\left(i\,\omega_t\right),\qquad \omega_t=10000^{-2t/d} \tag{5}
+p_{i, 2t}=\sin\left(i\, \omega_t\right), \qquad p_{i, 2t+1}=\cos\left(i\, \omega_t\right), \qquad \omega_t=10000^{-2t/d} \tag{5}
 $$
 
 这里 $i$ 是位置, $t=0,1,\dots,d/2-1$ 是维度对的编号, $\omega_t$ 是第 $t$ 对的角频率. BERT, GPT-2 一类模型则用可学习的位置表 $P\in\mathbb{R}^{L_{\max}\times d}$, 每个位置一行.
@@ -79,7 +79,7 @@ $$
 另一类做法直接改式 (6), 把绝对位置换成相对距离. [Shaw et al. (2018)](https://aclanthology.org/N18-2074/) 不在 Query 上加位置, 只在 Key 和 Value 上加一个按相对距离查表的向量:
 
 $$
-f_q(x_m)=W_q x_m,\qquad f_k(x_n,n)=W_k\left(x_n+\tilde p^{\,k}_{r}\right),\qquad f_v(x_n,n)=W_v\left(x_n+\tilde p^{\,v}_{r}\right),\qquad r=\mathrm{clip}(m-n,r_{\min},r_{\max}) \tag{8}
+f_q(x_m)=W_q x_m, \qquad f_k(x_n, n)=W_k\left(x_n+\tilde p^{\, k}_{r}\right), \qquad f_v(x_n, n)=W_v\left(x_n+\tilde p^{\, v}_{r}\right), \qquad r=\mathrm{clip}(m-n, r_{\min}, r_{\max}) \tag{8}
 $$
 
 $\tilde p^{\,k}_r,\tilde p^{\,v}_r$ 是可学习的相对位置向量, 距离超过截断范围就共用边界上的那一个. [Dai et al. (2019)](https://aclanthology.org/P19-1285/) 的 Transformer-XL 保留式 (6) 的四项结构, 把 $p_n$ 换成正弦编码的相对版本 $\tilde p_{m-n}$, 把 $p_m$ 换成两个与位置无关的可学习向量 $u,v$, 并给位置项单独一个投影 $\widetilde W_k$:
@@ -97,7 +97,7 @@ $$
 [Press et al. (2021)](https://arxiv.org/abs/2108.12409) 的 ALiBi 连可学习参数都不要, 在 logits 上按距离减一个线性罚项, 第 $h$ 个头的斜率 $m_h$ 是预设的几何数列:
 
 $$
-\text{score}(m,n)=\frac{q_m^\top k_n}{\sqrt{d}}-m_h\,|m-n|,\qquad m_h=2^{-8h/H},\ h=1,\dots,H \tag{11}
+\text{score}(m, n)=\frac{q_m^\top k_n}{\sqrt{d}}-m_h\, |m-n|, \qquad m_h=2^{-8h/H}, \ h=1, \dots, H \tag{11}
 $$
 
 这一族方法都满足或近似满足式 (3), 代价落在三处. 第一, 它们要改写注意力的打分公式, 多出查表或偏置项, 而 FlashAttention 一类内核要为这些附加项单独支持. 第二, RoFormer 指出它们都依赖式 (6) 这种「先加后展开」的结构, 和线性注意力不兼容: 线性注意力先算 $\sum_n \varphi(k_n)v_n^\top$ 再和 $\phi(q_m)$ 相乘, 不存在一个完整的 $m\times n$ 分数矩阵可以往上加偏置. 第三, T5 和 ALiBi 把「位置」压成了每对距离一个标量, 位置只影响分数的大小, 不和内容向量的方向发生作用.
@@ -113,27 +113,27 @@ RoFormer §3.4.1 先在 $d=2$ 时求解式 (3). 二维向量可以看成一个�
 设 Query 和 Key 在位置 0 时 (也就是不带位置信息时) 分别是 $q=f_q(x_q,0)$ 和 $k=f_k(x_k,0)$, 写成极坐标 $q=\|q\|e^{i\theta_q}$, $k=\|k\|e^{i\theta_k}$. 把带位置的 $f_q,f_k$ 和目标函数 $g$ 也拆成模长和辐角:
 
 $$
-f_q(x_q,m)=R_q(x_q,m)\,e^{i\Theta_q(x_q,m)},\quad f_k(x_k,n)=R_k(x_k,n)\,e^{i\Theta_k(x_k,n)},\quad g=R_g(x_q,x_k,n-m)\,e^{i\Theta_g(x_q,x_k,n-m)} \tag{12}
+f_q(x_q, m)=R_q(x_q, m)\, e^{i\Theta_q(x_q, m)}, \quad f_k(x_k, n)=R_k(x_k, n)\, e^{i\Theta_k(x_k, n)}, \quad g=R_g(x_q, x_k, n-m)\, e^{i\Theta_g(x_q, x_k, n-m)} \tag{12}
 $$
 
 这里 $R$ 是模长, $\Theta$ 是辐角. 要让式 (3) 成立, 模长和辐角要分别对上:
 
 $$
-R_q(x_q,m)\,R_k(x_k,n)=R_g(x_q,x_k,n-m),\qquad \Theta_k(x_k,n)-\Theta_q(x_q,m)=\Theta_g(x_q,x_k,n-m) \tag{13}
+R_q(x_q, m)\, R_k(x_k, n)=R_g(x_q, x_k, n-m), \qquad \Theta_k(x_k, n)-\Theta_q(x_q, m)=\Theta_g(x_q, x_k, n-m) \tag{13}
 $$
 
-**模长.** 在式 (13) 里令 $m=n$, 右边变成 $R_g(x_q,x_k,0)$, 和位置无关; 再用 $m=n=0$ 的初始条件, 它等于 $\|q\|\|k\|$. 最直接的解是模长根本不随位置变: $R_q(x_q,m)=\|q\|$, $R_k(x_k,n)=\|k\|$. 也就是说, **位置编码不改变向量长度**.
+**模长. ** 在式 (13) 里令 $m=n$, 右边变成 $R_g(x_q,x_k,0)$, 和位置无关; 再用 $m=n=0$ 的初始条件, 它等于 $\|q\|\|k\|$. 最直接的解是模长根本不随位置变: $R_q(x_q,m)=\|q\|$, $R_k(x_k,n)=\|k\|$. 也就是说, **位置编码不改变向量长度**.
 
-**辐角.** 同样令 $m=n$:
+**辐角. ** 同样令 $m=n$:
 
 $$
-\Theta_k(x_k,m)-\Theta_q(x_q,m)=\Theta_g(x_q,x_k,0)=\theta_k-\theta_q \tag{14}
+\Theta_k(x_k, m)-\Theta_q(x_q, m)=\Theta_g(x_q, x_k, 0)=\theta_k-\theta_q \tag{14}
 $$
 
 移项得 $\Theta_q(x_q,m)-\theta_q=\Theta_k(x_k,m)-\theta_k$. 左边只和 Query 有关, 右边只和 Key 有关, 两边相等说明这个差值和内容无关, 只是位置的函数, 记为 $\phi(m)$:
 
 $$
-\Theta_{q}(x_q,m)=\theta_q+\phi(m),\qquad \Theta_{k}(x_k,m)=\theta_k+\phi(m) \tag{15}
+\Theta_{q}(x_q, m)=\theta_q+\phi(m), \qquad \Theta_{k}(x_k, m)=\theta_k+\phi(m) \tag{15}
 $$
 
 再令 $n=m+1$ 代回式 (13), 得到 $\phi(m+1)-\phi(m)=\Theta_g(x_q,x_k,1)+\theta_q-\theta_k$. 右边和 $m$ 无关, 所以 $\phi$ 在整数上是等差数列:
@@ -145,13 +145,13 @@ $$
 $\theta$ 是非零常数, $\gamma$ 取 0 不影响内积. 把模长和辐角合起来, 再按式 (4) 的习惯让位置 0 的向量等于普通投影 $W_q x_m$, $W_k x_n$, 得到二维解:
 
 $$
-f_q(x_m,m)=(W_q x_m)\,e^{im\theta},\qquad f_k(x_n,n)=(W_k x_n)\,e^{in\theta} \tag{17}
+f_q(x_m, m)=(W_q x_m)\, e^{im\theta}, \qquad f_k(x_n, n)=(W_k x_n)\, e^{in\theta} \tag{17}
 $$
 
 复数乘 $e^{im\theta}$ 就是在平面上转 $m\theta$ 角. 写回实数矩阵:
 
 $$
-f_{\{q,k\}}(x_m,m)=\begin{pmatrix}\cos m\theta & -\sin m\theta\\ \sin m\theta & \cos m\theta\end{pmatrix}W_{\{q,k\}}\,x_m \tag{18}
+f_{\{q, k\}}(x_m, m)=\begin{pmatrix}\cos m\theta & -\sin m\theta\\ \sin m\theta & \cos m\theta\end{pmatrix}W_{\{q, k\}}\, x_m \tag{18}
 $$
 
 这一步推导回答了「为什么是旋转」: 模长不能随位置变 (否则 $m=n$ 时分数会依赖绝对位置), 辐角只能随位置线性增长 (否则相邻差不恒定). 旋转是式 (3) 在二维时最直接的解, 不是凭空选的几何操作.
@@ -171,20 +171,20 @@ $$
 $d$ 为偶数时, RoFormer 把 $d$ 维空间切成 $d/2$ 个互不相交的二维平面, 每个平面各转各的, 再利用内积的线性把各平面的贡献加起来. 位置 $m$ 对应的旋转矩阵是块对角的:
 
 $$
-R^{d}_{\Theta,m}=\begin{pmatrix}
+R^{d}_{\Theta, m}=\begin{pmatrix}
 \cos m\theta_0 & -\sin m\theta_0 & & & \\
 \sin m\theta_0 & \cos m\theta_0 & & & \\
 & & \ddots & & \\
 & & & \cos m\theta_{d/2-1} & -\sin m\theta_{d/2-1}\\
 & & & \sin m\theta_{d/2-1} & \cos m\theta_{d/2-1}
-\end{pmatrix},\qquad
-q_m=R^{d}_{\Theta,m}W_q x_m,\quad k_n=R^{d}_{\Theta,n}W_k x_n \tag{20}
+\end{pmatrix}, \qquad
+q_m=R^{d}_{\Theta, m}W_q x_m, \quad k_n=R^{d}_{\Theta, n}W_k x_n \tag{20}
 $$
 
 空白处全是 0. 第 $i$ 个平面的角频率和对应波长是:
 
 $$
-\theta_i=10000^{-2i/d},\qquad \lambda_i=\frac{2\pi}{\theta_i}=2\pi\cdot 10000^{2i/d},\qquad i=0,1,\dots,d/2-1 \tag{21}
+\theta_i=10000^{-2i/d}, \qquad \lambda_i=\frac{2\pi}{\theta_i}=2\pi\cdot 10000^{2i/d}, \qquad i=0, 1, \dots, d/2-1 \tag{21}
 $$
 
 波长 $\lambda_i$ 是这个平面转满一圈 ($2\pi$) 需要的 token 数. RoFormer 原文把下标从 1 记起, 写成 $\theta_i=10000^{-2(i-1)/d}$, 和式 (21) 是同一组数. 底数 10000 沿用自式 (5), 后来常被叫作 RoPE 的 base; Llama 3 把它调到了 500000, 这是为长上下文做的修改, 在 02 篇里讲.
@@ -192,7 +192,7 @@ $$
 以 $d=128$ 为例, 按式 (21) 算几个平面:
 
 | 平面编号 $i$ | $\theta_i$ (rad/token) | 波长 $\lambda_i$ (token) |
-|---:|---:|---:|
+|---: |---: |---: |
 | 0 | 1 | 6.28 |
 | 16 | 0.1 | 62.8 |
 | 32 | 0.01 | 628 |
@@ -210,13 +210,13 @@ $$
 把式 (20) 代入分数:
 
 $$
-q_m^\top k_n=\left(R^{d}_{\Theta,m}W_q x_m\right)^\top\left(R^{d}_{\Theta,n}W_k x_n\right)=x_m^\top W_q^\top\left(R^{d}_{\Theta,m}\right)^\top R^{d}_{\Theta,n}\,W_k x_n \tag{22}
+q_m^\top k_n=\left(R^{d}_{\Theta, m}W_q x_m\right)^\top\left(R^{d}_{\Theta, n}W_k x_n\right)=x_m^\top W_q^\top\left(R^{d}_{\Theta, m}\right)^\top R^{d}_{\Theta, n}\, W_k x_n \tag{22}
 $$
 
 中间两个旋转矩阵可以合并. 同一个平面上, 转 $-m\theta_i$ 再转 $n\theta_i$, 等于转 $(n-m)\theta_i$; 而且二维旋转之间可交换, 块对角结构又让各平面互不干扰. 所以:
 
 $$
-\left(R^{d}_{\Theta,m}\right)^\top R^{d}_{\Theta,n}=R^{d}_{\Theta,n-m}\quad\Longrightarrow\quad q_m^\top k_n=(W_q x_m)^\top R^{d}_{\Theta,n-m}(W_k x_n) \tag{23}
+\left(R^{d}_{\Theta, m}\right)^\top R^{d}_{\Theta, n}=R^{d}_{\Theta, n-m}\quad\Longrightarrow\quad q_m^\top k_n=(W_q x_m)^\top R^{d}_{\Theta, n-m}(W_k x_n) \tag{23}
 $$
 
 式 (23) 就是式 (3) 在 $d$ 维的解: 两个绝对旋转合并成一个相对旋转, 分数里只剩 $n-m$. 这个性质没有引入任何可学习参数, 也没有改写式 (1) 的打分结构, 改动只在 $q,k$ 进入点积之前.
@@ -226,7 +226,7 @@ $$
 把 $q=W_q x_m$ 和 $k=W_k x_n$ 的分量两两配对成复数, 第 $i$ 对记为 $q_{[2i:2i+1]}=q_{2i}+iq_{2i+1}$, Key 同理. RoFormer 式 (35) 给出:
 
 $$
-q_m^\top k_n=\mathrm{Re}\left[\sum_{i=0}^{d/2-1}h_i\,e^{i(m-n)\theta_i}\right],\qquad h_i=q_{[2i:2i+1]}\,\overline{k_{[2i:2i+1]}} \tag{24}
+q_m^\top k_n=\mathrm{Re}\left[\sum_{i=0}^{d/2-1}h_i\, e^{i(m-n)\theta_i}\right], \qquad h_i=q_{[2i: 2i+1]}\, \overline{k_{[2i: 2i+1]}} \tag{24}
 $$
 
 $h_i$ 只由内容决定, 位置只出现在相位因子 $e^{i(m-n)\theta_i}$ 里. 把复数乘法展开成实数, 就是 [Chen et al. (2023)](https://arxiv.org/abs/2306.15595) 式 (2) 的写法:
@@ -256,19 +256,19 @@ RoFormer §3.3 说, 取 $\theta_i=10000^{-2i/d}$ 时内积会随相对距离增�
 记 $S_j=\sum_{i=0}^{j-1}e^{i(m-n)\theta_i}$ 为前 $j$ 个相位因子的部分和, 约定 $S_0=0$, $h_{d/2}=0$. 式 (24) 方括号里的和可以改写为:
 
 $$
-\sum_{i=0}^{d/2-1}h_i\,e^{i(m-n)\theta_i}=\sum_{i=0}^{d/2-1}h_i\,(S_{i+1}-S_i)=-\sum_{i=0}^{d/2-1}S_{i+1}\,(h_{i+1}-h_i) \tag{26}
+\sum_{i=0}^{d/2-1}h_i\, e^{i(m-n)\theta_i}=\sum_{i=0}^{d/2-1}h_i\, (S_{i+1}-S_i)=-\sum_{i=0}^{d/2-1}S_{i+1}\, (h_{i+1}-h_i) \tag{26}
 $$
 
 取绝对值并放缩:
 
 $$
-\left|\sum_{i=0}^{d/2-1}h_i\,e^{i(m-n)\theta_i}\right|\le\Big(\max_i|h_{i+1}-h_i|\Big)\sum_{i=0}^{d/2-1}|S_{i+1}| \tag{27}
+\left|\sum_{i=0}^{d/2-1}h_i\, e^{i(m-n)\theta_i}\right|\le\Big(\max_i|h_{i+1}-h_i|\Big)\sum_{i=0}^{d/2-1}|S_{i+1}| \tag{27}
 $$
 
 式 (27) 右边第一个因子由内容决定, 第二个因子只由频率谱和相对距离决定. RoFormer 的图 2 画的是 $\frac{1}{d/2}\sum_{j=1}^{d/2}|S_j|$ 随相对距离的变化. 按 $d=128$ 数值计算这个量:
 
 | 相对距离 $\lvert m-n\rvert$ | 0 | 1 | 10 | 100 | 1000 | 5000 | 10000 |
-|---|---:|---:|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |---: |---: |
 | $\frac{1}{64}\sum_{j=1}^{64}\lvert S_j\rvert$ | 32.5 | 31.5 | 18.0 | 10.2 | 4.47 | 7.60 | 3.86 |
 
 距离 0 时所有相位因子都是 1, $|S_j|=j$, 平均值是 $(1+2+\dots+64)/64=32.5$. 距离增大后, 高频平面的相位因子在单位圆上散开, 部分和相互抵消, 平均值总体下降. 这就是「远程衰减」的含义.
@@ -282,7 +282,7 @@ $$
 式 (20) 的矩阵大部分是 0, 直接做矩阵乘法很浪费. RoFormer §3.4.2 给出逐元素的等价写法 ($\otimes$ 表示逐元素相乘):
 
 $$
-R^{d}_{\Theta,m}x=\begin{pmatrix}x_0\\x_1\\x_2\\x_3\\ \vdots\\x_{d-2}\\x_{d-1}\end{pmatrix}\otimes\begin{pmatrix}\cos m\theta_0\\ \cos m\theta_0\\ \cos m\theta_1\\ \cos m\theta_1\\ \vdots\\ \cos m\theta_{d/2-1}\\ \cos m\theta_{d/2-1}\end{pmatrix}+\begin{pmatrix}-x_1\\x_0\\-x_3\\x_2\\ \vdots\\-x_{d-1}\\x_{d-2}\end{pmatrix}\otimes\begin{pmatrix}\sin m\theta_0\\ \sin m\theta_0\\ \sin m\theta_1\\ \sin m\theta_1\\ \vdots\\ \sin m\theta_{d/2-1}\\ \sin m\theta_{d/2-1}\end{pmatrix} \tag{28}
+R^{d}_{\Theta, m}x=\begin{pmatrix}x_0\\x_1\\x_2\\x_3\\ \vdots\\x_{d-2}\\x_{d-1}\end{pmatrix}\otimes\begin{pmatrix}\cos m\theta_0\\ \cos m\theta_0\\ \cos m\theta_1\\ \cos m\theta_1\\ \vdots\\ \cos m\theta_{d/2-1}\\ \cos m\theta_{d/2-1}\end{pmatrix}+\begin{pmatrix}-x_1\\x_0\\-x_3\\x_2\\ \vdots\\-x_{d-1}\\x_{d-2}\end{pmatrix}\otimes\begin{pmatrix}\sin m\theta_0\\ \sin m\theta_0\\ \sin m\theta_1\\ \sin m\theta_1\\ \vdots\\ \sin m\theta_{d/2-1}\\ \sin m\theta_{d/2-1}\end{pmatrix} \tag{28}
 $$
 
 这里维度对是**相邻的** $(x_{2i},x_{2i+1})$. 每个元素只需要两次乘法和一次加法, 计算量是 $O(Nd)$, 相比注意力本身的 $O(N^2d)$ 可以忽略. 没有可学习参数, $\cos$ 和 $\sin$ 表可以按位置预先算好.
@@ -292,7 +292,7 @@ $$
 GPT-NeoX 和 HF transformers 的 Llama 实现用另一种配对: 第 $i$ 对是 $(x_i,x_{i+d/2})$, 即前半和后半对应位置配成一对. HF 的代码里, $\cos$ 表是把 $d/2$ 个频率拼两遍 (`emb = torch.cat((freqs, freqs), dim=-1)`), 再配一个 `rotate_half` 函数:
 
 $$
-R^{d}_{\Theta,m}x=x\otimes\begin{pmatrix}\cos m\boldsymbol\theta\\ \cos m\boldsymbol\theta\end{pmatrix}+\begin{pmatrix}-x_{d/2:d}\\ x_{0:d/2}\end{pmatrix}\otimes\begin{pmatrix}\sin m\boldsymbol\theta\\ \sin m\boldsymbol\theta\end{pmatrix} \tag{29}
+R^{d}_{\Theta, m}x=x\otimes\begin{pmatrix}\cos m\boldsymbol\theta\\ \cos m\boldsymbol\theta\end{pmatrix}+\begin{pmatrix}-x_{d/2: d}\\ x_{0: d/2}\end{pmatrix}\otimes\begin{pmatrix}\sin m\boldsymbol\theta\\ \sin m\boldsymbol\theta\end{pmatrix} \tag{29}
 $$
 
 $\boldsymbol\theta=(\theta_0,\dots,\theta_{d/2-1})$, $x_{0:d/2}$ 和 $x_{d/2:d}$ 分别是前半和后半. 式 (29) 的第二项就是 `rotate_half`: 后半取负放到前面, 前半放到后面.
@@ -359,7 +359,7 @@ assert torch.allclose(s_inter, s_shift, atol=1e-4)
 RoFormer §3.3 还给出了 RoPE 和线性注意力的组合: 因为旋转不改变模长, 可以把旋转矩阵乘在非负特征映射 $\phi(q_m),\varphi(k_n)$ 的输出上:
 
 $$
-\mathrm{Attention}(Q,K,V)_m=\frac{\sum_{n}\big(R^{d}_{\Theta,m}\phi(q_m)\big)^\top\big(R^{d}_{\Theta,n}\varphi(k_n)\big)v_n}{\sum_{n}\phi(q_m)^\top\varphi(k_n)} \tag{30}
+\mathrm{Attention}(Q, K, V)_m=\frac{\sum_{n}\big(R^{d}_{\Theta, m}\phi(q_m)\big)^\top\big(R^{d}_{\Theta, n}\varphi(k_n)\big)v_n}{\sum_{n}\phi(q_m)^\top\varphi(k_n)} \tag{30}
 $$
 
 分母保持不带旋转, 避免除以零; 分子里的项可能为负, 所以权重不再严格归一化. 这是第 1.3 节那些加性相对编码做不到的: 它们需要完整的分数矩阵来加偏置, 而式 (30) 的旋转可以先作用在每个 token 自己身上, 再走线性注意力的结合律.
@@ -401,13 +401,13 @@ RoFormer 摘要把「序列长度上的灵活性」列为 RoPE 的性质之一. 
 
 ### 其他边界
 
-**Value 不带位置.** RoPE 只旋转 $q,k$. 如果某个任务需要被搬运的内容本身携带位置 (比如要输出「这是第几个」), 模型只能通过注意力权重的模式间接编码.
+**Value 不带位置. ** RoPE 只旋转 $q,k$. 如果某个任务需要被搬运的内容本身携带位置 (比如要输出「这是第几个」), 模型只能通过注意力权重的模式间接编码.
 
-**base 是可调的超参数.** 10000 来自 2017 年的正弦编码, 当时的序列长度只有几百. 训练窗口变长后, 最低频平面的波长 $5.44\times 10^4$ 会成为约束, 这也是后来各家调大 base 的原因 (见 02 篇).
+**base 是可调的超参数. ** 10000 来自 2017 年的正弦编码, 当时的序列长度只有几百. 训练窗口变长后, 最低频平面的波长 $5.44\times 10^4$ 会成为约束, 这也是后来各家调大 base 的原因 (见 02 篇).
 
-**实证收益有限且依任务而定.** RoFormer 的实验结果并不是全面胜出. WMT 2014 英德翻译上 BLEU 从 Transformer-base 的 27.3 到 27.5 (表 1); GLUE 微调 (表 2) 上, MRPC, STS-B, QQP 三项好于 BERT, SST-2 (93.5 对 90.7), QNLI (90.5 对 88.0), MNLI (84.6/83.4 对 80.2/79.8) 三项反而更差. 收益最明显的是中文长文本: 在 CAIL2019-SCM 上 (表 5), 截断长度 512 时 RoFormer 测试准确率 68.29%, 和 WoBERT 的 68.10% 接近; 截断长度放到 1024 时达到 69.79%. 论文 §4.5.5 也承认, 它解释不了为什么 RoPE 比其他位置编码收敛更快, 也解释不了长文本上的优势. RoPE 成为开源 LLM 的默认选择, 更多靠的是式 (23) 的干净性质, 零参数, 不改注意力内核, 以及 Llama 系列采用后形成的生态; 这些早期实验里的分数差起的作用有限.
+**实证收益有限且依任务而定. ** RoFormer 的实验结果并不是全面胜出. WMT 2014 英德翻译上 BLEU 从 Transformer-base 的 27.3 到 27.5 (表 1); GLUE 微调 (表 2) 上, MRPC, STS-B, QQP 三项好于 BERT, SST-2 (93.5 对 90.7), QNLI (90.5 对 88.0), MNLI (84.6/83.4 对 80.2/79.8) 三项反而更差. 收益最明显的是中文长文本: 在 CAIL2019-SCM 上 (表 5), 截断长度 512 时 RoFormer 测试准确率 68.29%, 和 WoBERT 的 68.10% 接近; 截断长度放到 1024 时达到 69.79%. 论文 §4.5.5 也承认, 它解释不了为什么 RoPE 比其他位置编码收敛更快, 也解释不了长文本上的优势. RoPE 成为开源 LLM 的默认选择, 更多靠的是式 (23) 的干净性质, 零参数, 不改注意力内核, 以及 Llama 系列采用后形成的生态; 这些早期实验里的分数差起的作用有限.
 
-**失效模式汇总.**
+**失效模式汇总. **
 
 | 现象 | 根因 | 去哪找办法 |
 |---|---|---|
@@ -419,14 +419,14 @@ RoFormer 摘要把「序列长度上的灵活性」列为 RoPE 的性质之一. 
 
 **参考文献**
 
-1. [Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding.](https://arxiv.org/abs/2104.09864) *arXiv:2104.09864*. 式 (11)–(16), (34)–(37); §3.3, §3.4; 表 1, 2, 5.
+1. [Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding.](https://arxiv.org/abs/2104.09864) *arXiv: 2104.09864*. 式 (11)–(16), (34)–(37); §3.3, §3.4; 表 1, 2, 5.
 2. [苏剑林 (2021). Transformer升级之路: 2, 博采众长的旋转式位置编码.](https://kexue.fm/archives/8265) *科学空间*.
 3. [Vaswani, A., et al. (2017). Attention Is All You Need.](https://arxiv.org/abs/1706.03762) *NeurIPS*. §3.5.
 4. [Shaw, P., Uszkoreit, J., & Vaswani, A. (2018). Self-Attention with Relative Position Representations.](https://aclanthology.org/N18-2074/) *NAACL*.
 5. [Dai, Z., et al. (2019). Transformer-XL: Attentive Language Models Beyond a Fixed-Length Context.](https://aclanthology.org/P19-1285/) *ACL*.
 6. [Raffel, C., et al. (2020). Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer.](https://arxiv.org/abs/1910.10683) *JMLR*.
-7. [Press, O., Smith, N. A., & Lewis, M. (2021). Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation.](https://arxiv.org/abs/2108.12409) *arXiv:2108.12409*.
-8. [Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). Extending Context Window of Large Language Models via Position Interpolation.](https://arxiv.org/abs/2306.15595) *arXiv:2306.15595*. 式 (2), §2.2, 表 1.
-9. [Peng, B., Quesnelle, J., Fan, H., & Shippole, E. (2023). YaRN: Efficient Context Window Extension of Large Language Models.](https://arxiv.org/abs/2309.00071) *arXiv:2309.00071*. §3.2.
-10. [Grattafiori, A., et al. (2024). The Llama 3 Herd of Models.](https://arxiv.org/abs/2407.21783) *arXiv:2407.21783*.
+7. [Press, O., Smith, N. A., & Lewis, M. (2021). Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation.](https://arxiv.org/abs/2108.12409) *arXiv: 2108.12409*.
+8. [Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). Extending Context Window of Large Language Models via Position Interpolation.](https://arxiv.org/abs/2306.15595) *arXiv: 2306.15595*. 式 (2), §2.2, 表 1.
+9. [Peng, B., Quesnelle, J., Fan, H., & Shippole, E. (2023). YaRN: Efficient Context Window Extension of Large Language Models.](https://arxiv.org/abs/2309.00071) *arXiv: 2309.00071*. §3.2.
+10. [Grattafiori, A., et al. (2024). The Llama 3 Herd of Models.](https://arxiv.org/abs/2407.21783) *arXiv: 2407.21783*.
 11. [Hugging Face transformers, `modeling_llama.py` (v4.45.0).](https://github.com/huggingface/transformers/blob/v4.45.0/src/transformers/models/llama/modeling_llama.py) `rotate_half` 与 `LlamaRotaryEmbedding`.

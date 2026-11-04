@@ -9,7 +9,7 @@ excerpt: "CISPO 来自 MiniMax-M1 技术报告. 它把 PPO 和 GRPO 对 token �
 
 > 相关阅读: [04 PPO](../../4.4-强化学习基础/04-PPO/04-PPO.md) · [01 GRPO](../01-GRPO/01-GRPO.md) · [04 GSPO](../04-GSPO/04-GSPO.md) · [06 SAPO](../06-SAPO-温度软门/06-SAPO-温度软门.md) · [4.5 GRPO 家族与 RLVR](../4.5-GRPO家族与RLVR.md)
 
-材料是 MiniMax-M1 技术报告 (*MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*, arXiv:2506.13585) 的 §3.1, CISPO 全称 Clipped IS-weight Policy Optimization. 问题是同一批 rollout 要更新多轮时, PPO/GRPO 的裁剪会让一部分 token 失去梯度.
+材料是 MiniMax-M1 技术报告 (*MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*, arXiv: 2506.13585) 的 §3.1, CISPO 全称 Clipped IS-weight Policy Optimization. 问题是同一批 rollout 要更新多轮时, PPO/GRPO 的裁剪会让一部分 token 失去梯度.
 
 ## 问题: 多轮离策略更新中, 反思 token 被裁掉
 
@@ -18,21 +18,21 @@ excerpt: "CISPO 来自 MiniMax-M1 技术报告. 它把 PPO 和 GRPO 对 token �
 对数据集 $\mathcal{D}$ 中的问题 $q$, 旧策略 $\pi_{\theta_{old}}$ 生成回复 $o_i$. PPO 的目标 (论文式 (1)):
 
 $$
-\mathcal{J}_{\mathrm{PPO}}(\theta)=\mathbb{E}_{q\sim\mathcal{D},\ o_i\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\min\Bigl(r_{i,t}(\theta)\hat A_{i,t},\ \mathrm{clip}\bigl(r_{i,t}(\theta),1-\epsilon,1+\epsilon\bigr)\hat A_{i,t}\Bigr)-\beta D_{\mathrm{KL}}(\pi_\theta\|\pi_{\mathrm{ref}})\Biggr]
+\mathcal{J}_{\mathrm{PPO}}(\theta)=\mathbb{E}_{q\sim\mathcal{D}, \ o_i\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\min\Bigl(r_{i, t}(\theta)\hat A_{i, t}, \ \mathrm{clip}\bigl(r_{i, t}(\theta), 1-\epsilon, 1+\epsilon\bigr)\hat A_{i, t}\Bigr)-\beta D_{\mathrm{KL}}(\pi_\theta\|\pi_{\mathrm{ref}})\Biggr]
 \tag{1}
 $$
 
 其中
 
 $$
-r_{i,t}(\theta)=\frac{\pi_\theta(o_{i,t}\mid q,o_{i,<t})}{\pi_{\theta_{old}}(o_{i,t}\mid q,o_{i,<t})}
+r_{i, t}(\theta)=\frac{\pi_\theta(o_{i, t}\mid q, o_{i, <t})}{\pi_{\theta_{old}}(o_{i, t}\mid q, o_{i, <t})}
 \tag{2}
 $$
 
 是重要性采样 (IS) 权重. 轨迹由 $\pi_{\theta_{old}}$ 收集, 再按 mini-batch 分多步更新策略, 这个权重用来修正采样分布和当前分布的差别. PPO 需要价值模型来算优势; GRPO 去掉价值模型, 用同一问题 $G$ 条回复的相对奖励作优势 (论文式 (2)):
 
 $$
-\hat A_{i,t}=\frac{R_i-\mathrm{mean}\bigl(\{R_j\}_{j=1}^{G}\bigr)}{\mathrm{std}\bigl(\{R_j\}_{j=1}^{G}\bigr)}
+\hat A_{i, t}=\frac{R_i-\mathrm{mean}\bigl(\{R_j\}_{j=1}^{G}\bigr)}{\mathrm{std}\bigl(\{R_j\}_{j=1}^{G}\bigr)}
 \tag{3}
 $$
 
@@ -57,7 +57,7 @@ MiniMax 在混合注意力架构 (带 lightning attention 的 MoE 模型) 上做
 被裁掉为什么等于没有梯度, 要从式 (1) 的导数看. 比率对参数的导数是
 
 $$
-\nabla_\theta r_{i,t}=r_{i,t}\,\nabla_\theta\log\pi_\theta(o_{i,t}\mid q,o_{i,<t})
+\nabla_\theta r_{i, t}=r_{i, t}\, \nabla_\theta\log\pi_\theta(o_{i, t}\mid q, o_{i, <t})
 \tag{4}
 $$
 
@@ -79,7 +79,7 @@ $$
 离线更新时, 修正了分布的 REINFORCE 目标是 (论文式 (3)):
 
 $$
-\mathcal{J}_{\mathrm{REINFORCE}}(\theta)=\mathbb{E}_{(q,a)\sim\mathcal{D},\ o_i\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(r_{i,t}(\theta)\bigr)\hat A_{i,t}\log\pi_\theta(o_{i,t}\mid q,o_{i,<t})\Biggr]
+\mathcal{J}_{\mathrm{REINFORCE}}(\theta)=\mathbb{E}_{(q, a)\sim\mathcal{D}, \ o_i\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(r_{i, t}(\theta)\bigr)\hat A_{i, t}\log\pi_\theta(o_{i, t}\mid q, o_{i, <t})\Biggr]
 \tag{5}
 $$
 
@@ -88,14 +88,14 @@ $\mathrm{sg}(\cdot)$ 是 stop-gradient, 对应代码里的 `detach`. 权重当�
 PPO/GRPO 裁的是 token 的更新, CISPO 改为裁式 (5) 里的权重. 裁剪后的权重 (论文式 (5)):
 
 $$
-\hat r_{i,t}(\theta)=\mathrm{clip}\bigl(r_{i,t}(\theta),\ 1-\epsilon^{IS}_{low},\ 1+\epsilon^{IS}_{high}\bigr)
+\hat r_{i, t}(\theta)=\mathrm{clip}\bigl(r_{i, t}(\theta), \ 1-\epsilon^{IS}_{low}, \ 1+\epsilon^{IS}_{high}\bigr)
 \tag{6}
 $$
 
 采用 GRPO 的组内相对优势和 token 级损失 (Yu 等 2025; Liu 等 2025), CISPO 的目标是 (论文式 (4)):
 
 $$
-\mathcal{J}_{\mathrm{CISPO}}(\theta)=\mathbb{E}_{(q,a)\sim\mathcal{D},\ \{o_i\}_{i=1}^{G}\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{\sum_{i=1}^{G}|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(\hat r_{i,t}(\theta)\bigr)\hat A_{i,t}\log\pi_\theta(o_{i,t}\mid q,o_{i,<t})\Biggr]
+\mathcal{J}_{\mathrm{CISPO}}(\theta)=\mathbb{E}_{(q, a)\sim\mathcal{D}, \ \{o_i\}_{i=1}^{G}\sim\pi_{\theta_{old}}(\cdot\mid q)}\Biggl[\frac{1}{\sum_{i=1}^{G}|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(\hat r_{i, t}(\theta)\bigr)\hat A_{i, t}\log\pi_\theta(o_{i, t}\mid q, o_{i, <t})\Biggr]
 \tag{7}
 $$
 
@@ -159,9 +159,9 @@ $$
 
 ### 其他配置
 
-- **损失归一化.** 式 (7) 的分母是一组回复的 token 总数 $\sum_i|o_i|$, 每个 token 权重相同. 式 (1) 和式 (5) 先对每条回复除以 $|o_i|$, 短回复的每个 token 权重更大.
-- **动态采样和长度惩罚.** 沿用 DAPO 的做法: 动态采样过滤掉组内全对或全错的题 (这时式 (3) 的分子全为 0), 长度惩罚压制超长回复.
-- **无 KL.** 与 DAPO 和 Open-Reasoner-Zero (Hu 等 2025) 一样, CISPO 不加 KL 项.
+- **损失归一化. ** 式 (7) 的分母是一组回复的 token 总数 $\sum_i|o_i|$, 每个 token 权重相同. 式 (1) 和式 (5) 先对每条回复除以 $|o_i|$, 短回复的每个 token 权重更大.
+- **动态采样和长度惩罚. ** 沿用 DAPO 的做法: 动态采样过滤掉组内全对或全错的题 (这时式 (3) 的分子全为 0), 长度惩罚压制超长回复.
+- **无 KL. ** 与 DAPO 和 Open-Reasoner-Zero (Hu 等 2025) 一样, CISPO 不加 KL 项.
 
 前两项都会改变每个 token 实际拿到的权重, 用一组两条回复就能算出来. 设 $G=2$, 一条回复 100 个 token, 另一条 1000 个 token. 按式 (1) 的写法, 先对每条回复取 token 平均, 再对两条取平均, 短回复的每个 token 权重是 $1/(2\times100)=1/200$, 长回复是 $1/2000$, 差 10 倍; 两条回复各占总权重的一半. 按式 (7), 每个 token 的权重都是 $1/1100$, 长回复占总权重的 $1000/1100\approx91\%$. 长 CoT 训练里, 回复越长, 它的 token 在式 (7) 下分到的总梯度越多, 不会因为长度被稀释. 动态采样处理的是式 (3) 的另一个边界: 组内 $G$ 条全对或全错时, 分子 $R_i-\mathrm{mean}$ 全为 0, 分母 $\mathrm{std}$ 也为 0, 这组题既算不出有意义的优势, 也不贡献梯度, 留在 batch 里只会让有效样本数变少.
 
@@ -180,16 +180,16 @@ $$
 论文还给出一个带 token 掩码的统一目标, 用超参控制在哪些条件下丢弃哪些 token 的梯度 (论文式 (6)):
 
 $$
-\mathcal{J}_{\mathrm{unify}}(\theta)=\mathbb{E}\Biggl[\frac{1}{\sum_{i=1}^{G}|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(\hat r_{i,t}(\theta)\bigr)\hat A_{i,t}\log\pi_\theta(o_{i,t}\mid q,o_{i,<t})\,M_{i,t}\Biggr]
+\mathcal{J}_{\mathrm{unify}}(\theta)=\mathbb{E}\Biggl[\frac{1}{\sum_{i=1}^{G}|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\mathrm{sg}\bigl(\hat r_{i, t}(\theta)\bigr)\hat A_{i, t}\log\pi_\theta(o_{i, t}\mid q, o_{i, <t})\, M_{i, t}\Biggr]
 \tag{8}
 $$
 
 掩码与 PPO 信任域里隐含的掩码等价 (论文式 (7)):
 
 $$
-M_{i,t}=\begin{cases}
-0, & \hat A_{i,t}>0\ \text{且}\ r_{i,t}(\theta)>1+\epsilon_{high}\\
-0, & \hat A_{i,t}<0\ \text{且}\ r_{i,t}(\theta)<1-\epsilon_{low}\\
+M_{i, t}=\begin{cases}
+0, & \hat A_{i, t}>0\ \text{且}\ r_{i, t}(\theta)>1+\epsilon_{high}\\
+0, & \hat A_{i, t}<0\ \text{且}\ r_{i, t}(\theta)<1-\epsilon_{low}\\
 1, & \text{其他}
 \end{cases}
 \tag{9}
@@ -202,7 +202,7 @@ $$
 
 在两者之间还可以有其他组合, 例如保留式 (9) 的掩码, 同时用 $\hat r$ 给第五种情形封顶. 论文只说统一形式可以表示不同的裁剪策略, 实验用的是 CISPO.
 
-**stop-gradient 不能省.** 如果不对 $\hat r$ 做 stop-gradient, 在区间内, 目标项 $r\hat A\log\pi_\theta$ 对 $\theta$ 的导数会多出一项 $r\hat A\log\pi_\theta\cdot\nabla\log\pi_\theta$ (由式 (4) 得到), 这一项的大小取决于 $\log\pi_\theta$ 的数值, 没有意义; 在区间外, $\hat r$ 是常数, 又和 stop-gradient 一样. 只有加了 stop-gradient, 梯度才是式 (5) 那种重要性加权的策略梯度.
+**stop-gradient 不能省. ** 如果不对 $\hat r$ 做 stop-gradient, 在区间内, 目标项 $r\hat A\log\pi_\theta$ 对 $\theta$ 的导数会多出一项 $r\hat A\log\pi_\theta\cdot\nabla\log\pi_\theta$ (由式 (4) 得到), 这一项的大小取决于 $\log\pi_\theta$ 的数值, 没有意义; 在区间外, $\hat r$ 是常数, 又和 stop-gradient 一样. 只有加了 stop-gradient, 梯度才是式 (5) 那种重要性加权的策略梯度.
 
 ## 实验
 
@@ -214,15 +214,15 @@ $$
 
 **在 MiniMax-M1 训练中的使用**
 
-MiniMax-M1 基于 MiniMax-Text-01, 是混合 MoE 架构, 总参数 456B, 每个 token 激活 45.9B, 使用 lightning attention. 摘要称, 混合注意力和 CISPO 结合, 让 M1 的完整 RL 训练在 512 张 H800 上三周完成, 租用成本 534,700 美元 (引言写约 0.53M 美元). 这是整套训练的成本, 包含架构带来的推理效率, 不能全部归到 CISPO 上.
+MiniMax-M1 基于 MiniMax-Text-01, 是混合 MoE 架构, 总参数 456B, 每个 token 激活 45.9B, 使用 lightning attention. 摘要称, 混合注意力和 CISPO 结合, 让 M1 的完整 RL 训练在 512 张 H800 上三周完成, 租用成本 534, 700 美元 (引言写约 0.53M 美元). 这是整套训练的成本, 包含架构带来的推理效率, 不能全部归到 CISPO 上.
 
 同一节 (§3.2) 还记录了几个与 CISPO 无关, 但影响 RL 能否收敛的工程问题:
 
-- **训练和推理的精度不一致.** rollout 时 token 的概率在训练模式和推理模式下差别明显, 奖励涨不上去. 逐层分析定位到输出层 LM head 的大幅激活. 把 LM head 改成 FP32 后, 两种模式下概率的相关系数从约 0.9x 提到 0.99x. 小的稠密 softmax attention 模型没有出现这个问题.
-- **优化器超参.** AdamW 用 VeRL 默认的 betas $(0.9,0.999)$, eps $10^{-8}$ 会不收敛. M1 训练中梯度幅度从 $10^{-18}$ 到 $10^{-5}$, 大部分小于 $10^{-14}$, 相邻迭代的梯度相关性弱. 最终取 $\beta_1=0.9$, $\beta_2=0.95$, eps $10^{-15}$.
-- **重复检测提前截断.** 复杂 prompt 会引出很长的重复回复, 梯度很大, 威胁稳定性. 规则是: 连续 3000 个 token 的概率都高于 0.99 时停止生成.
+- **训练和推理的精度不一致. ** rollout 时 token 的概率在训练模式和推理模式下差别明显, 奖励涨不上去. 逐层分析定位到输出层 LM head 的大幅激活. 把 LM head 改成 FP32 后, 两种模式下概率的相关系数从约 0.9x 提到 0.99x. 小的稠密 softmax attention 模型没有出现这个问题.
+- **优化器超参. ** AdamW 用 VeRL 默认的 betas $(0.9,0.999)$, eps $10^{-8}$ 会不收敛. M1 训练中梯度幅度从 $10^{-18}$ 到 $10^{-5}$, 大部分小于 $10^{-14}$, 相邻迭代的梯度相关性弱. 最终取 $\beta_1=0.9$, $\beta_2=0.95$, eps $10^{-15}$.
+- **重复检测提前截断. ** 复杂 prompt 会引出很长的重复回复, 梯度很大, 威胁稳定性. 规则是: 连续 3000 个 token 的概率都高于 0.99 时停止生成.
 
-**数据和课程 (§4).** M1 的 RL 数据分两类. 规则可校验的: 数学约 50K 条 (用强推理模型算 pass@10, 只留通过率严格介于 0 和 0.9 之间的题), 逻辑推理约 53K 条 (41 类任务, 用 SynLogic 框架合成), 竞赛编程 30K 条, 软件工程几千条 (在容器沙箱里跑测试用例给奖励). 需要奖励模型的通用任务共 25K 条, 由生成式奖励模型打分; 没有标准答案的任务和参考回答两两比较, 得分取 $-1$, $0$, $1$. 用 CISPO 训练时先只用规则奖励的推理任务, 再逐步混入通用任务. 所以 CISPO 面对的奖励既有规则校验的对错, 也有奖励模型的分级打分.
+**数据和课程 (§4). ** M1 的 RL 数据分两类. 规则可校验的: 数学约 50K 条 (用强推理模型算 pass@10, 只留通过率严格介于 0 和 0.9 之间的题), 逻辑推理约 53K 条 (41 类任务, 用 SynLogic 框架合成), 竞赛编程 30K 条, 软件工程几千条 (在容器沙箱里跑测试用例给奖励). 需要奖励模型的通用任务共 25K 条, 由生成式奖励模型打分; 没有标准答案的任务和参考回答两两比较, 得分取 $-1$, $0$, $1$. 用 CISPO 训练时先只用规则奖励的推理任务, 再逐步混入通用任务. 所以 CISPO 面对的奖励既有规则校验的对错, 也有奖励模型的分级打分.
 
 奖励模型一侧有长度偏差 (§4.2.2): 生成式奖励模型偏好更长的回复, 不管推理质量如何. 离线手段 (训练数据覆盖更多长度和来源, 加对抗样本, 改模型结构) 没能阻止 RL 训练中出现长度投机. 最终做法是训练中在线监控: 回复长度上涨而任务成功率和推理深度没有提升时, 立即重新校准奖励模型; RL 一侧再配合奖励整形和归一化, 降低奖励对长度这类表面特征的敏感度.
 
@@ -267,11 +267,11 @@ assert torch.allclose(g_ppo, lp.grad)
 
 最终几行验证 2.1 节的结论: 不裁剪时, $\mathrm{sg}(r)\hat A\log\pi$ 和 $r\hat A$ 对 log 概率的梯度相同.
 
-**分母.** 设一组只有两条回复: 一条 100 个 token, $\hat A=+1$; 一条 400 个 token, $\hat A=-1$; 暂设 $\hat r=1$. 先按条平均再对组平均时, 短回复每个 token 的权重是 $1/200$, 长回复每个 token 是 $1/800$, 正样本的每个 token 分量是负样本的 4 倍. token 级分母是 500, 每个 token 的权重都是 $1/500$. 4.3 节的模式坍塌说明, token 级归一化也有自己的问题: 负样本更长时, 负梯度的总量更大.
+**分母. ** 设一组只有两条回复: 一条 100 个 token, $\hat A=+1$; 一条 400 个 token, $\hat A=-1$; 暂设 $\hat r=1$. 先按条平均再对组平均时, 短回复每个 token 的权重是 $1/200$, 长回复每个 token 是 $1/800$, 正样本的每个 token 分量是负样本的 4 倍. token 级分母是 500, 每个 token 的权重都是 $1/500$. 4.3 节的模式坍塌说明, token 级归一化也有自己的问题: 负样本更长时, 负梯度的总量更大.
 
-**训练中要记录的量.** 至少记三个: 每轮更新中 $r>1+\epsilon^{IS}_{high}$ 的 token 比例, 按优势正负分开统计; 被截断 token 的平均 $r$; 策略熵. 第一个量随更新轮数上升是正常的, 如果在第一两轮就很高, 说明学习率或上界不合适. 第二个量反映截断丢掉了多少重要性修正, 它越大, 式 (7) 的偏差越大. 熵持续下降而奖励不涨时, 先检查第一个量里正优势那部分是否接近 0: 接近 0 说明大部分 token 都在区间内, 问题不在裁剪.
+**训练中要记录的量. ** 至少记三个: 每轮更新中 $r>1+\epsilon^{IS}_{high}$ 的 token 比例, 按优势正负分开统计; 被截断 token 的平均 $r$; 策略熵. 第一个量随更新轮数上升是正常的, 如果在第一两轮就很高, 说明学习率或上界不合适. 第二个量反映截断丢掉了多少重要性修正, 它越大, 式 (7) 的偏差越大. 熵持续下降而奖励不涨时, 先检查第一个量里正优势那部分是否接近 0: 接近 0 说明大部分 token 都在区间内, 问题不在裁剪.
 
-**数值精度.** 比率在指数域计算, 长序列上 `log_prob - old_log_prob` 的误差会被放大, 4.2 节的 LM head 精度问题就是一个例子. 至少在算比率时用 FP32. `response_mask` 和 EOS 位置不一致时, $|o_i|$ 和分母都会算错.
+**数值精度. ** 比率在指数域计算, 长序列上 `log_prob - old_log_prob` 的误差会被放大, 4.2 节的 LM head 精度问题就是一个例子. 至少在算比率时用 FP32. `response_mask` 和 EOS 位置不一致时, $|o_i|$ 和分母都会算错.
 
 ### 与相邻方法的对照
 
@@ -329,16 +329,16 @@ assert torch.allclose(g_ppo, lp.grad)
 
 **参考文献**
 
-1. MiniMax. *MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*. arXiv:2506.13585, 2025. §3.1, §3.2, §5, Figure 2.
-2. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv:1707.06347, 2017.
-3. Shao, Z. 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300, 2024.
-4. Yu, Q. 等. *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. arXiv:2503.14476, 2025.
-5. Liu, Z. 等. *Understanding R1-Zero-Like Training: A Critical Perspective*. arXiv:2503.20783, 2025.
-6. Hu, J. 等. *Open-Reasoner-Zero: An Open Source Approach to Scaling Up Reinforcement Learning on the Base Model*. arXiv:2503.24290, 2025.
-7. Cui, G. 等. *The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models*. arXiv:2505.22617, 2025.
-8. Wang, S. 等. *Beyond the 80/20 Rule: High-Entropy Minority Tokens Drive Effective Reinforcement Learning for LLM Reasoning*. arXiv:2506.01939, 2025.
-9. Zheng, C. 等. *Group Sequence Policy Optimization*. arXiv:2507.18071, 2025.
-10. Gao, C. 等. *Soft Adaptive Policy Optimization*. arXiv:2511.20347, 2025.
+1. MiniMax. *MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*. arXiv: 2506.13585, 2025. §3.1, §3.2, §5, Figure 2.
+2. Schulman, J., Wolski, F., Dhariwal, P., Radford, A., Klimov, O. *Proximal Policy Optimization Algorithms*. arXiv: 1707.06347, 2017.
+3. Shao, Z. 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300, 2024.
+4. Yu, Q. 等. *DAPO: An Open-Source LLM Reinforcement Learning System at Scale*. arXiv: 2503.14476, 2025.
+5. Liu, Z. 等. *Understanding R1-Zero-Like Training: A Critical Perspective*. arXiv: 2503.20783, 2025.
+6. Hu, J. 等. *Open-Reasoner-Zero: An Open Source Approach to Scaling Up Reinforcement Learning on the Base Model*. arXiv: 2503.24290, 2025.
+7. Cui, G. 等. *The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models*. arXiv: 2505.22617, 2025.
+8. Wang, S. 等. *Beyond the 80/20 Rule: High-Entropy Minority Tokens Drive Effective Reinforcement Learning for LLM Reasoning*. arXiv: 2506.01939, 2025.
+9. Zheng, C. 等. *Group Sequence Policy Optimization*. arXiv: 2507.18071, 2025.
+10. Gao, C. 等. *Soft Adaptive Policy Optimization*. arXiv: 2511.20347, 2025.
 11. Ionides, E. L. *Truncated Importance Sampling*. Journal of Computational and Graphical Statistics, 17(2), 295–311, 2008.
-12. Espeholt, L. 等. *IMPALA: Scalable Distributed Deep-RL with Importance Weighted Actor-Learner Architectures*. ICML 2018. arXiv:1802.01561.
-13. Ye, D. 等. *Mastering Complex Control in MOBA Games with Deep Reinforcement Learning*. AAAI 2020. arXiv:1912.09729.
+12. Espeholt, L. 等. *IMPALA: Scalable Distributed Deep-RL with Importance Weighted Actor-Learner Architectures*. ICML 2018. arXiv: 1802.01561.
+13. Ye, D. 等. *Mastering Complex Control in MOBA Games with Deep Reinforcement Learning*. AAAI 2020. arXiv: 1912.09729.

@@ -7,15 +7,15 @@ excerpt: "在机器学习中, 一个鲁棒的评估指标不仅应提供一个�
 
 **传统评估指标的统计学盲点**
 
-在机器学习中, 一个鲁棒的评估指标不仅应提供一个点估计值 (point estimate), 更应具备进行统计推断的能力, 例如计算置信区间和进行假设检验. 当前OCR领域广泛使用的字符准确率 (CA) 等指标, 往往被当作一个确定性的、无方差的黄金标准来使用. 这种做法忽视了评估过程中的采样不确定性, 使得比较不同系统性能时缺乏统计学上的严谨性.
+在机器学习中, 一个鲁棒的评估指标不仅应提供一个点估计值 (point estimate), 更应具备进行统计推断的能力, 例如计算置信区间和进行假设检验. 当前OCR领域广泛使用的字符准确率 (CA) 等指标, 往往被当作一个确定性的, 无方差的黄金标准来使用. 这种做法忽视了评估过程中的采样不确定性, 使得比较不同系统性能时缺乏统计学上的严谨性.
 
-我们提出的新指标, **语义还原度** (SRD), 旨在更好地捕捉语义信息. 但更重要的是, 我们主张将其视为一个**统计估计量** (statistical estimator), 并为其构建一套完整的统计推断框架. 这将使我们能够量化其估计方差, 并在比较模型 A 和模型 B 的 SRD 得分时, 能够回答“模型 A 的提升是否在统计上显著?”这一关键问题.
+我们提出的新指标, **语义还原度** (SRD), 旨在更好地捕捉语义信息. 但更重要的是, 我们主张将其视为一个**统计估计量** (statistical estimator), 并为其构建一套完整的统计推断框架. 这将使我们能够量化其估计方差, 并在比较模型 A 和模型 B 的 SRD 得分时, 能够回答"模型 A 的提升是否在统计上显著?"这一关键问题.
 
 **SRD 估计量及其方差的理论分析**
 
 给定一个包含 $M$ 个样本的测试集 $\{(S^{(k)}, G^{(k)})\}_{k=1}^M$, SRD 的样本估计量 $\widehat{\text{SRD}}$ 自然地定义为样本均值:
 
-$\widehat{\text{SRD}} = \frac{1}{M}\sum_{k=1}^M \text{SRD}\left(S^{(k)},G^{(k)}\right)
+$\widehat{\text{SRD}} = \frac{1}{M}\sum_{k=1}^M \text{SRD}\left(S^{(k)}, G^{(k)}\right)
 \quad(1)$
 
 由于 SRD 是一个关于底层上下文嵌入 $\phi(\cdot)$ 和权重 $w_i$ 的复杂非线性函数, 直接推导其方差的闭式解是极其困难的. 尽管如此, 我们可以借助 **Delta 方法** (Delta method) 对其方差进行理论近似. 若将 SRD 视为嵌入向量均值 $\mu$ 和协方差 $\Sigma$ 的一个光滑函数 $f(\mu, \Sigma)$, 那么其方差可以近似为:
@@ -33,7 +33,7 @@ $\widehat{\text{Var}}\left(\widehat{\text{SRD}}\right) \approx \nabla f(\mu, \Si
 
 **Conclusion**
 
-在 ICML 的视角下, 提出一个新指标是远远不够的. 我们必须将其建立在坚实的统计基础之上. 本文不仅提出了 SRD, 更重要的是倡导将其视为一个可进行统计推断的估计量, 并提供了一套基于 Delta 方法的理论分析和基于 Bootstrap 的实用推断流程. 这将推动 OCR 评估进入一个更严谨、更可信赖的阶段.
+在 ICML 的视角下, 提出一个新指标是远远不够的. 我们必须将其建立在坚实的统计基础之上. 本文不仅提出了 SRD, 更重要的是倡导将其视为一个可进行统计推断的估计量, 并提供了一套基于 Delta 方法的理论分析和基于 Bootstrap 的实用推断流程. 这将推动 OCR 评估进入一个更严谨, 更可信赖的阶段.
 
 ---
 
@@ -51,7 +51,7 @@ While our proposed metric, the **Semantic Restoration Degree** (SRD), aims to be
 
 Given a test set of $M$ samples $\{(S^{(k)}, G^{(k)})\}_{k=1}^M$, the sample estimator $\widehat{\text{SRD}}$ is naturally defined as the sample mean:
 
-$\widehat{\text{SRD}} = \frac{1}{M}\sum_{k=1}^M \text{SRD}\left(S^{(k)},G^{(k)}\right)
+$\widehat{\text{SRD}} = \frac{1}{M}\sum_{k=1}^M \text{SRD}\left(S^{(k)}, G^{(k)}\right)
 \quad(1)$
 
 As SRD is a complex nonlinear function of the underlying contextual embeddings $\phi(\cdot)$ and weights $w_i$, deriving a closed-form solution for its variance is intractable. Nevertheless, we can theoretically approximate its variance using the **Delta method**. By viewing SRD as a smooth function $f(\mu, \Sigma)$ of the embedding mean vector $\mu$ and covariance matrix $\Sigma$, its variance can be approximated as:
@@ -59,7 +59,7 @@ As SRD is a complex nonlinear function of the underlying contextual embeddings $
 $\widehat{\text{Var}}\left(\widehat{\text{SRD}}\right) \approx \nabla f(\mu, \Sigma)^\top \text{Cov}(\mu, \Sigma) \nabla f(\mu, \Sigma)
 \quad(2)$
 
-While computationally intensive in practice, this analysis provides theoretical insight into the stability of the SRD estimator and how different weight designs (i.e., the sources for $w_i$) can affect its variance.
+While computationally intensive in practice, this analysis provides theoretical insight into the stability of the SRD estimator and how different weight designs (i. e., the sources for $w_i$) can affect its variance.
 
 ### Robust Statistical Inference via the Bootstrap Method
 

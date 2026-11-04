@@ -15,7 +15,7 @@ Qiu, Wang, Zheng, Huang 等人在 [Gated Attention for Large Language Models](ht
 标准多头注意力里, 第 $k$ 个头对位置 $i$ 的输出写成
 
 $$
-o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\,X_jW_V^k\Bigr)W_O^k=\sum_{j=0}^{i}S_{ij}^k\,X_j\bigl(W_V^kW_O^k\bigr),
+o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\, X_jW_V^k\Bigr)W_O^k=\sum_{j=0}^{i}S_{ij}^k\, X_j\bigl(W_V^kW_O^k\bigr),
 \tag{1}
 $$
 
@@ -34,7 +34,7 @@ Sun 等人的 [Massive Activations](https://arxiv.org/abs/2402.17762) 在 LLaMA2
 论文把所有变体写成同一个式子:
 
 $$
-Y'=g(Y,X,W_\theta,\sigma)=Y\odot\sigma(XW_\theta).
+Y'=g(Y, X, W_\theta, \sigma)=Y\odot\sigma(XW_\theta).
 \tag{2}
 $$
 
@@ -51,7 +51,7 @@ $Y$ 是被门控的张量, $X$ 是这一层经过 pre-norm 的隐状态, $W_\the
 一个注意力子层从输入到输出依次经过 $X$, $Q/K/V$ 投影, $QK^\top$ logits, softmax 权重, SDPA 输出 $Y$, $W_O$ 输出 $Z$. 论文给其中五个位置编号:
 
 | 编号 | 张量 | 门值随谁变 | 额外参数 | 15A2B PPL | MMLU |
-|---|---|---|---:|---:|---:|
+|---|---|---|---: |---: |---: |
 | 基线 | 无门 | 无 | 0 | 6.026 | 58.79 |
 | $G_1$ | SDPA 输出 $Y$ | 当前 query token | 201M | **5.761** | **60.82** |
 | $G_2$ | Value 投影 $V$ | 被读的 key/value token | 25M | 5.820 | 59.17 |
@@ -81,14 +81,14 @@ o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\cdot\sigma\bigl(X_jW_\theta\bigr)\odot X_jW_V
 $$
 
 $$
-o_i^k=\Bigl[\Bigl(\sum_{j=0}^{i}S_{ij}^k\,X_jW_V^k\Bigr)\odot\sigma\bigl(X_iW_\theta\bigr)\Bigr]W_O^k.
+o_i^k=\Bigl[\Bigl(\sum_{j=0}^{i}S_{ij}^k\, X_jW_V^k\Bigr)\odot\sigma\bigl(X_iW_\theta\bigr)\Bigr]W_O^k.
 \tag{4}
 $$
 
 两式都在 $W_V$ 和 $W_O$ 之间插了一个依赖输入的乘法, 合并 $W_VW_O$ 的条件不再成立. 论文用三组对照说明非线性本身就有用:
 
 | 变体 | PPL |
-|---|---:|
+|---|---: |
 | 基线 | 6.026 |
 | SDPA 输出后接 RMSNorm (不加门) | 5.847 |
 | SDPA 输出后接 SiLU | 5.975 |
@@ -104,7 +104,7 @@ $$
 论文统计了门分数的分布 (Table 4):
 
 | 变体 | 平均门分数 | 最大激活 | 首 token 占比 | PPL |
-|---|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |
 | 基线 | - | 1053 | 0.467 | 6.026 |
 | $G_1$ elementwise, head-specific | 0.116 | 94 | 0.048 | 5.761 |
 | $G_1$ headwise | 0.172 | 98 | 0.073 | 5.792 |
@@ -121,7 +121,7 @@ $$
 - **NS-sigmoid**: 把 sigmoid 换成值域 $[0.5,1]$ 的非稀疏版本, 保留非线性但不能把输出压到 0 附近. 门均值 0.653, 最大激活 892, 首 token 占比 0.451, 和基线接近.
 
 $$
-\text{NS-sigmoid}(x)=0.5+0.5\,\sigma(x).
+\text{NS-sigmoid}(x)=0.5+0.5\, \sigma(x).
 \tag{5}
 $$
 
@@ -136,7 +136,7 @@ NS-sigmoid 那一行最直接: 非线性还在, 门却没法关掉一个头, PPL
 **没有门**: softmax 权重和必须为 1, 输出是 $v$ 的凸组合. 要让输出接近 0, 只能把权重集中到一个范数很小的 value 上. 取 $S_3=(0.98,0.01,0.01)$, 输出为
 
 $$
-0.98\,(0.1,0)+0.01\,(2,1)+0.01\,(-1,3)=(0.108,\,0.04).
+0.98\, (0.1, 0)+0.01\, (2, 1)+0.01\, (-1, 3)=(0.108, \, 0.04).
 $$
 
 模型要学会让某个 token 的 value 很小, 同时让许多 query 都把分数集中给它. 首 token 在因果注意力里能被所有位置看到, 最容易被选成这个 token. 这就是 sink.
@@ -166,7 +166,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 **MoE 主表 (Table 1 摘录)**
 
 | 方法 | 额外参数 | PPL | MMLU | GSM8k | C-eval |
-|---|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |
 | 基线 ($q=32$, $k=4$) | 0 | 6.026 | 58.79 | 52.92 | 60.26 |
 | KV 头 $k=8$ | 50M | 5.979 | 59.78 | 52.16 | 62.26 |
 | query 头 $q=48$ | 201M | 5.953 | 58.45 | 53.30 | 59.67 |
@@ -186,7 +186,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 ### dense 模型与训练稳定性 (Table 2 摘录)
 
 | 设置 | 学习率 | 训练量 | PPL | MMLU |
-|---|---|---:|---:|---:|
+|---|---|---: |---: |---: |
 | 28 层基线 | 4.0e-3 | 400B | 7.499 | 50.21 |
 | 28 层 + $G_1$ | 4.0e-3 | 400B | 7.404 | 51.15 |
 | 28 层基线 | 4.5e-3 | 3.5T | 6.180 | 59.10 |
@@ -205,7 +205,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 长上下文实验用 3.5T 训练的模型: 先把 RoPE base 从 10k 改到 1M, 在 32k 序列上续训 80B token, 得到 32k 模型; 再用 YaRN 外推到 128k. RULER 结果:
 
 | 长度 | 32k 基线 | 32k + $G_1$ | YaRN 基线 | YaRN + $G_1$ |
-|---|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |
 | 4k | 88.89 | 90.56 | 82.90 | 88.13 |
 | 8k | 85.88 | 87.11 | 71.52 | 80.01 |
 | 16k | 83.15 | 84.61 | 61.23 | 76.74 |
@@ -280,7 +280,7 @@ QT 的解释和 2.3 节一致: 一个头在某些位置不需要更新残差流,
 QT 给出两个改法. 第一个是 clipped softmax, 把 softmax 输出拉伸后裁剪, 允许精确的 0 和 1:
 
 $$
-\text{clipped\_softmax}(x;\zeta,\gamma)=\text{clip}\bigl((\zeta-\gamma)\,\text{softmax}(x)+\gamma,\;0,\;1\bigr).
+\text{clipped\_softmax}(x; \zeta, \gamma)=\text{clip}\bigl((\zeta-\gamma)\, \text{softmax}(x)+\gamma, \; 0, \; 1\bigr).
 \tag{9}
 $$
 
@@ -300,7 +300,7 @@ Qiu 等人的工作在三处扩展了 QT: 规模从 BERT/ViT 扩到 15B MoE 和 
 Ye 等人的 [Differential Transformer](https://arxiv.org/abs/2410.05258) 把 $Q,K$ 各拆成两组, 算两张 softmax 图后相减:
 
 $$
-\text{DiffAttn}(X)=\Bigl(\text{softmax}\Bigl(\frac{Q_1K_1^\top}{\sqrt d}\Bigr)-\lambda\,\text{softmax}\Bigl(\frac{Q_2K_2^\top}{\sqrt d}\Bigr)\Bigr)V,
+\text{DiffAttn}(X)=\Bigl(\text{softmax}\Bigl(\frac{Q_1K_1^\top}{\sqrt d}\Bigr)-\lambda\, \text{softmax}\Bigl(\frac{Q_2K_2^\top}{\sqrt d}\Bigr)\Bigr)V,
 \tag{11}
 $$
 
@@ -337,7 +337,7 @@ $$
 [SwitchHead](https://arxiv.org/abs/2312.07987) 在每个头内部做 MoE: value 和输出投影各有几个专家, 由路由按 token 选. 设第 $i$ 个头有 $E$ 个 value 专家和输出专家, 输出写成
 
 $$
-y=\sum_{i=1}^{h}\Bigl(\sum_{e\in\mathcal E_S^i}s_{S,e}^i\,W_O^{i,e}\Bigr)^{\!\top}\text{Attn}\Bigl(Q^i,K^i,\sum_{e\in\mathcal E_D^i}s_{D,e}^i\,W_V^{i,e}x\Bigr).
+y=\sum_{i=1}^{h}\Bigl(\sum_{e\in\mathcal E_S^i}s_{S, e}^i\, W_O^{i, e}\Bigr)^{\! \top}\text{Attn}\Bigl(Q^i, K^i, \sum_{e\in\mathcal E_D^i}s_{D, e}^i\, W_V^{i, e}x\Bigr).
 \tag{14}
 $$
 

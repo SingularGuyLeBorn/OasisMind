@@ -31,8 +31,8 @@ GShard 在此基础上做了两点细化 (论文第 2.2 节). 第一是本地分
 总槽数够并不等于不丢. $\gamma=1$ 时 $NC\ge Tk$, 总槽数足以容纳全部派遣, 但只要某个专家的选择数超过 $C$, 超出部分就被丢弃, 同时其他专家的槽空着. 记专家 $i$ 收到的选择数为 $n_i$, $\sum_i n_i=Tk$, 丢弃率与 padding 率分别为
 
 $$
-r_{\mathrm{drop}}=\frac{1}{Tk}\sum_{i=1}^{N}\max(0,\,n_i-C),\qquad
-r_{\mathrm{pad}}=\frac{1}{NC}\sum_{i=1}^{N}\max(0,\,C-n_i) \tag{2}
+r_{\mathrm{drop}}=\frac{1}{Tk}\sum_{i=1}^{N}\max(0, \, n_i-C), \qquad
+r_{\mathrm{pad}}=\frac{1}{NC}\sum_{i=1}^{N}\max(0, \, C-n_i) \tag{2}
 $$
 
 两者都只取决于 $n_i$ 相对 $C$ 的分布. 用第 1.1 节的例子: $T=16$, $N=8$, $k=1$, $\gamma=1$ 时 $C=2$, $n=(1,1,10,1,1,1,1,0)$. 专家 3 接收 2 个, 丢 8 个, $r_{\mathrm{drop}}=8/16=50\%$; 专家 1, 2, 4–7 各空 1 个槽, 专家 8 空 2 个槽, $r_{\mathrm{pad}}=8/16=50\%$. 把 $\gamma$ 提到 1.25, $C=\lceil2.5\rceil=3$, 专家 3 丢 7 个, $r_{\mathrm{drop}}\approx44\%$, 同时 padding 槽数从 8 增加到 15. 在这种偏斜下, 加大容量因子主要增加的是空槽, 丢弃率下降很慢. 偏斜要靠第 2 节与第 4.2 节的均衡手段降下来, 容量因子只负责吸收均衡之后剩余的波动.
@@ -44,7 +44,7 @@ Expert-Choice 的容量是另一个量. Zhou et al. 把每个专家取的 token 
 下面限定为 Top-1, 无共享专家, 溢出时跳过专家分支的实现. 若所选专家已满, 该 token 在本 MoE 子层的专家输出为 0, 残差保留原输入:
 
 $$
-h_t=u_t+m_t\,g_t\,E_{i_t}(u_t),\qquad m_t\in\{0,1\} \tag{3}
+h_t=u_t+m_t\, g_t\, E_{i_t}(u_t), \qquad m_t\in\{0, 1\} \tag{3}
 $$
 
 $u_t$ 是子层输入, $i_t$ 是所选专家, $g_t$ 是门控, $m_t$ 表示该派遣是否被接收. 例如 $u_t=(1,2)$, $E_{i_t}(u_t)=(0.5,-0.25)$, $g_t=0.8$: 接收时 $h_t=(1.4,1.8)$, 被丢弃时 $h_t=(1,2)$. 被丢弃的 token 没有从序列中删除, 它继续进入下一层, 只是本层专家没有处理它. Top-$k$ 时还要看其他分支是否被接收, 有共享专家时共享分支始终执行.
@@ -77,7 +77,7 @@ Switch-Base 在 $\gamma=1.0$ 与 1.25 时质量与 $\gamma=2.0$ 相差很小, �
 对一个 batch 中参与统计的 $T$ 个 token, 令 $p_i(x)$ 为容量截断前对全部专家计算的路由 Softmax 概率. Top-1 选择频率与平均概率分别为
 
 $$
-f_i=\frac{1}{T}\sum_{x\in\mathcal{B}}\mathbb{1}\bigl\{\arg\max p(x)=i\bigr\},\qquad
+f_i=\frac{1}{T}\sum_{x\in\mathcal{B}}\mathbb{1}\bigl\{\arg\max p(x)=i\bigr\}, \qquad
 P_i=\frac{1}{T}\sum_{x\in\mathcal{B}} p_i(x) \tag{4}
 $$
 
@@ -96,8 +96,8 @@ $f_i=P_i=1/N$ 时 $L_{\mathrm{balance}}=1$. Switch 取 $\alpha=10^{-2}$, 论文�
 $f_i$ 里的指示函数不可导, 梯度只经过 $P_i$. 把 $f$ 当作常量, 对第 $t$ 个 token 的路由 logit $\ell_{t,j}$ 有
 
 $$
-\frac{\partial L_{\mathrm{balance}}}{\partial\ell_{t,j}}
-=\frac{N}{T}\,p_{t,j}\Bigl(f_j-\sum_i f_i p_{t,i}\Bigr) \tag{7}
+\frac{\partial L_{\mathrm{balance}}}{\partial\ell_{t, j}}
+=\frac{N}{T}\, p_{t, j}\Bigl(f_j-\sum_i f_i p_{t, i}\Bigr) \tag{7}
 $$
 
 括号内是专家 $j$ 的选择频率减去该 token 概率加权的平均频率. $f_j$ 高于平均的专家, 其 logit 收到正梯度, 梯度下降后概率降低; $f_j$ 低于平均的专家概率升高. 损失调节的是路由器给热门专家的概率, 选中集合仍按 Top-K 离散变化.
@@ -111,7 +111,7 @@ $$
 均匀成为稳定点, 依靠的是 $f$ 与 $P$ 的耦合. 路由器概率变化后, 下一步的选择频率也跟着变化; 两者大致一致 ($P\approx f$) 时, 损失近似为 $N\sum_i f_i^2$. 由 Cauchy–Schwarz 不等式
 
 $$
-N\sum_{i=1}^{N} f_i^2\;\ge\;\Bigl(\sum_{i=1}^{N} f_i\Bigr)^2=1 \tag{8}
+N\sum_{i=1}^{N} f_i^2\; \ge\; \Bigl(\sum_{i=1}^{N} f_i\Bigr)^2=1 \tag{8}
 $$
 
 等号当且仅当 $f_i=1/N$. 因此在 $P$ 跟随 $f$ 的动态下, 损失的下界 1 只在均匀时达到. 这也说明了系数不宜过大: 主损失的梯度要求概率集中到合适的专家上, 负载损失的梯度要求概率分散, $\alpha$ 过大时后者压过前者, 路由器的选择就接近与输入无关的均匀分配.
@@ -133,7 +133,7 @@ DeepSeek 的写法把 $f_i$ 乘了 $N/K$, 均匀时各分量为 1, 对应的损�
 路由器 Softmax 里的指数对舍入误差敏感. ST-MoE (Zoph et al., 2022) 提出 router z-loss, 约束路由 logits 的 log-partition. 令 $\ell_{t,i}$ 为第 $t$ 个 token 对专家 $i$ 的原始 logit:
 
 $$
-L_z=\frac{1}{T}\sum_{t=1}^{T}\Bigl(\log\sum_{i=1}^{N}e^{\ell_{t,i}}\Bigr)^2 \tag{9}
+L_z=\frac{1}{T}\sum_{t=1}^{T}\Bigl(\log\sum_{i=1}^{N}e^{\ell_{t, i}}\Bigr)^2 \tag{9}
 $$
 
 $$
@@ -143,7 +143,7 @@ $$
 ST-MoE 取 $c_z=0.001$. 记 $\log Z_t=\operatorname{LogSumExp}(\ell_t)$, 梯度为
 
 $$
-\frac{\partial L_z}{\partial\ell_{t,i}}=\frac{2}{T}\log Z_t\;p_{t,i} \tag{11}
+\frac{\partial L_z}{\partial\ell_{t, i}}=\frac{2}{T}\log Z_t\; p_{t, i} \tag{11}
 $$
 
 z-loss 观察的是 log-partition, 而 Softmax 概率对所有 logits 加同一常数不变. 取 $p=(0.5,0.3,0.2)$, $\ell=\log p$:
@@ -205,7 +205,7 @@ MegaBlocks 的做法是把 MoE 层写成 block-sparse 矩阵乘, 专家 batch �
 辅助损失的系数需要折中: 太小拉不平负载, 太大损害主任务. Wang et al. (DeepSeek-AI, [arXiv:2408.15664](https://arxiv.org/abs/2408.15664)) 的 Loss-Free Balancing 给每个路由专家一个偏置 $b_i$, 只加在 Top-K 的排序分数上, 门控数值仍用不含偏置的分数. 每步结束时按上一个 batch 的负载更新:
 
 $$
-b_i\leftarrow b_i+u\operatorname{sign}(e_i),\qquad e_i=\overline{\mathrm{Load}}-\mathrm{Load}_i \tag{12}
+b_i\leftarrow b_i+u\operatorname{sign}(e_i), \qquad e_i=\overline{\mathrm{Load}}-\mathrm{Load}_i \tag{12}
 $$
 
 过载专家 $e_i<0$, 偏置减小; 欠载专家偏置增大. 本 batch 的路由使用历史统计, 一个 token 的选择不依赖同 batch 中其他 token 的路由结果, 不违反语言模型的因果约束. 偏置不在损失里, 不产生梯度, 论文称之为没有干扰梯度. DeepSeek-V3 采用了这一方案, 版本取值见 [01](../01-DeepSeek-MoE/01-DeepSeek-MoE.md) 第 3.3 节. 负载用 MaxVio 度量:

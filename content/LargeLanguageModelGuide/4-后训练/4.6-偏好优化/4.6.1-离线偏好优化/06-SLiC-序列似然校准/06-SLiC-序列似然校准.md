@@ -27,7 +27,7 @@ RLHF 用奖励模型和 PPO 越过这层上限, 代价是训练复杂. SLiC-HF �
 原 SLiC 在预训练, 微调之后加第三个阶段. 算法 1 先用微调好的模型 $P_{\theta_{ft}}$ 在它自己的训练集上解出 $m$ 条候选 $\{\hat y\}_m$, 再从 $\theta_{ft}$ 出发继续训练, 损失是校准项加正则项:
 
 $$
-\mathcal{L}(\theta)=\sum_b L^{\mathrm{cal}}(\theta,s;x,\bar y,\{\hat y\}_m)+\lambda L^{\mathrm{reg}}(\theta,\theta_{ft};x,\bar y) \tag{1}
+\mathcal{L}(\theta)=\sum_b L^{\mathrm{cal}}(\theta, s; x, \bar y, \{\hat y\}_m)+\lambda L^{\mathrm{reg}}(\theta, \theta_{ft}; x, \bar y) \tag{1}
 $$
 
 $\bar y$ 是数据集目标, $s=s(\hat y,\bar y;x)$ 衡量候选和目标有多像. 原文的 $s$ 取模型自己解码器输出的隐状态, 在长度为 $n=1,2,4,8$ 的片段上算余弦相似度, 再按 BERTScore 的方式汇成 F 值. 和直接用 ROUGE 比, 这个相似度几乎不增加计算, 也避免直接优化报告时要用的同一个指标. Table 1 的消融里, 解码器表示和 ROUGE 当相似度, 四个摘要数据集的平均相对增益分别是 3.20% 和 3.26%, 换成不带上下文的 token embedding 只有 1.64%.
@@ -35,7 +35,7 @@ $\bar y$ 是数据集目标, $s=s(\hat y,\bar y;x)$ 衡量候选和目标有多�
 校准损失原文试了四种 (原文式 (1)): rank, margin, list rank, expected reward. rank 损失是
 
 $$
-L^{\mathrm{cal}}_{\mathrm{rank}}=\max\bigl(0,\beta-\log P_\theta(\hat y_+|x)+\log P_\theta(\hat y_-|x)\bigr) \tag{2}
+L^{\mathrm{cal}}_{\mathrm{rank}}=\max\bigl(0, \beta-\log P_\theta(\hat y_+|x)+\log P_\theta(\hat y_-|x)\bigr) \tag{2}
 $$
 
 $\hat y_+$, $\hat y_-$ 是从候选里均匀抽的一对, 满足 $s(\hat y_+)>s(\hat y_-)$. margin 损失把固定间隔 $\beta$ 换成 $\beta$ 乘两者的相似度差; list rank 对排好序的候选两两求和, 间隔按名次差 $\beta|i-j|$ 放大, 也就是 BRIO 的对比损失; reward 损失最大化候选相似度在模型概率下的期望. 消融结果是 rank 4.27%, margin 3.63%, list rank 3.49%, reward 3.47%. 原文由此判断: 候选之间的相对顺序比它们离目标的绝对距离更重要.
@@ -53,7 +53,7 @@ $\hat y_+$, $\hat y_-$ 是从候选里均匀抽的一对, 满足 $s(\hat y_+)>s(
 SLiC-HF 先在 $D_{SFT}$ 上得到 SFT 模型 $P_{\theta_{ft}}$, 再校准. 论文式 (3) 与上面的式 (1) 同形, 选定 rank 校准和交叉熵正则以后, 落到成对人类反馈 $(x,y^+,y^-)\sim D_{HF}$ 上就是论文式 (4):
 
 $$
-\mathcal{L}(\theta)=\max\bigl(0,\,\delta-\log P_\theta(y^+|x)+\log P_\theta(y^-|x)\bigr)-\lambda\log P_\theta(y_{\mathrm{ref}}|x) \tag{3}
+\mathcal{L}(\theta)=\max\bigl(0, \, \delta-\log P_\theta(y^+|x)+\log P_\theta(y^-|x)\bigr)-\lambda\log P_\theta(y_{\mathrm{ref}}|x) \tag{3}
 $$
 
 $\log P_\theta(y|x)=\sum_t\log P_\theta(y_t|x,y_{<t})$ 是整条序列的条件对数似然, 没有除以长度. $\delta$ 是排序间隔, 与式 (2) 的 $\beta$ 是同一个量; 论文第 3.2 节的超参写作 ranking margin $\beta=1.0$. $y_{\mathrm{ref}}$ 是正则目标, $\lambda$ 是正则权重. 第二项带负号, 最小化它就是抬高 $y_{\mathrm{ref}}$ 的似然, 即交叉熵.
@@ -116,11 +116,11 @@ sample-rank 的打分模型也是 text-to-text 的 T5. 消融里生成器用 T5-
 
 $D_{HF}$ 验证集上, 排序器准确率 73.23%, 点式奖励模型 71.34%, 低约 2 个点; 脚注说两者与 Stiennon 的 6B 奖励模型准确率相近. 论文 §4.2 的解释是: 人标本来就是并排比较两条, 成对排序器和标注方式同构; 点式奖励模型要把成对判断压成单点分数, 中间引入噪声, 两种模型的准确率差可以当作这份噪声的估计. Table 1 里 sample-rank 用排序器比用奖励模型高约 3 个胜率点, 方向与准确率差一致.
 
-## TL;DR 实验与人评
+## TL; DR 实验与人评
 
 ### 数据与超参
 
-数据来自 Stiennon 等的 Reddit TL;DR. $D_{SFT}$ 是过滤过的 TL;DR, 训练, 验证, 测试分别 117k, 6k, 6k; $D_{HF}$ 是 64k 条人类偏好, 摘要来自多个模型. 全部实验在 T5x 框架里跑. 校准学习率 $10^{-5}$, 比 SFT 和打分模型的 $10^{-3}$ 低两个数量级; 间隔 1.0. 评测解码用 beam 4. 自动指标是 T5-XXL 排序器判定模型摘要优于人类参考的比例, 参考自己记 50%.
+数据来自 Stiennon 等的 Reddit TL; DR. $D_{SFT}$ 是过滤过的 TL; DR, 训练, 验证, 测试分别 117k, 6k, 6k; $D_{HF}$ 是 64k 条人类偏好, 摘要来自多个模型. 全部实验在 T5x 框架里跑. 校准学习率 $10^{-5}$, 比 SFT 和打分模型的 $10^{-3}$ 低两个数量级; 间隔 1.0. 评测解码用 beam 4. 自动指标是 T5-XXL 排序器判定模型摘要优于人类参考的比例, 参考自己记 50%.
 
 ROUGE 只作参考, 不用来选模型. 学人类偏好以后, 模型不再被激励去贴近参考, ROUGE 下降在预期之内; 平均长度上涨, 和 Stiennon 的 RLHF 观察一致, 所以人评另做了按长度分桶的比较.
 
@@ -129,7 +129,7 @@ ROUGE 只作参考, 不用来选模型. 学人类偏好以后, 模型不再被�
 Table 1 比较了几种用人类反馈的方式, 生成器都是 770M:
 
 | 方法 | 反馈形式 | 正则目标 | 词数 | R1 / R2 / RL | 排序器胜率 |
-|------|----------|----------|-----:|--------------|-----------:|
+|------|----------|----------|-----: |--------------|-----------: |
 | 参考摘要 | - | - | 27.11 | - | 50% |
 | SFT | - | - | 23.57 | 35.1 / 12.87 / 26.81 | 44.96% |
 | 继续 SFT | 人标正例 | - | 31.22 | 33.02 / 11.27 / 24.57 | 51.65% |
@@ -155,7 +155,7 @@ Table 1 比较了几种用人类反馈的方式, 生成器都是 770M:
 四路比较从验证集抽 100 条, 系统是参考摘要, SFT, 继续 SFT (排序器挑最优候选), SLiC-HF (sample-rank, 排序器, 正则目标为最优候选). Table 2:
 
 | | 参考 | SFT | 继续 SFT | SLiC-HF | 相同 |
-|--|-----:|----:|---------:|--------:|-----:|
+|--|-----: |----: |---------: |--------: |-----: |
 | 被选为最好 | 13% | 5% | 5% | 73% | 4% |
 | 平均质量 | 3.17 | 3.10 | 3.32 | 3.82 | - |
 | 符合事实 | 94.16% | 94.85% | 94.85% | 96.56% | - |
@@ -167,7 +167,7 @@ SLiC-HF 被选为最好的比例是 73%, 质量分和事实性也最高, 平均�
 正确实现并调好 Stiennon 的 PPO 不容易, 论文没有在自己的框架里重做, 而是直接和 Stiennon 公开的模型输出比较. 两两并排, Table 3, 带 * 的结果统计显著:
 
 | 系统 A (本文) | 词数 | 系统 B (Stiennon) | 词数 | A 胜 | B 胜 | A 质量 | B 质量 |
-|---------------|-----:|-------------------|-----:|-----:|-----:|-------:|-------:|
+|---------------|-----: |-------------------|-----: |-----: |-----: |-------: |-------: |
 | SFT (770M) | 23.7 | SFT (6B) | 24.6 | 56% | 44% | 3.59 | 3.48 |
 | SLiC-HF (11B 排序器) | 36.9 | RLHF-PPO (6B) | 33.0 | 66%* | 34%* | 3.85* | 3.61* |
 | SLiC-HF (11B 奖励模型) | 38.4 | RLHF-PPO (6B) | 33.0 | 56% | 44% | 3.78 | 3.70 |
@@ -187,7 +187,7 @@ Table 3 把本文生成器写作 700M, 正文和其他各表是 T5-Large 770M, �
 Table 4 仍是 sample-rank:
 
 | 方法 | 参数量 | $m$ | 词数 | R1 / R2 / RL | 排序器胜率 |
-|------|------:|----:|-----:|--------------|-----------:|
+|------|------: |----: |-----: |--------------|-----------: |
 | SFT | 770M | 8 | 23.57 | 35.1 / 12.87 / 26.81 | 44.96% |
 | SFT | 11B | 8 | 24.07 | 36.45 / 14.11 / 28.38 | 62.34% |
 | SLiC-HF | 770M | 8 | 37.96 | 34.49 / 11.92 / 25.35 | 86.21% |
@@ -257,11 +257,11 @@ PPO 一侧, 策略, 价值, 奖励, SFT 四个模型在 Stiennon 的设置里一
 
 评测方面, 自动指标是一个 T5-XXL 排序器, 和造对用的排序器同一类型, 论文用人评核对了选定的设置. 摘要变长以后 ROUGE 下降, 用 ROUGE 选检查点会选到校准不足的模型.
 
-适用范围方面, 实验只有 Reddit TL;DR 摘要, 生成器最大 11B, 没有对话或指令跟随的主表. hinge 对标注噪声没有特别的鲁棒性: 一对标反了的样本, 只要还在间隔内, 就会按错误方向训练. 方法前提是手里有成对偏好, 只有单条好坏标签时式 (3) 没有输入; 需要在线探索或可验证的多步奖励时, 仍要用 [PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 一类在线方法.
+适用范围方面, 实验只有 Reddit TL; DR 摘要, 生成器最大 11B, 没有对话或指令跟随的主表. hinge 对标注噪声没有特别的鲁棒性: 一对标反了的样本, 只要还在间隔内, 就会按错误方向训练. 方法前提是手里有成对偏好, 只有单条好坏标签时式 (3) 没有输入; 需要在线探索或可验证的多步奖励时, 仍要用 [PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 一类在线方法.
 
 **参考文献**
 
-1. Zhao, Y., Joshi, R., Liu, T., Khalman, M., Saleh, M., & Liu, P. J. (2023). [SLiC-HF: Sequence Likelihood Calibration with Human Feedback](https://arxiv.org/abs/2305.10425). arXiv:2305.10425.
+1. Zhao, Y., Joshi, R., Liu, T., Khalman, M., Saleh, M., & Liu, P. J. (2023). [SLiC-HF: Sequence Likelihood Calibration with Human Feedback](https://arxiv.org/abs/2305.10425). arXiv: 2305.10425.
 2. Zhao, Y., Khalman, M., Joshi, R., Narayan, S., Saleh, M., & Liu, P. J. (2023). [Calibrating Sequence Likelihood Improves Conditional Language Generation](https://arxiv.org/abs/2210.00045). *ICLR 2023*.
 3. Stiennon, N., et al. (2020). [Learning to summarize with human feedback](https://arxiv.org/abs/2009.01325). *NeurIPS*.
 4. Raffel, C., et al. (2020). [Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer](https://arxiv.org/abs/1910.10683). *JMLR*.
@@ -273,4 +273,4 @@ PPO 一侧, 策略, 价值, 奖励, SFT 四个模型在 Stiennon 的设置里一
 10. Yuan, Z., et al. (2023). [RRHF: Rank Responses to Align Language Models with Human Feedback without tears](https://arxiv.org/abs/2304.05302). *NeurIPS*.
 11. Azar, M. G., et al. (2024). [A General Theoretical Paradigm to Understand Learning from Human Preferences](https://arxiv.org/abs/2310.12036). *AISTATS*.
 12. Dong, H., et al. (2023). [RAFT: Reward rAnked FineTuning for Generative Foundation Model Alignment](https://arxiv.org/abs/2304.06767).
-13. Völske, M., Potthast, M., Syed, S., & Stein, B. (2017). TL;DR: Mining Reddit to Learn Automatic Summarization. *Workshop on New Frontiers in Summarization*.
+13. Völske, M., Potthast, M., Syed, S., & Stein, B. (2017). TL; DR: Mining Reddit to Learn Automatic Summarization. *Workshop on New Frontiers in Summarization*.

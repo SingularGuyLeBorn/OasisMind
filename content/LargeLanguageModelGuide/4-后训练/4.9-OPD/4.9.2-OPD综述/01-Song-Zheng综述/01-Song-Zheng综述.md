@@ -9,7 +9,7 @@ excerpt: "Song 与 Zheng (腾讯) 的 OPD 综述把在线策略蒸馏写成学�
 
 > 相关阅读: [01 OPD 基础原理](../../4.9.1-OPD方法与落地/01-OPD基础原理/01-OPD基础原理.md) · [07 OPD 失败模式](../../4.9.1-OPD方法与落地/07-OPD-失败模式/07-OPD-失败模式.md) · [10 OPD 在各家技术报告里的落地](../../4.9.1-OPD方法与落地/10-OPD-报告落地对照/10-OPD-报告落地对照.md)
 
-本文读 Song 与 Zheng (腾讯大模型部) 的 *A Survey of On-Policy Distillation for Large Language Models* (arXiv:2604.00626, v3, 覆盖到 2026 年 5 月), 问题是: 这篇综述用什么统一式把 GKD, MiniLLM 以及后来上百篇方法放在一起, 三条分类轴各自收了什么, 它给出的成功条件, 失败模式和取舍规则有哪些可以直接用.
+本文读 Song 与 Zheng (腾讯大模型部) 的 *A Survey of On-Policy Distillation for Large Language Models* (arXiv: 2604.00626, v3, 覆盖到 2026 年 5 月), 问题是: 这篇综述用什么统一式把 GKD, MiniLLM 以及后来上百篇方法放在一起, 三条分类轴各自收了什么, 它给出的成功条件, 失败模式和取舍规则有哪些可以直接用.
 
 记号沿用综述: 小写 $p_T(\cdot\mid x,y_{<t})$, $p_\theta(\cdot\mid x,y_{<t})$ 是教师与学生的 token 级条件分布, 大写 $P_T(y\mid x)$, $P_\theta(y\mid x)$ 是序列级分布, $|V|$ 是词表大小. 与 [01](../../4.9.1-OPD方法与落地/01-OPD基础原理/01-OPD基础原理.md) 的 $\pi_T,\pi_\theta$ 是同一对象.
 
@@ -28,7 +28,7 @@ excerpt: "Song 与 Zheng (腾讯) 的 OPD 综述把在线策略蒸馏写成学�
 综述用训练数据的来源定义 on-policy: 学生的训练数据在训练时从学生当前策略 $p_\theta$ 采样, 而不是来自固定语料 $\mathcal D$ 或教师的生成分布 $p_T$:
 
 $$
-\min_\theta\ \mathbb E_{x\sim\mathcal D}\,\mathbb E_{y\sim p_\theta(\cdot\mid x)}\bigl[\mathcal L(y,x;\theta,T)\bigr] \tag{1}
+\min_\theta\ \mathbb E_{x\sim\mathcal D}\, \mathbb E_{y\sim p_\theta(\cdot\mid x)}\bigl[\mathcal L(y, x; \theta, T)\bigr] \tag{1}
 $$
 
 $\mathcal L$ 可以是散度, 奖励或两者混合. 外层期望在学生自己的生成上, 所以 $\theta$ 一更新数据分布就变, 每步都要重新 rollout. 按这个定义, 用哪种 KL 与是否 on-policy 无关.
@@ -38,7 +38,7 @@ $\mathcal L$ 可以是散度, 奖励或两者混合. 外层期望在学生自己
 作为对照, off-policy 的 token 级蒸馏是
 
 $$
-\mathcal L_{\text{Token-KD}}=\mathbb E_{x,y\sim\mathcal D}\Bigl[\sum_{t=1}^{|y|}D_{\mathrm{KL}}\bigl(p_T(\cdot\mid x,y_{<t})\,\Vert\,p_\theta(\cdot\mid x,y_{<t})\bigr)\Bigr] \tag{2}
+\mathcal L_{\text{Token-KD}}=\mathbb E_{x, y\sim\mathcal D}\Bigl[\sum_{t=1}^{|y|}D_{\mathrm{KL}}\bigl(p_T(\cdot\mid x, y_{<t})\, \Vert\, p_\theta(\cdot\mid x, y_{<t})\bigr)\Bigr] \tag{2}
 $$
 
 Kim 与 Rush 的序列级蒸馏 (Seq-KD) 本应最小化 $D_{\mathrm{KL}}(P_T\Vert P_\theta)$, 但序列空间大小是 $|V|^T$, 实际用教师 beam search 的输出 $\hat y$ 当作点估计, 退化成 $-\log P_\theta(\hat y\mid x)$, 即在教师生成序列上做 SFT. 这样既丢了教师分布的不确定性信息, 数据也仍是静态的.
@@ -48,13 +48,13 @@ Kim 与 Rush 的序列级蒸馏 (Seq-KD) 本应最小化 $D_{\mathrm{KL}}(P_T\Ve
 综述的统一目标把采样轨迹和局部度量拆开 (综述式 (8)):
 
 $$
-\mathcal L_{\mathrm{OPD}}(\theta)=\mathbb E_{y\sim\pi_{\mathrm{mix}}}\Bigl[\sum_{t=1}^{|y|}\mathcal D_f\bigl(p_T(\cdot\mid x,y_{<t}),\,p_\theta(\cdot\mid x,y_{<t})\bigr)\Bigr] \tag{3}
+\mathcal L_{\mathrm{OPD}}(\theta)=\mathbb E_{y\sim\pi_{\mathrm{mix}}}\Bigl[\sum_{t=1}^{|y|}\mathcal D_f\bigl(p_T(\cdot\mid x, y_{<t}), \, p_\theta(\cdot\mid x, y_{<t})\bigr)\Bigr] \tag{3}
 $$
 
 $\pi_{\mathrm{mix}}$ 决定有多 on-policy, $\mathcal D_f$ 是 f-散度族里的某一个:
 
 $$
-D_f(P\,\Vert\,Q)=\mathbb E_{y\sim Q}\Bigl[f\Bigl(\frac{P(y)}{Q(y)}\Bigr)\Bigr] \tag{4}
+D_f(P\, \Vert\, Q)=\mathbb E_{y\sim Q}\Bigl[f\Bigl(\frac{P(y)}{Q(y)}\Bigr)\Bigr] \tag{4}
 $$
 
 其中 $f$ 凸且 $f(1)=0$. 生成元 $f$ 决定对似然比 $p_T/p_\theta$ 的加权方式.
@@ -75,7 +75,7 @@ $$
 **MiniLLM** (Gu 等): 选 Reverse KL $D_{\mathrm{KL}}(p_\theta\Vert p_T)$, 用 $\pi_{\mathrm{mix}}=(1-\alpha)p_\theta+\alpha p_T$, $\alpha=0.2$ 稳定采样. 学生既在期望里又在对数比里, 用策略梯度定理得到
 
 $$
-\nabla_\theta\mathcal L_{\text{MiniLLM}}=-\mathbb E_{y\sim p_\theta}\Bigl[\sum_{t=1}^{|y|}(R_t-1)\,\nabla_\theta\log p_\theta(y_t\mid y_{<t})\Bigr],\qquad R_t=\sum_{t'=t}^{|y|}\log\frac{p_T(y_{t'}\mid y_{<t'})}{p_\theta(y_{t'}\mid y_{<t'})} \tag{5}
+\nabla_\theta\mathcal L_{\text{MiniLLM}}=-\mathbb E_{y\sim p_\theta}\Bigl[\sum_{t=1}^{|y|}(R_t-1)\, \nabla_\theta\log p_\theta(y_t\mid y_{<t})\Bigr], \qquad R_t=\sum_{t'=t}^{|y|}\log\frac{p_T(y_{t'}\mid y_{<t'})}{p_\theta(y_{t'}\mid y_{<t'})} \tag{5}
 $$
 
 $-1$ 来自 Reverse KL 中 $-\log p_\theta$ 的熵项. 这等价于以 $r_t=\log(p_T/p_\theta)$ 为逐步奖励的策略梯度. MiniLLM 再把 $R_t$ 拆成单步项和未来回报, 单步项在词表上闭式求期望, 降低方差.
@@ -83,7 +83,7 @@ $-1$ 来自 Reverse KL 中 $-\log p_\theta$ 的熵项. 这等价于以 $r_t=\log
 **DistiLLM** (Ko 等): 在学生生成的前缀上算 token 级损失, 但用验证损失调度学生数据的使用比例, 并维护 replay buffer. 核心是 skew KL, 把目标换成混合分布:
 
 $$
-\mathcal L_{\text{SKL}}=\mathbb E_{(x,y)\sim\mathcal D_{\text{mix}}}\Bigl[\sum_{t}D_{\mathrm{KL}}\bigl(p_T\,\Vert\,\alpha p_T+(1-\alpha)p_\theta\bigr)\Bigr] \tag{6}
+\mathcal L_{\text{SKL}}=\mathbb E_{(x, y)\sim\mathcal D_{\text{mix}}}\Bigl[\sum_{t}D_{\mathrm{KL}}\bigl(p_T\, \Vert\, \alpha p_T+(1-\alpha)p_\theta\bigr)\Bigr] \tag{6}
 $$
 
 混合后的目标密度有下界 $(1-\alpha)p_\theta$, 在 $p_\theta\approx0$ 或 $p_T\approx0$ 时不会除零, 也不需要策略梯度. 后续 DistiLLM-2 对教师生成数据用 Forward SKL, 对学生生成数据用 Reverse SRKL.
@@ -107,7 +107,7 @@ $$
 **逐 token 自适应**: ToDi 对每个位置的每个词表项用 $\omega_{t,i}=\sigma(\mathrm{sg}[\log(p_T(v_i)/p_\theta(v_i))])$ 混合 Forward KL 与 Reverse KL, 教师概率高于学生时偏向 Forward KL 去抬高被低估的 token, 反之偏向 Reverse KL 去压低被高估的 token. EOPD 以 Reverse KL 为底, 在教师熵超过阈值 $\tau_H$ 的位置再加一项 Forward KL:
 
 $$
-\mathcal L_{\text{EA}}=\mathbb E_{y\sim p_\theta}\Bigl[\sum_{t}D_{\mathrm{KL}}(p_\theta\Vert p_T)+\mathbb I[H_t>\tau_H]\,D_{\mathrm{KL}}(p_T\Vert p_\theta)\Bigr] \tag{7}
+\mathcal L_{\text{EA}}=\mathbb E_{y\sim p_\theta}\Bigl[\sum_{t}D_{\mathrm{KL}}(p_\theta\Vert p_T)+\mathbb I[H_t>\tau_H]\, D_{\mathrm{KL}}(p_T\Vert p_\theta)\Bigr] \tag{7}
 $$
 
 AKL 按头部与尾部的累计概率差给两种 KL 加权. AOPD 在优势非正的 token 上把策略梯度换成教师 top-$K$ 支撑上的局部 Forward KL, 报告在 AIME 2024/2025 与 HMMT 上相对标准 on-policy 基线平均提高 4.09 (强初始化) 和 8.34 (弱初始化).
@@ -115,7 +115,7 @@ AKL 按头部与尾部的累计概率差给两种 KL 加权. AOPD 在优势非�
 **RL 增强**: 前两类都在优化到教师的距离, 完美优化的结果是追平教师. G-OPD 把 OPD 写成稠密的 KL 约束 RL:
 
 $$
-\max_\theta\ \mathbb E_{y\sim p_\theta}\Bigl[\sum_{t}\alpha\log\frac{p_T(y_t\mid y_{<t})}{p_{\mathrm{ref}}(y_t\mid y_{<t})}-D_{\mathrm{KL}}\bigl(p_\theta(\cdot\mid y_{<t})\,\Vert\,p_{\mathrm{ref}}(\cdot\mid y_{<t})\bigr)\Bigr] \tag{8}
+\max_\theta\ \mathbb E_{y\sim p_\theta}\Bigl[\sum_{t}\alpha\log\frac{p_T(y_t\mid y_{<t})}{p_{\mathrm{ref}}(y_t\mid y_{<t})}-D_{\mathrm{KL}}\bigl(p_\theta(\cdot\mid y_{<t})\, \Vert\, p_{\mathrm{ref}}(\cdot\mid y_{<t})\bigr)\Bigr] \tag{8}
 $$
 
 $\alpha=1$ 退回标准的 Reverse KL 蒸馏, $\alpha>1$ 让学生外推到教师概率质量之外 (reward extrapolation). 在多个同源领域 RL 专家共享基座的设定下, 外推版 ExOPD 得到的统一学生超过了所有同尺寸领域教师. 这一族还包括 KDRL (RL 训练中加 on-policy KL 正则), RLAD (用 PPO 式比率只在教师信号有益时跟随教师), REOPOLD 等. 综述的看法是 MiniLLM 本身已经是以教师对数概率为奖励的策略梯度, 序列级蒸馏与 RL 增强蒸馏是同一条连续谱的两端, 参数是奖励来源.
@@ -141,10 +141,10 @@ $\alpha=1$ 退回标准的 Reverse KL 蒸馏, $\alpha>1$ 让学生外推到教�
 综述用两个式子比较 $N$ 个 token 的成本:
 
 $$
-C_{\text{off}}\approx N\,(F_{\text{teacher}}+F_{\text{student}}+B_{\text{student}}),\qquad C_{\text{on}}\approx N\,(G_{\text{student}}+\rho F_{\text{teacher}}+F_{\text{student}}+B_{\text{student}}) \tag{9}
+C_{\text{off}}\approx N\, (F_{\text{teacher}}+F_{\text{student}}+B_{\text{student}}), \qquad C_{\text{on}}\approx N\, (G_{\text{student}}+\rho F_{\text{teacher}}+F_{\text{student}}+B_{\text{student}}) \tag{9}
 $$
 
-$F,B$ 是前向与反向 FLOP, $G$ 是自回归生成成本, $\rho\in(0,1]$ 是需要重新跑教师前向的步数比例. 因为 $G_{\text{student}}\gg F_{\text{student}}$, on-policy 有明显的乘数. 综述给的估算 (标明是按已报告基准外推的代表性数字) 是: 8 张 H100 上 70B 教师蒸 7B 学生, 1B token, off-policy 约 300 GPU 小时 (教师离线生成约 200, 学生训练约 100), on-policy 约 1,200 到 1,500 GPU 小时, 约 4 到 5 倍.
+$F,B$ 是前向与反向 FLOP, $G$ 是自回归生成成本, $\rho\in(0,1]$ 是需要重新跑教师前向的步数比例. 因为 $G_{\text{student}}\gg F_{\text{student}}$, on-policy 有明显的乘数. 综述给的估算 (标明是按已报告基准外推的代表性数字) 是: 8 张 H100 上 70B 教师蒸 7B 学生, 1B token, off-policy 约 300 GPU 小时 (教师离线生成约 200, 学生训练约 100), on-policy 约 1, 200 到 1, 500 GPU 小时, 约 4 到 5 倍.
 
 ## 3. 成功条件与失败模式
 
@@ -205,13 +205,13 @@ $F,B$ 是前向与反向 FLOP, $G$ 是自回归生成成本, $\rho\in(0,1]$ 是�
 
 **参考文献**
 
-1. Song, M., & Zheng, M. (2026). [A Survey of On-Policy Distillation for Large Language Models.](https://arxiv.org/abs/2604.00626) *arXiv:2604.00626* (v3). 方法列表: [Awesome-LLM-On-Policy-Distillation](https://github.com/nick7nlp/Awesome-LLM-On-Policy-Distillation).
+1. Song, M., & Zheng, M. (2026). [A Survey of On-Policy Distillation for Large Language Models.](https://arxiv.org/abs/2604.00626) *arXiv: 2604.00626* (v3). 方法列表: [Awesome-LLM-On-Policy-Distillation](https://github.com/nick7nlp/Awesome-LLM-On-Policy-Distillation).
 2. Agarwal, R., Vieillard, N., Zhou, Y., et al. (2024). [On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes.](https://arxiv.org/abs/2306.13649) *ICLR 2024*.
 3. Gu, Y., Dong, L., Wei, F., & Huang, M. (2024). [MiniLLM: Knowledge Distillation of Large Language Models.](https://arxiv.org/abs/2306.08543) *ICLR 2024*.
-4. Ko, J., Kim, S., Chen, T., & Yun, S.-Y. (2024). [DistiLLM: Towards Streamlined Distillation for Large Language Models.](https://arxiv.org/abs/2402.03898) *ICML 2024*.
+4. Ko, J., Kim, S., Chen, T., & Yun, S. -Y. (2024). [DistiLLM: Towards Streamlined Distillation for Large Language Models.](https://arxiv.org/abs/2402.03898) *ICML 2024*.
 5. Ross, S., Gordon, G., & Bagnell, D. (2011). [A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning.](https://arxiv.org/abs/1011.0686) *AISTATS 2011*.
 6. Kim, Y., & Rush, A. M. (2016). [Sequence-Level Knowledge Distillation.](https://arxiv.org/abs/1606.07947) *EMNLP 2016*.
-7. Hinton, G., Vinyals, O., & Dean, J. (2015). [Distilling the Knowledge in a Neural Network.](https://arxiv.org/abs/1503.02531) *arXiv:1503.02531*.
-8. Qwen Team. (2025). [Qwen3 Technical Report.](https://arxiv.org/abs/2505.09388) *arXiv:2505.09388*.
-9. DeepSeek-AI. (2025). [DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning.](https://arxiv.org/abs/2501.12948) *arXiv:2501.12948*.
-10. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv:2604.13016*.
+7. Hinton, G., Vinyals, O., & Dean, J. (2015). [Distilling the Knowledge in a Neural Network.](https://arxiv.org/abs/1503.02531) *arXiv: 1503.02531*.
+8. Qwen Team. (2025). [Qwen3 Technical Report.](https://arxiv.org/abs/2505.09388) *arXiv: 2505.09388*.
+9. DeepSeek-AI. (2025). [DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning.](https://arxiv.org/abs/2501.12948) *arXiv: 2501.12948*.
+10. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv: 2604.13016*.

@@ -45,11 +45,11 @@ $$
 $$
 
 $$
-\bm{u}=\sum_{i\in\mathcal{T}_k(\bm{x})}p_i\,E_i^{\mathrm{routed}}(\bm{z}),\qquad E_i^{\mathrm{routed}}:\mathbb{R}^{\ell}\to\mathbb{R}^{\ell} \tag{3}
+\bm{u}=\sum_{i\in\mathcal{T}_k(\bm{x})}p_i\, E_i^{\mathrm{routed}}(\bm{z}), \qquad E_i^{\mathrm{routed}}: \mathbb{R}^{\ell}\to\mathbb{R}^{\ell} \tag{3}
 $$
 
 $$
-\bm{y}=\sum_{j=1}^{N_s}E_j^{\mathrm{shared}}(\bm{x})+\mathbf{W}^{\uparrow}\operatorname{RMSNorm}(\bm{u}),\qquad E_j^{\mathrm{shared}}:\mathbb{R}^{d}\to\mathbb{R}^{d} \tag{4}
+\bm{y}=\sum_{j=1}^{N_s}E_j^{\mathrm{shared}}(\bm{x})+\mathbf{W}^{\uparrow}\operatorname{RMSNorm}(\bm{u}), \qquad E_j^{\mathrm{shared}}: \mathbb{R}^{d}\to\mathbb{R}^{d} \tag{4}
 $$
 
 K3 每层固定 $N_s=2$. $\mathcal{T}_k(\bm{x})$ 是 Top-16 集合, $p_i$ 由第 3.1 节的门控给出. 路由器读的是满宽 $\bm{x}$, 不读 $\bm{z}$; dispatch 的对象是 $\bm{z}$. 所以通信按 $\ell$ 计, 打分仍使用完整信息. $\mathbf{W}^{\downarrow}$ 与路由器的输入相同, K3 的推理 kernel 把两者合并成一次 GEMM, 只读一次 $\bm{x}$.
@@ -85,7 +85,7 @@ $\ell$ 与 MLA 的 $c^{KV}$ 是两个张量. $c^{KV}$ 在注意力里, 是 decod
 GLU 类 FFN 计算 $g(\mathbf{W}_g\bm{z})\odot v(\mathbf{W}_u\bm{z})$. SwiGLU 的门 $x\sigma(x)$ 与 up 分支 $x$ 都无界, 两个大坐标相乘会产生激活离群值, 低精度下有溢出风险. 原始 GLU 的 sigmoid 门有界, 但没有 Swish 在正半轴近似线性的响应. K3 的 SiTU-GLU 给两支各加一个光滑上界:
 
 $$
-g(x)=\beta_1\tanh\!\Bigl(\frac{x}{\beta_1}\Bigr)\sigma(x),\qquad v(x)=\beta_2\tanh\!\Bigl(\frac{x}{\beta_2}\Bigr),\qquad |g(x)\,v(x')|\le\beta_1\beta_2 \tag{5}
+g(x)=\beta_1\tanh\! \Bigl(\frac{x}{\beta_1}\Bigr)\sigma(x), \qquad v(x)=\beta_2\tanh\! \Bigl(\frac{x}{\beta_2}\Bigr), \qquad |g(x)\, v(x')|\le\beta_1\beta_2 \tag{5}
 $$
 
 K3 取 $\beta_1=4$, $\beta_2=25$, 单坐标输出上界为 100. 原点附近 $\beta\tanh(x/\beta)\approx x$, 所以 $g(x)\approx x\sigma(x)$, $v(x)\approx x$, 与 SwiGLU 一致; 输入很大时两支分别趋于 $\beta_1$ 与 $\beta_2$. 用 $\tanh$ 而不用截断, 是因为截断在阈值外导数为 0, 超出范围的坐标不再得到梯度; $\beta\tanh(x/\beta)$ 的导数 $1-\tanh^2(x/\beta)$ 处处为正, 只是随 $|x|$ 增大而变小. $\beta_2=25$ 比 $\beta_1=4$ 大, up 分支在更宽的范围内保持近似线性. 激活的推导与 hard clamp 的比较见 [SiTU-GLU](../../2.1-深度学习基础组件/2.1.1-激活函数/01-SiTU-GLU/01-SiTU-GLU.md). Table 1 的激活函数是整模型一列, 共享专家同样使用 SiTU-GLU.
@@ -107,7 +107,7 @@ K3 预训练的优化器是 Per-Head Muon, 加上 Kimi K2 引入的权重裁剪�
 K3 不用辅助损失, 沿用 DeepSeek-V3 的 bias 方案. 报告式 (13):
 
 $$
-\bm{s}_i=\operatorname{Sigmoid}(\mathbf{W}_r\bm{x}_i),\qquad \mathcal{T}_i=\operatorname{argtop}_k(\bm{s}_i+\bm{b}),\qquad p_{i,j}=\frac{s_{i,j}}{\sum_{r\in\mathcal{T}_i}s_{i,r}}\quad(j\in\mathcal{T}_i) \tag{6}
+\bm{s}_i=\operatorname{Sigmoid}(\mathbf{W}_r\bm{x}_i), \qquad \mathcal{T}_i=\operatorname{argtop}_k(\bm{s}_i+\bm{b}), \qquad p_{i, j}=\frac{s_{i, j}}{\sum_{r\in\mathcal{T}_i}s_{i, r}}\quad(j\in\mathcal{T}_i) \tag{6}
 $$
 
 $\bm{b}$ 只参与选择, 不进入 $p_{i,j}$, 因此不改变混合权重, 也不改变路由器的梯度. $p$ 的定义是在 $s+b$ 上取 Top-$k$, 再只用 $s$ 归一化, 与 $\operatorname{softmax}(s+b)$ 不同. 原方法的 bias 更新为
@@ -131,13 +131,13 @@ $$
 QB 在一次前向里同时完成路由和 bias 估计. 选择时改为在 $\bm{s}_i+\bm{b}^{(t)}$ 上取 Top-$(k{+}1)$: 前 $k$ 名是实际派发的专家, 第 $k{+}1$ 名的分数记为截止 $\alpha_i^{(t)}$. 专家 $j$ 要进入 token $i$ 的 Top-$k$, 带偏置的分数必须超过 $\alpha_i^{(t)}$. Top-$(k{+}1)$ 比 Top-$k$ 只多取一名, token 侧不需要另外计算分位数. 固定这组截止, 若专家 $j$ 的 bias 取候选值 $\widehat b_j$, 它收到的 token 数为
 
 $$
-\sum_{i=1}^{m}\mathbf{1}\bigl[s_{i,j}+\widehat b_j>\alpha_i^{(t)}\bigr] \tag{9}
+\sum_{i=1}^{m}\mathbf{1}\bigl[s_{i, j}+\widehat b_j>\alpha_i^{(t)}\bigr] \tag{9}
 $$
 
 计数随阈值 $-\widehat b_j$ 单调下降. 无并列时令计数等于 $q$, $-\widehat b_j$ 就是 margin $s_{i,j}-\alpha_i^{(t)}$ 的第 $q{+}1$ 大值, 恰好 $q$ 个 margin 在它之上. 由 $q/m=k/n$, 这是 margin 的 $(1-k/n)$ 分位数. 报告式 (14):
 
 $$
-\widehat b_j^{(t+1)}=-\operatorname{quantile}_{1-k/n}\bigl(\bm{s}_{:,j}-\bm{\alpha}^{(t)}\bigr) \tag{10}
+\widehat b_j^{(t+1)}=-\operatorname{quantile}_{1-k/n}\bigl(\bm{s}_{:, j}-\bm{\alpha}^{(t)}\bigr) \tag{10}
 $$
 
 $$
@@ -167,13 +167,13 @@ $$
 K3 附录 C 从最大分数均衡指派出发. $x_{i,j}\in\{0,1\}$ 表示 token $i$ 是否派给专家 $j$:
 
 $$
-\max_{x}\sum_{i,j}x_{i,j}s_{i,j}\qquad\text{s.t.}\qquad\sum_j x_{i,j}=k,\qquad\sum_i x_{i,j}=\frac{mk}{n} \tag{12}
+\max_{x}\sum_{i, j}x_{i, j}s_{i, j}\qquad\text{s. t. }\qquad\sum_j x_{i, j}=k, \qquad\sum_i x_{i, j}=\frac{mk}{n} \tag{12}
 $$
 
 把 $x_{i,j}$ 松弛到 $[0,1]$ 得到线性规划, 二分 $b$-matching 多面体的整数性保证最优解仍是整数, 松弛是精确的. 对 token 侧等式约束引入自由乘子 $\alpha_i$, 专家侧引入 $\beta_j$, 问题写成 max–min 形式, 内层是 $\min_{\alpha,\beta}\sum_{i,j}x_{i,j}s_{i,j}-\sum_i\alpha_i(\sum_j x_{i,j}-k)-\sum_j\beta_j(\sum_i x_{i,j}-mk/n)$. 目标对 $\bm x$, $\bm\alpha$, $\bm\beta$ 各自是线性的, 可行集是凸的, 由极小极大定理可以交换 max 与 min. 交换后把含 $x$ 的项合并成 $\sum_{i,j}x_{i,j}(s_{i,j}-\alpha_i-\beta_j)$, 内层对每个 $(i,j)$ 可分: $s_{i,j}-\alpha_i-\beta_j>0$ 时取 $x_{i,j}=1$, 小于 0 时取 0, 恰好等于 0 的情形实际中测度为零. 代回得到凸的对偶目标:
 
 $$
-\mathcal{L}(\bm\alpha,\bm\beta)=\sum_{i,j}\max\bigl(0,\,s_{i,j}-\alpha_i-\beta_j\bigr)+k\sum_i\alpha_i+\frac{mk}{n}\sum_j\beta_j \tag{13}
+\mathcal{L}(\bm\alpha, \bm\beta)=\sum_{i, j}\max\bigl(0, \, s_{i, j}-\alpha_i-\beta_j\bigr)+k\sum_i\alpha_i+\frac{mk}{n}\sum_j\beta_j \tag{13}
 $$
 
 ### 4.2 交替精确坐标最小化
@@ -187,7 +187,7 @@ $$
 固定 $\bm\alpha$, 专家侧对称, 最小点是 $\bm{s}_{:,j}-\bm\alpha$ 的第 $mk/n{+}1$ 大值:
 
 $$
-\beta_j^{*}=\operatorname{quantile}_{1-k/n}\bigl(\bm{s}_{:,j}-\bm\alpha\bigr) \tag{15}
+\beta_j^{*}=\operatorname{quantile}_{1-k/n}\bigl(\bm{s}_{:, j}-\bm\alpha\bigr) \tag{15}
 $$
 
 两个更新是同一个分位数分别沿 token 轴和专家轴计算, 方法因此得名. 对照式 (10): 训练中的 Top-$(k{+}1)$ 截止就是式 (14), bias 更新就是式 (15) 取 $\bm b=-\bm\beta$. 附录 Algorithm 1 把两步交替迭代写成离线求解器: 输入分数矩阵 $\bm s\in\mathbb{R}^{m\times n}$, 从 $\bm\beta=\bm 0$ 开始, 每轮先把 $\bm s-\bm\beta$ 按行降序排列, 取第 $k{+}1$ 列作为 $\bm\alpha$; 再把 $\bm s-\bm\alpha$ 按列降序排列, 取第 $mk/n{+}1$ 行作为 $\bm\beta$; 迭代结束后对每行取 $\bm s_i-\bm\beta$ 的 Top-$k$ 作为指派. 每轮的代价是两次排序, 不需要求解器. 训练中每步只做一轮, 用上一步的 $\bm\beta$ 算 $\bm\alpha$, 这一轮的 $\bm\alpha$ 正是前向里 Top-$(k{+}1)$ 顺带得到的截止, 所以分位数更新相对普通 Top-$k$ 路由几乎不增加计算. 报告 Fig. 5 把专家侧这一步画成让每个专家 margin 分布中被接受的上尾长度相同.
@@ -213,7 +213,7 @@ BIP 求解同一个指派问题, 但用不等式约束 $\sum_j x_{i,j}\le k$, $\
 前向时每个 rank 把本地 $r_{i,j}$ scatter-add 到计数矩阵 $\mathbf{H}\in\mathbb{N}^{n\times B}$, 各 micro-batch 只累加, 不通信; 步末做一次整数 all-reduce 得到全局直方图, 每个 rank 从同一份汇总计数里读分位数. 每个专家的直方图对每个 token 计一次, 所以目标秩就是整步上的目标负载 $q=mk/n$: 取累计计数首次达到 $\lceil q\rceil$ 的桶, 在桶内线性插值. 设这个桶是第 $\beta_j$ 个, 之前的累计计数为 $c_j$, 桶内计数为 $h_j$, 桶宽 $w=(b_{\max}-b_{\min}+2)/B$, 插值为
 
 $$
-\widehat b_j=b_{\min}-1+\Bigl(\beta_j+\operatorname{clip}\Bigl(\frac{q-c_j}{h_j},0,1\Bigr)\Bigr)w \tag{16}
+\widehat b_j=b_{\min}-1+\Bigl(\beta_j+\operatorname{clip}\Bigl(\frac{q-c_j}{h_j}, 0, 1\Bigr)\Bigr)w \tag{16}
 $$
 
 之后按式 (11) 减均值. 报告列出三点性质. 误差: 累计计数在桶边界上精确, 真实分位数与估计落在同一桶内, 误差不超过 $w$, $B=1000$ 时至多几个 $10^{-3}$, 观测不到残余负载不均. 代价: 通信是每层每步 $nB$ 个整数, 与 $m$ 无关, 在 K3 的配置下不到「每个 micro-batch 交换原始 margin」的 1%; 按 $n=896$, $B=1000$ 计是每层约 $9\times10^5$ 个整数. 正确性: 计数可加, 全局直方图与 token 在 rank 和累积步之间的划分方式无关, 得到的是整个 batch 的分位数; 各 rank 分位数的平均一般不等于它. 报告还提到可以对估计的分位数做跨步 EMA, 进一步降低 batch 间的采样噪声.

@@ -17,7 +17,7 @@ excerpt: "同一个 MoE 层, prefill 时每个专家分到上千个 token, decod
 把 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 式 (1) 的 $(R-1)/R$ 取 1 作上界, 一层 dispatch 与 combine 来回的字节数约为
 
 $$
-V_{\mathrm{A2A}}\approx2\,T\,K\,d\,b. \tag{1}
+V_{\mathrm{A2A}}\approx2\, T\, K\, d\, b. \tag{1}
 $$
 
 取 prefill 的 batch 8, 长度 4096, $T=32768$, 再取 $K=2$, $d=4096$, BF16 ($b=2$), 一层来回 $2\times32768\times2\times4096\times2=2^{30}$ 字节, 即 1 GiB. 换成 decode 的 batch 8, $T=8$, 同一公式只剩 256 KiB. 字节数降了 4096 倍, 每次 All-to-All 的启动延迟和跨节点的往返延迟却不变. prefill 的通信是带宽问题, 可以和大块计算重叠; decode 的通信是延迟问题, 消息小, 次数一样多. 这是 decode 的 EP 要么收在节点内, 要么像第 2.2 节那样换成直接点对点并用 IBGDA 去掉 CPU 参与的原因.
@@ -29,7 +29,7 @@ EP 度的选择还要看一张卡放不放得下 $E/R$ 份专家. Mixtral 8x7B �
 decode 的瓶颈可以用算术强度核对. 专家的一个 $d\times H$ 矩阵处理 $n$ 个 token, 计算 $2ndH$ FLOPs, 读取权重 $dH\,b$ 字节 (token 激活远小于权重时忽略), 算术强度为
 
 $$
-I=\frac{2ndH}{dH\,b}=\frac{2n}{b} \tag{2}
+I=\frac{2ndH}{dH\, b}=\frac{2n}{b} \tag{2}
 $$
 
 FLOPs/字节, 与矩阵形状无关. H100 SXM 数据手册的 BF16 稠密算力约 989 TFLOPS (标称 1979 是结构化稀疏值), HBM 带宽 3.35 TB/s, 平衡点约 295 FLOPs/字节. BF16 权重 ($b=2$) 要 $n\approx295$ 个 token 才能跑到算力上限; FP8 权重配 FP8 计算时算力和 $1/b$ 同时翻倍, 平衡点仍约 295 个 token. 每个专家分到的 token 数是 $TK/E$: Mixtral 在 decode batch 64 时每个专家约 16 个 token, 离 295 差一个数量级.
@@ -105,7 +105,7 @@ Fiddler ([Kamahori et al., 2024](https://arxiv.org/abs/2402.07033)) 把专家不
 论文附录的微基准给出了这个延迟模型的依据: 在 GPU 上执行时, 把一个专家的权重从 CPU 拷到 GPU 的时间是实际计算时间的 2 到 5 倍, 计算时间基本不随 batch 变化; 在 CPU 上执行时, 延迟随输入 token 数近似线性增长, 拷贝激活的时间不到单 token 计算延迟的 1%. 于是两条路径的延迟可以写成
 
 $$
-t_{\mathrm{GPU}}=t_{\mathrm{copy}}+t_{\mathrm{g}},\qquad t_{\mathrm{CPU}}(n)=\alpha\,n, \tag{4}
+t_{\mathrm{GPU}}=t_{\mathrm{copy}}+t_{\mathrm{g}}, \qquad t_{\mathrm{CPU}}(n)=\alpha\, n, \tag{4}
 $$
 
 $t_{\mathrm{copy}}$ 是一次权重拷贝, $t_{\mathrm{g}}$ 是 GPU 上的专家计算, $\alpha$ 是 CPU 上每个 token 的计算时间. $n<(t_{\mathrm{copy}}+t_{\mathrm{g}})/\alpha$ 时留在 CPU 上算. decode 时每个专家分到的 token 少, 多数走 CPU; 长 prefill 时 $n$ 上千, 走 GPU. 单卡运行 16 位 Mixtral 8x7B (超过 90 GB 参数) 时, 论文报告相对不同基线在单 batch 推理, 长 prefill, beam search 上平均加速 1.26, 1.30, 11.57 倍.

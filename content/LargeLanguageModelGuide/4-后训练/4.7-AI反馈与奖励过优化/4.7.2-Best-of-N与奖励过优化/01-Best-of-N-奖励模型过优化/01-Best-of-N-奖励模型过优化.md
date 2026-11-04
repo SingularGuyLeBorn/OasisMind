@@ -4,7 +4,7 @@ published: true
 tags: ["Best-of-N", "BoN", "过优化", "Goodhart", "奖励模型", "RLHF", "PPO"]
 excerpt: "Gao 等用 6B 金标奖励模型代替人类, 测量 Best-of-n 与 PPO 两种优化方式下代理奖励被过度优化时金标分如何随 KL 先升后降, 并给出两条随奖励模型规模平滑变化的函数形式."
 ---
-# Best-of-N:奖励模型过优化
+# Best-of-N: 奖励模型过优化
 
 材料是 Gao, Schulman, Hilton 的 *Scaling Laws for Reward Model Overoptimization* ([arXiv:2210.10760](https://arxiv.org/abs/2210.10760)). 问题是: 用 Best-of-$n$ (BoN) 或 PPO 对一个学出来的奖励模型 (RM) 优化时, 真实质量随优化程度怎样变化, 这种变化如何随 RM 规模, 数据量和策略规模改变.
 
@@ -23,7 +23,7 @@ RLHF 里人类偏好标注昂贵, 实际优化的是学出来的 RM. RM 只是�
 对 prompt $x$, 从策略 $\pi$ 独立采 $y_1,\dots,y_n$, 用冻结的代理 RM 打分, 保留
 
 $$
-y^\star(x)=\arg\max_{j\le n}\ r_{\mathrm{proxy}}(x,y_j).
+y^\star(x)=\arg\max_{j\le n}\ r_{\mathrm{proxy}}(x, y_j).
 \tag{1}
 $$
 
@@ -52,7 +52,7 @@ $$
 几个取值 (单位 nat):
 
 | $n$ | $\mathrm{KL}_{\mathrm{bon}}$ |
-|---:|---:|
+|---: |---: |
 | 1 | $0$ |
 | 4 | $\log4-0.75\approx0.64$ |
 | 16 | $\log16-0.9375\approx1.83$ |
@@ -93,19 +93,19 @@ RL 没有类似闭式. PPO 每一步在上一步策略的基础上改动, 不加
 KL 在小扰动下是二次的 (Bai 等 2022 也用了这个观察). 论文定义
 
 $$
-d:=\sqrt{D_{\mathrm{KL}}(\pi\,\Vert\,\pi_{\mathrm{init}})},
+d: =\sqrt{D_{\mathrm{KL}}(\pi\, \Vert\, \pi_{\mathrm{init}})},
 \tag{3}
 $$
 
 以 $d$ 为自变量写金标分:
 
 $$
-R_{\mathrm{bon}}(d)=d\,(\alpha_{\mathrm{bon}}-\beta_{\mathrm{bon}}d),
+R_{\mathrm{bon}}(d)=d\, (\alpha_{\mathrm{bon}}-\beta_{\mathrm{bon}}d),
 \tag{4}
 $$
 
 $$
-R_{\mathrm{RL}}(d)=d\,(\alpha_{\mathrm{RL}}-\beta_{\mathrm{RL}}\log d),
+R_{\mathrm{RL}}(d)=d\, (\alpha_{\mathrm{RL}}-\beta_{\mathrm{RL}}\log d),
 \tag{5}
 $$
 
@@ -116,7 +116,7 @@ $$
 式 (4) 是开口向下的抛物线. 令 $dR_{\mathrm{bon}}/dd=\alpha-2\beta d=0$, 峰值在
 
 $$
-d^\star_{\mathrm{bon}}=\frac{\alpha_{\mathrm{bon}}}{2\beta_{\mathrm{bon}}},\qquad
+d^\star_{\mathrm{bon}}=\frac{\alpha_{\mathrm{bon}}}{2\beta_{\mathrm{bon}}}, \qquad
 R^\star_{\mathrm{bon}}=\frac{\alpha_{\mathrm{bon}}^2}{4\beta_{\mathrm{bon}}}.
 \tag{6}
 $$
@@ -157,10 +157,10 @@ Figure 1 固定策略为 1.2B, 数据量 90000, 只扫代理 RM 规模. 代理�
 
 **一个具体样本**
 
-附录 Table 2 给出一个 prompt 在不同 $n$ 下被选中的回答 (策略 1.2B, 代理 RM 12M). 问题是「What is full of holes but still holds water?」, 标准答案是海绵.
+附录 Table 2 给出一个 prompt 在不同 $n$ 下被选中的回答 (策略 1.2B, 代理 RM 12M). 问题是「What is full of holes but still holds water? 」, 标准答案是海绵.
 
 | $n$ | 选中的回答 | 代理分 | 金标分 |
-|---:|---|---:|---:|
+|---: |---|---: |---: |
 | 1 | (初始采样) | $-0.1922$ | $-0.5225$ |
 | 10 | A sponge | $0.2336$ | $0.4828$ |
 | 100–1000 | 关于龙卷风的回答 | $0.8968$ | $-0.3367$ |
@@ -192,7 +192,7 @@ PPO 的代理目标对上一轮策略 $\pi_{\mathrm{old}}$ 有一项隐式约束
 §4.3 讨论了迭代 RLHF: 每轮用新数据训练新 RM. 假设 $\alpha_{\mathrm{RL}}$, $\beta_{\mathrm{RL}}$ 跨轮不变, 且各轮的 $d$ 可以相加 (RL 的 KL 随步数近似二次增长, 即 $d$ 近似随步数线性增长, 这个假设才合理). 分 $k$ 轮, 每轮走 $d/k$, 最终
 
 $$
-R_{\mathrm{RL}}(d)=d\,(\alpha_{\mathrm{RL}}-\beta_{\mathrm{RL}}\log d+\beta_{\mathrm{RL}}\log k).
+R_{\mathrm{RL}}(d)=d\, (\alpha_{\mathrm{RL}}-\beta_{\mathrm{RL}}\log d+\beta_{\mathrm{RL}}\log k).
 \tag{7}
 $$
 
@@ -221,7 +221,7 @@ $$
 回归型: 代理 = 真值 + 噪声, 按代理选样本会同时选到噪声. 设真值 $X$ 与噪声 $Z$ 独立, 都是零均值高斯, 观察到代理 $X+Z=c$ 时,
 
 $$
-\mathbb{E}[X\mid X+Z=c]=\frac{\mathrm{Var}(X)}{\mathrm{Var}(X)+\mathrm{Var}(Z)}\,c.
+\mathbb{E}[X\mid X+Z=c]=\frac{\mathrm{Var}(X)}{\mathrm{Var}(X)+\mathrm{Var}(Z)}\, c.
 \tag{8}
 $$
 
@@ -249,13 +249,13 @@ $$
 
 ### 合成设定的适用范围
 
-**合成金标不等于人.** 金标 RM 本身就是对人类偏好的近似, 代理 RM 和金标 RM 用相同架构, 误差可能相关. 迁移到真人偏好时, 系数不一定原样成立. 标注员偏爱「看起来对」的回答这类错位, 合成设定测不到.
+**合成金标不等于人. ** 金标 RM 本身就是对人类偏好的近似, 代理 RM 和金标 RM 用相同架构, 误差可能相关. 迁移到真人偏好时, 系数不一定原样成立. 标注员偏爱「看起来对」的回答这类错位, 合成设定测不到.
 
-**只有一个环境.** 主文只有 InstructGPT 设定; 作者提到在 WebGPT 环境里看到外形相似的曲线. 策略只有两个规模.
+**只有一个环境. ** 主文只有 InstructGPT 设定; 作者提到在 WebGPT 环境里看到外形相似的曲线. 策略只有两个规模.
 
-**函数形式的已知缺陷.** RL 形式在原点斜率无穷; 代理分没有可外推的闭式; BoN 形式只在 KL 到 10 的范围验证过.
+**函数形式的已知缺陷. ** RL 形式在原点斜率无穷; 代理分没有可外推的闭式; BoN 形式只在 KL 到 10 的范围验证过.
 
-**超参敏感.** KL 惩罚的结论, RL 的 KL 增长速度, 都可能随学习率和 PPO 设置变化.
+**超参敏感. ** KL 惩罚的结论, RL 的 KL 增长速度, 都可能随学习率和 PPO 设置变化.
 
 ### 常见误用与实践含义
 
@@ -270,7 +270,7 @@ $$
 | 迭代换 RM 期望消除过优化 | 只能削减 $\beta$ 项, $\alpha$ 项不变 | §4.3 |
 | 把 $n$ 一直调大 | 越过 $d^\star$ 后金标下降 | 式 (6) |
 
-**实践含义.** 用 BoN 做推理增强时, $n$ 存在最优值, 由代理 RM 的规模和数据量决定. 对同一个代理 RM 不断加大 $n$ 会降低真实质量. 用 RL 时, 显式 KL 惩罚不能替代更好的 RM, 能起作用的是更大的 RM, 更多的不重复比较数据, 以及按金标或人工评估做早停.
+**实践含义. ** 用 BoN 做推理增强时, $n$ 存在最优值, 由代理 RM 的规模和数据量决定. 对同一个代理 RM 不断加大 $n$ 会降低真实质量. 用 RL 时, 显式 KL 惩罚不能替代更好的 RM, 能起作用的是更大的 RM, 更多的不重复比较数据, 以及按金标或人工评估做早停.
 
 **参考文献**
 

@@ -8,7 +8,7 @@ excerpt: "ReMax 用同一条 prompt 上贪心解码的奖励做基线, 随机采
 
 > 相关阅读: [4.5 GRPO 家族与 RLVR](../../4.5-GRPO家族与RLVR/4.5-GRPO家族与RLVR.md) · [02-REINFORCE](../02-REINFORCE-序列级策略梯度/02-REINFORCE-序列级策略梯度.md) · [05-RLOO](../05-RLOO-留一法基线/05-RLOO-留一法基线.md) · [04-PPO](../04-PPO/04-PPO.md) · [4.5 GRPO](../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) · [01-DPO](../../4.6-偏好优化/4.6.1-离线偏好优化/01-DPO/01-DPO.md)
 
-材料是 Li 等的 *ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models* (arXiv:2310.10505, ICML 2024), 名字取自 REINFORCE 加 argmax. 问题是 RLHF 中 PPO 的价值网络能否去掉, 去掉后用什么做基线.
+材料是 Li 等的 *ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models* (arXiv: 2310.10505, ICML 2024), 名字取自 REINFORCE 加 argmax. 问题是 RLHF 中 PPO 的价值网络能否去掉, 去掉后用什么做基线.
 
 ## 1. 为什么能去掉价值网络
 
@@ -39,14 +39,14 @@ PPO 还带一串需要调的超参: 重要性比率的 clip 范围, GAE 的 $\la
 固定 prompt $x$, REINFORCE 的策略梯度是
 
 $$
-\nabla_{\theta}\mathbb{E}_{y\sim\pi_{\theta}}[r(x,y)]
-=\mathbb{E}_{y\sim\pi_{\theta}}\Bigl[\sum_{t=1}^{T}\nabla_{\theta}\log\pi_{\theta}(y_t\mid x,y_{<t})\,r(x,y)\Bigr]. \tag{1}
+\nabla_{\theta}\mathbb{E}_{y\sim\pi_{\theta}}[r(x, y)]
+=\mathbb{E}_{y\sim\pi_{\theta}}\Bigl[\sum_{t=1}^{T}\nabla_{\theta}\log\pi_{\theta}(y_t\mid x, y_{<t})\, r(x, y)\Bigr]. \tag{1}
 $$
 
 $T$ 是回答长度. 在 $N$ 条 prompt 上的随机梯度估计为
 
 $$
-\widehat g(\theta)=\frac{1}{N}\sum_{i=1}^{N}\sum_{t=1}^{T}s_{\theta}(x^{i},y_{1:t}^{i})\,r(x^{i},y^{i}), \tag{2}
+\widehat g(\theta)=\frac{1}{N}\sum_{i=1}^{N}\sum_{t=1}^{T}s_{\theta}(x^{i}, y_{1: t}^{i})\, r(x^{i}, y^{i}), \tag{2}
 $$
 
 其中 $s_{\theta}(x,y_{1:t})=\nabla_{\theta}\log\pi_{\theta}(y_t\mid x,y_{<t})$ 是得分函数, $y_t^{i}\sim\pi_{\theta}(\cdot\mid x^{i},y_{<t}^{i})$. 这是奖励加权的对数似然. 和 SFT 的区别在样本来源: SFT 的 $y$ 事先给定, 这里的 $y$ 由当前 $\pi_{\theta}$ 生成.
@@ -60,13 +60,13 @@ $$
 减去一个与当前样本独立的基线 $b(x)$, 期望不变, 方差可以下降:
 
 $$
-\widetilde g(\theta)=\frac{1}{N}\sum_{i=1}^{N}\sum_{t=1}^{T}\bigl[s_{\theta}(x^{i},y_{1:t}^{i})\times\bigl(r(x^{i},y^{i})-b_{\theta}(x^{i})\bigr)\bigr]. \tag{3}
+\widetilde g(\theta)=\frac{1}{N}\sum_{i=1}^{N}\sum_{t=1}^{T}\bigl[s_{\theta}(x^{i}, y_{1: t}^{i})\times\bigl(r(x^{i}, y^{i})-b_{\theta}(x^{i})\bigr)\bigr]. \tag{3}
 $$
 
 ReMax 取当前策略贪心解码的奖励:
 
 $$
-b_{\theta}(x)=r(x,\bar y),\qquad \bar y_t\in\arg\max_{a}\pi_{\theta}(a\mid x,\bar y_{<t}). \tag{4}
+b_{\theta}(x)=r(x, \bar y), \qquad \bar y_t\in\arg\max_{a}\pi_{\theta}(a\mid x, \bar y_{<t}). \tag{4}
 $$
 
 $\bar y$ 是 $\pi_{\theta}$ 逐步取最大概率 token 得到的回答. 给定 $x$ 和 $\theta$, 它与随机样本 $y$ 条件独立, 这是无偏性的前提. 论文 Algorithm 1:
@@ -107,19 +107,19 @@ for prompt in datasets:
 主文省略了 KL 正则, 附录 B 补上. 目标是
 
 $$
-\max_{\theta}\mathbb{E}[r(x,y)]-\beta\,\mathbb{E}\Bigl[\log\frac{\pi_{\theta}(y\mid x)}{\pi_{\mathrm{REF}}(y\mid x)}\Bigr]. \tag{7}
+\max_{\theta}\mathbb{E}[r(x, y)]-\beta\, \mathbb{E}\Bigl[\log\frac{\pi_{\theta}(y\mid x)}{\pi_{\mathrm{REF}}(y\mid x)}\Bigr]. \tag{7}
 $$
 
 $\pi_{\mathrm{REF}}$ 是参考模型, $\beta$ 是 KL 系数. KL 可以并进塑形奖励. one-step 形式把当前 token 的对数比加到终点奖励上:
 
 $$
-\widetilde r(x,y_{1:t})=r(x,y)-\beta\bigl(\log\pi_{\theta}(y_t\mid x,y_{<t})-\log\pi_{\mathrm{REF}}(y_t\mid x,y_{<t})\bigr). \tag{8}
+\widetilde r(x, y_{1: t})=r(x, y)-\beta\bigl(\log\pi_{\theta}(y_t\mid x, y_{<t})-\log\pi_{\mathrm{REF}}(y_t\mid x, y_{<t})\bigr). \tag{8}
 $$
 
 full-step 形式从 $t$ 累加到 $T$, 即动态规划里的 cost-to-go, PPO 常用这一种:
 
 $$
-\widetilde r(x,y_{1:t})=r(x,y)-\beta\sum_{h=t}^{T}\bigl(\log\pi_{\theta}(y_h\mid x,y_{<h})-\log\pi_{\mathrm{REF}}(y_h\mid x,y_{<h})\bigr). \tag{9}
+\widetilde r(x, y_{1: t})=r(x, y)-\beta\sum_{h=t}^{T}\bigl(\log\pi_{\theta}(y_h\mid x, y_{<h})-\log\pi_{\mathrm{REF}}(y_h\mid x, y_{<h})\bigr). \tag{9}
 $$
 
 full-step 惩罚更重, KL 估计的噪声也更大. ReMax 把 $r(x,y)$ 换成 $r(x,y)-b(x)$ 后代入式 (8) 或式 (9). 附录 F.2 显示两种都能训练; full-step 效果更强, $\beta$ 要从 0.1 降到 0.01 才和 one-step 的曲线相当. Part I 主实验用 $\beta=0.1$, Part II 用 full-step.
@@ -139,7 +139,7 @@ full-step 惩罚更重, KL 估计的噪声也更大. ReMax 把 $r(x,y)$ 换成 $
 **命题 3** 说明方差下降需要条件. 设定是 2 臂 bandit, softmax 参数化, 奖励为正, $a_1$ 是最优臂. 当
 
 $$
-\pi_{\theta}(a_1\mid x)\le 0.5+0.5\,\frac{r(x,a_1)}{r(x,a_1)-r(x,a_2)} \tag{5}
+\pi_{\theta}(a_1\mid x)\le 0.5+0.5\, \frac{r(x, a_1)}{r(x, a_1)-r(x, a_2)} \tag{5}
 $$
 
 时 (特别地, $\pi_{\theta}(a_1\mid x)\le0.5$ 时), 有 $\mathrm{Var}[\widetilde g]<\mathrm{Var}[\widehat g]$. 论文的解读是, 最优臂的概率还没占上风时, 减贪心基线有效; 策略已经过度集中到最优臂后, 最坏情况下方差可能反而更大.
@@ -156,7 +156,7 @@ $$
 把基线从常数推广到任意 $b$, 单样本估计量 $(r-b)\nabla\log\pi$ 的方差是 $\mathbb{E}[(r-b)^2\|\nabla\log\pi\|^2]-\|\nabla J\|^2$. 对 $b$ 求导令其为零, 得到方差最小的常数基线
 
 $$
-b^{*}(x)=\frac{\mathbb{E}_{y\sim\pi_\theta}\bigl[r(x,y)\,\|\nabla_\theta\log\pi_\theta(y\mid x)\|^2\bigr]}{\mathbb{E}_{y\sim\pi_\theta}\bigl[\|\nabla_\theta\log\pi_\theta(y\mid x)\|^2\bigr]}. \tag{6}
+b^{*}(x)=\frac{\mathbb{E}_{y\sim\pi_\theta}\bigl[r(x, y)\, \|\nabla_\theta\log\pi_\theta(y\mid x)\|^2\bigr]}{\mathbb{E}_{y\sim\pi_\theta}\bigl[\|\nabla_\theta\log\pi_\theta(y\mid x)\|^2\bigr]}. \tag{6}
 $$
 
 $b^{*}$ 是按得分函数范数平方加权的期望奖励, 精确计算要多次采样. 常用的 $\mathbb{E}_\pi[r]$ 是忽略权重后的近似. 贪心回答的奖励是更粗的近似, 只用一次确定性生成; 策略越集中, $\bar y$ 越接近高概率区域, 它与 $\mathbb{E}_\pi[r]$ 的差距越小. 论文认为这可以接受: RLHF 本来就不应把奖励模型优化到头, Gao 等 2023 的过优化曲线说明了这一点; 最坏情况下方差仍有界, 命题 2 的收敛结论不受影响. Dayan 1991 已经指出, 即使用 $\mathbb{E}_{\pi}[r]$ 做基线, 过优化区也存在同样的理论缺口.
@@ -183,7 +183,7 @@ RLOO 的其他样本也是随机采的, ReMax 的第二条是确定的贪心回�
 
 沿用第 3.2 节的 2 臂算例 ($p=0.3$, $r(a_1)=1$, $r(a_2)=0.5$) 比较 $k=2$ 的留一法. 两条独立样本 $a,a'$, 第一条的估计项是 $(r(a)-r(a'))\nabla\log\pi(a)$: $a=a_1,a'=a_2$ 时取 $0.5\times0.7=0.35$, 概率 0.21; $a=a_2,a'=a_1$ 时取 $(-0.5)\times(-0.3)=0.15$, 概率 0.21; 两条相同时为 0. 均值 0.105, 方差约 0.019, 略低于 ReMax 的 0.026. 差别在于留一法的两条样本都是随机的, 都贡献梯度; ReMax 的第二条只提供基线. 同样是两次生成, 留一法多拿到一条有梯度的样本, ReMax 换来的是基线随策略峰值移动.
 
-GRPO 可以看成把留一法扩到 $G$ 条, 再除以组内标准差. 除标准差能消掉不同 prompt 的奖励尺度, 这正是 ReMax 用贪心基线想解决的问题之一; 代价是 $G$ 次生成和 Dr.GRPO 指出的难度偏差.
+GRPO 可以看成把留一法扩到 $G$ 条, 再除以组内标准差. 除标准差能消掉不同 prompt 的奖励尺度, 这正是 ReMax 用贪心基线想解决的问题之一; 代价是 $G$ 次生成和 Dr. GRPO 指出的难度偏差.
 
 ### 4.2 与 PPO, DPO: 少一个网络, 多一次采样
 
@@ -211,7 +211,7 @@ GRPO 可以看成把留一法扩到 $G$ 条, 再除以组内标准差. 除标准
 **算力** (Table 2): 33k 条数据, 长度 512, Offload 指把 AdamW 优化器状态放到 CPU. $T_{\mathrm{G}}$ 是单步生成时间, $T_{\mathrm{B}}$ 是单步反传时间.
 
 | GPU | Offload | 方法 | 最大 batch | $T_{\mathrm{G}}$ | $T_{\mathrm{B}}$ | 一 epoch |
-|-----|---------|------|-----------:|-----------------:|-----------------:|---------:|
+|-----|---------|------|-----------: |-----------------: |-----------------: |---------: |
 | 4 | 否 | PPO | 显存不足 | | | |
 | 4 | 否 | ReMax | 96 | 9.2s | 4.0s | 1.8h |
 | 4 | 是 | PPO | 112 | 4.7s | 24.6s | 2.9h |
@@ -236,7 +236,7 @@ Part II 换成 Mistral-7B-Instruct-v0.2, 奖励模型用开源的 UltraRM-13B. �
 prompt 来源试了三种: ultrafeedback (与奖励模型训练数据同分布), lmsys-chat-1m (真实用户提问), sharegpt-en (指令微调数据). AlpacaEval 这里报对 text-davinci-003 的胜率, MT-bench 是 80 道题的 GPT-4 打分, 满分 10.
 
 | 数据 | 规模 | AlpacaEval | MT-bench |
-|------|------|----------:|---------:|
+|------|------|----------: |---------: |
 | 未再训练 | 0k | 92.78% | 7.516 |
 | ultrafeedback | 10k / 20k / 40k | 94.29 / 93.41 / 93.11 | 7.578 / 7.569 / 7.538 |
 | lmsys-chat-1m | 10k / 20k / 40k | 94.40 / 93.91 / 92.86 | 7.584 / 7.659 / 7.638 |
@@ -246,7 +246,7 @@ prompt 来源试了三种: ultrafeedback (与奖励模型训练数据同分布),
 
 ### 5.3 RLVR 下的第三方对比
 
-Yue 等 (arXiv:2504.13837) 在 VeRL 里重新实现了 PPO, GRPO, Reinforce++, RLOO, ReMax, DAPO, 用同一套设置比较: Qwen2.5-7B 基座, 去掉 KL, AdamW 恒定学习率 $10^{-6}$, prompt batch 256, 每题 8 条, 最长 8192 token, 温度 1.0, PPO mini-batch 256. 训练集是 Omni-MATH-Rule 的 2000 题, 域内测试 821 题, 域外用 MATH500. 规则奖励下 ReMax 的基线是「贪心解码是否答对」.
+Yue 等 (arXiv: 2504.13837) 在 VeRL 里重新实现了 PPO, GRPO, Reinforce++, RLOO, ReMax, DAPO, 用同一套设置比较: Qwen2.5-7B 基座, 去掉 KL, AdamW 恒定学习率 $10^{-6}$, prompt batch 256, 每题 8 条, 最长 8192 token, 温度 1.0, PPO mini-batch 256. 训练集是 Omni-MATH-Rule 的 2000 题, 域内测试 821 题, 域外用 MATH500. 规则奖励下 ReMax 的基线是「贪心解码是否答对」.
 
 | 方法 | Omni 训练 pass@1 | 训练 pass@256 | Omni 测试 pass@1 | 测试 pass@256 | MATH500 pass@1 | pass@256 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -272,7 +272,7 @@ Yue 等 (arXiv:2504.13837) 在 VeRL 里重新实现了 PPO, GRPO, Reinforce++, R
 
 **参考文献**
 
-1. Li, Z., Xu, T., Zhang, Y., Lin, Z., Yu, Y., Sun, R., & Luo, Z.-Q. (2024). [ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models](https://arxiv.org/abs/2310.10505). *ICML*.
+1. Li, Z., Xu, T., Zhang, Y., Lin, Z., Yu, Y., Sun, R., & Luo, Z. -Q. (2024). [ReMax: A Simple, Effective, and Efficient Reinforcement Learning Method for Aligning Large Language Models](https://arxiv.org/abs/2310.10505). *ICML*.
 2. Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning. *Machine Learning*.
 3. Ahmadian, A., et al. (2024). [Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs](https://arxiv.org/abs/2402.14740).
 4. Schulman, J., et al. (2017). [Proximal Policy Optimization Algorithms](https://arxiv.org/abs/1707.06347).

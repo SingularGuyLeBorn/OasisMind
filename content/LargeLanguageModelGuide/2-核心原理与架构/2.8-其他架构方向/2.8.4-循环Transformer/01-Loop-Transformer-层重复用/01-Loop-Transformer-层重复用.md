@@ -8,7 +8,7 @@ excerpt: "普通 Transformer 的深度和参数绑定: 一层一套 W_Q, W_K, W_
 
 普通 Transformer 的深度和参数绑定在一起: 一层一套 $W_Q,W_K,W_V,W_O$ 和一套 FFN. 想加深, 就得再存一套. 循环 Transformer 把两者分开: 只存 $K$ 个物理块, 同一套 (或这 $K$ 套) 转 $R$ 轮, 展开深度 $N=KR$, 参数量只取决于 $K$.
 
-要解决的问题是「更深必须更大」. 下文依次讲: 定义与 $N=KR$, 祖先, 常深度可编程, 合成推理上的 $k\otimes L$, Huginn 的 sandwich, 残差缩放, 以及和序列 RNN、CoT、MoE 的区别. 多吐 thinking token 的方法见 [4.8](../../../../4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md). Universal Transformer、Huginn、DeepLoop 的超参各不相同, 后面分开写.
+要解决的问题是「更深必须更大」. 下文依次讲: 定义与 $N=KR$, 祖先, 常深度可编程, 合成推理上的 $k\otimes L$, Huginn 的 sandwich, 残差缩放, 以及和序列 RNN, CoT, MoE 的区别. 多吐 thinking token 的方法见 [4.8](../../../../4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md). Universal Transformer, Huginn, DeepLoop 的超参各不相同, 后面分开写.
 
 ## 定义与位置
 
@@ -17,7 +17,7 @@ excerpt: "普通 Transformer 的深度和参数绑定: 一层一套 W_Q, W_K, W_
 先定义记号. 一个物理块 $\phi_k$ 是标准 Transformer 层: 因果自注意力加 FFN, 外加残差和 Norm. 普通模型有 $L$ 个互不共享的块, 前向就是
 
 $$
-x_{\ell+1}=\mathrm{Block}(x_{\ell};\theta_{\ell}),\qquad \ell=0,\ldots,L-1. \tag{1}
+x_{\ell+1}=\mathrm{Block}(x_{\ell}; \theta_{\ell}), \qquad \ell=0, \ldots, L-1. \tag{1}
 $$
 
 $\theta_{\ell}$ 各存一份. 参数随 $L$ 涨, 展开深度也是 $L$.
@@ -25,8 +25,8 @@ $\theta_{\ell}$ 各存一份. 参数随 $L$ 涨, 展开深度也是 $L$.
 循环模型只存 $K$ 份物理参数 $\phi_1,\ldots,\phi_K$. 第 $r$ 轮按固定顺序把这 $K$ 块再跑一遍:
 
 $$
-x^{(r)}_{k}=\mathrm{Block}\bigl(x^{(r)}_{k-1};\phi_{k}\bigr),\qquad
-k=1,\ldots,K,\quad r=1,\ldots,R. \tag{2}
+x^{(r)}_{k}=\mathrm{Block}\bigl(x^{(r)}_{k-1}; \phi_{k}\bigr), \qquad
+k=1, \ldots, K, \quad r=1, \ldots, R. \tag{2}
 $$
 
 一轮结束的输出接下一轮的输入. 展开后经过的块次数是
@@ -41,25 +41,25 @@ $K=1$ 是「整网一套权重转 $R$ 圈」, Universal Transformer 的默认结
 
 直观上, 循环是用浅模型做深计算. 更准确地说: 表达力沿展开深度走, 记忆容量沿独立参数走. 第 3 节 Saunshi 的结果显示, 合成推理上循环几乎能追上同 FLOPs 的不循环深网; 语言建模的困惑度则仍更依赖参数.
 
-**与序列 RNN、CoT、MoE 的区别**
+**与序列 RNN, CoT, MoE 的区别**
 
-**序列 RNN.** [2.5.4](../../../2.5-线性注意力与状态空间模型/2.5.4-线性RNN与Griffin/2.5.4-线性RNN与Griffin.md) 的线性 RNN、RWKV、Griffin, 状态沿 token 下标 $t$ 走: $h_t=f(h_{t-1},x_t)$. 循环 Transformer 的状态沿深度下标 $r$ 走, 同一时刻整段序列仍可并行做自注意力. Dehghani et al. (2018) 的原话是: Universal Transformer 不在序列位置上循环, 而是对每个位置的向量表示做连续修订. 序列长度 $T$ 可以不动, $R$ 照样加.
+**序列 RNN. ** [2.5.4](../../../2.5-线性注意力与状态空间模型/2.5.4-线性RNN与Griffin/2.5.4-线性RNN与Griffin.md) 的线性 RNN, RWKV, Griffin, 状态沿 token 下标 $t$ 走: $h_t=f(h_{t-1},x_t)$. 循环 Transformer 的状态沿深度下标 $r$ 走, 同一时刻整段序列仍可并行做自注意力. Dehghani et al. (2018) 的原话是: Universal Transformer 不在序列位置上循环, 而是对每个位置的向量表示做连续修订. 序列长度 $T$ 可以不动, $R$ 照样加.
 
-**CoT.** [4.8](../../../../4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md) 的 o1 路线把中间步骤写成新 token, 上下文变长, KV 变长, 注意力二次项跟着涨. 循环可以在同一段残差状态上转 $R$ 圈, 输出仍是下一个 token. Saunshi et al. (2025) 的定理把 $T$ 步 CoT 嵌进 $T$ 次 loop, 那是表达力上的对照, 不说明循环模型已经会写长 CoT.
+**CoT. ** [4.8](../../../../4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md) 的 o1 路线把中间步骤写成新 token, 上下文变长, KV 变长, 注意力二次项跟着涨. 循环可以在同一段残差状态上转 $R$ 圈, 输出仍是下一个 token. Saunshi et al. (2025) 的定理把 $T$ 步 CoT 嵌进 $T$ 次 loop, 那是表达力上的对照, 不说明循环模型已经会写长 CoT.
 
-**MoE.** MoE 稀疏的是**这一 token 激活哪些专家矩阵**. 循环减少的是**独立参数的份数**, 计算并不按专家关掉; 同一份权重被访问 $R$ 次. Mixture-of-Recursions 借用了 Expert-Choice / Token-Choice 这套词, 路由的对象是「这个 token 再进几轮」, 与 2.6 MoE 里的 FFN 专家无关.
+**MoE. ** MoE 稀疏的是**这一 token 激活哪些专家矩阵**. 循环减少的是**独立参数的份数**, 计算并不按专家关掉; 同一份权重被访问 $R$ 次. Mixture-of-Recursions 借用了 Expert-Choice / Token-Choice 这套词, 路由的对象是「这个 token 再进几轮」, 与 2.6 MoE 里的 FFN 专家无关.
 
 **祖先与表达力: Universal Transformer, ALBERT, 可编程构造**
 
 ### 深度维循环, 外加 ACT
 
-深度维循环不是 2025 年才出现的. Universal Transformer (Dehghani et al., 2018, [arXiv: 1807.03819](https://arxiv.org/abs/1807.03819)) 是这条线的公开祖先: 一套权重沿深度转, 外加按位置的停机. 编码器从嵌入 $H^0\in\mathbb{R}^{m\times d}$ 出发, 每一步对**所有位置并行**做多头自注意力, 再过一套跨位置、跨步共享的转移函数, 得到 $H^t$. 残差、dropout、LayerNorm 包在外面. 步数 $T$ 不由序列长度决定, 由「每个符号的表示被修订几次」决定.
+深度维循环不是 2025 年才出现的. Universal Transformer (Dehghani et al., 2018, [arXiv: 1807.03819](https://arxiv.org/abs/1807.03819)) 是这条线的公开祖先: 一套权重沿深度转, 外加按位置的停机. 编码器从嵌入 $H^0\in\mathbb{R}^{m\times d}$ 出发, 每一步对**所有位置并行**做多头自注意力, 再过一套跨位置, 跨步共享的转移函数, 得到 $H^t$. 残差, dropout, LayerNorm 包在外面. 步数 $T$ 不由序列长度决定, 由「每个符号的表示被修订几次」决定.
 
 论文式 (4)(5) 把修订写成
 
 $$
 \begin{aligned}
-A^{t}&=\mathrm{LayerNorm}\bigl((H^{t-1}+P^{t})+\mathrm{MHSA}(H^{t-1}+P^{t})\bigr),\\
+A^{t}&=\mathrm{LayerNorm}\bigl((H^{t-1}+P^{t})+\mathrm{MHSA}(H^{t-1}+P^{t})\bigr), \\
 H^{t}&=\mathrm{LayerNorm}\bigl(A^{t}+\mathrm{Transition}(A^{t})\bigr).
 \end{aligned} \tag{4}
 $$
@@ -95,7 +95,7 @@ Giannou et al. (ICML 2023, [arXiv: 2301.13196](https://arxiv.org/abs/2301.13196)
 | 幂迭代 | 13 | 1 |
 | 神经网络上的 SGD | 13 | 1 |
 
-非正式定理写的是: 存在层数小于 13 的 looped transformer, 能模拟通用计算机、计算器、数值线性代数, 以及上下文里的 SGD. SUBLEQ 那条更具体: 9 层, 2 头, 宽度 $O(\log n+N)$, $n$ 是程序加内存长度, $N$ 是整数位数.
+非正式定理写的是: 存在层数小于 13 的 looped transformer, 能模拟通用计算机, 计算器, 数值线性代数, 以及上下文里的 SGD. SUBLEQ 那条更具体: 9 层, 2 头, 宽度 $O(\log n+N)$, $n$ 是程序加内存长度, $N$ 是整数位数.
 
 作者也指出, 这些构造和真实语言模型的训练方式没有相似之处; 「GPT-3 内部也许在调用子程序」只是猜想. 循环给出的是**常深度 + 外循环**这条表达力上界, 不是一组训练好的通用权重.
 
@@ -131,16 +131,16 @@ CoT 每生成一步只往上下文写 1 个 token; 循环在一次迭代里可�
 
 ### 循环启发的正则: 不共享参数, 只让相邻块相近
 
-3.2 节的循环模型推理分高、困惑度差. Saunshi 第 4 节试图两头都要: 保留 $L$ 层各自的参数, 只在训练里把相邻的 $k$ 层块往一起拉. 把 $L$ 层模型写成 $f_0\circ f_1\circ\cdots\circ f_{L/k-1}$, 每个 $f_i$ 含 $k$ 层. 对每个参数组 $G$ (如 Attn-Q、FFN-W2), 正则项是相邻块对应层权重的余弦相似度均值:
+3.2 节的循环模型推理分高, 困惑度差. Saunshi 第 4 节试图两头都要: 保留 $L$ 层各自的参数, 只在训练里把相邻的 $k$ 层块往一起拉. 把 $L$ 层模型写成 $f_0\circ f_1\circ\cdots\circ f_{L/k-1}$, 每个 $f_i$ 含 $k$ 层. 对每个参数组 $G$ (如 Attn-Q, FFN-W2), 正则项是相邻块对应层权重的余弦相似度均值:
 
 $$
-\mathcal{R}_G(k)=\frac{1}{L-k}\sum_{i=0}^{L/k-2}\sum_{j=0}^{k-1}\mathrm{Cosine}\bigl(\theta_G^{(ik+j)},\,\theta_G^{((i+1)k+j)}\bigr) \tag{5}
+\mathcal{R}_G(k)=\frac{1}{L-k}\sum_{i=0}^{L/k-2}\sum_{j=0}^{k-1}\mathrm{Cosine}\bigl(\theta_G^{(ik+j)}, \, \theta_G^{((i+1)k+j)}\bigr) \tag{5}
 $$
 
 总损失按原文式 (4) 写成
 
 $$
-\mathcal{L}=\mathcal{L}_{\mathrm{xent}}+\lambda_{\mathrm{reg}}\,|\mathcal{G}|^{-1}\sum_{G\in\mathcal{G}}\mathcal{R}_G(k) \tag{6}
+\mathcal{L}=\mathcal{L}_{\mathrm{xent}}+\lambda_{\mathrm{reg}}\, |\mathcal{G}|^{-1}\sum_{G\in\mathcal{G}}\mathcal{R}_G(k) \tag{6}
 $$
 
 求和项共 $(L/k-1)\cdot k=L-k$ 个余弦, 所以前面除以 $L-k$. 原文的目标是提高相邻块的相似度, 照此在实现中应当最大化式 (5), 式 (6) 里这一项按文字含义取负号. $\lambda_{\mathrm{reg}}=0$ 退回普通训练, $\lambda_{\mathrm{reg}}\to\infty$ 收敛到完全循环. 作者试过 $\ell_2$ 距离, 余弦更稳. 训练结束时 $k=4$, $\lambda_{\mathrm{reg}}=10$ 的各参数组块间余弦都在 0.98 左右或更高, 不加正则的基线余弦很低.
@@ -172,9 +172,9 @@ $r=32$ 时是 132 层. 参数切分: prelude 和头大约 1.5B, 循环核 1.5B, 
 
 $$
 \begin{aligned}
-e&=P(x),\\
-s_0&\sim\mathcal{N}(0,\sigma^2 I),\\
-s_i&=R(e,s_{i-1}),\qquad i=1,\ldots,r,\\
+e&=P(x), \\
+s_0&\sim\mathcal{N}(0, \sigma^2 I), \\
+s_i&=R(e, s_{i-1}), \qquad i=1, \ldots, r, \\
 p&=C(s_r).
 \end{aligned} \tag{8}
 $$
@@ -185,7 +185,7 @@ $e$ **每一步都重新注入**. 如果只在第一步喂一次 $e$, 迭代算�
 
 $$
 \begin{aligned}
-\hat x_l&=n_2\bigl(x_{l-1}+\mathrm{Attn}(n_1(x_{l-1}))\bigr),\\
+\hat x_l&=n_2\bigl(x_{l-1}+\mathrm{Attn}(n_1(x_{l-1}))\bigr), \\
 x_l&=n_4\bigl(\hat x_l+\mathrm{MLP}(n_3(\hat x_l))\bigr).
 \end{aligned} \tag{9}
 $$
@@ -215,7 +215,7 @@ ARC-E 从 $r=4$ 的 49.07 到 $r=32$ 的 69.91. $r=16$ 之后多数项只在小�
 
 循环核共用一套 $W_K,W_V$. 不同 $r$ 写出来的 KV, 投影矩阵相同, 论文称为「match」.
 
-逐 token 早停时, 后面的 token 可能遇到「还没算到那么深」的历史 KV. Huginn 的做法是: attend **缓存里最终、也最深的那份** KV, 不回头补算缺失深度, 见 Remark 6.1.
+逐 token 早停时, 后面的 token 可能遇到「还没算到那么深」的历史 KV. Huginn 的做法是: attend **缓存里最终, 也最深的那份** KV, 不回头补算缺失深度, 见 Remark 6.1.
 
 另一条是零样本 KV 共享. 给循环核设预算 $k$, 第 $i$ 步读写槽 $i\bmod k$. 例如 $k=16$ 时第 17 步覆盖第 1 步. MTBench 上预算 4 的分数是 5.86, 与标准设置列在同一附录表, 作者说没有下降.
 
@@ -232,25 +232,25 @@ Prelude / coda 是独立层, 按常规各写各的 KV.
 Fully Looped Architecture 改接线. 普通 LT 上一圈的输出只进下一圈的**第一层**. 后面的层要经过一长串变换才看得到循环状态. FLA 让上一圈输出 $h_L^{(t-1)}$ 对当前圈**每一层**可见:
 
 $$
-h_l^{(t)}=f_\theta^{(l)}\bigl(h_{l-1}^{(t)},\,h_L^{(t-1)}\bigr). \tag{10}
+h_l^{(t)}=f_\theta^{(l)}\bigl(h_{l-1}^{(t)}, \, h_L^{(t-1)}\bigr). \tag{10}
 $$
 
 Attention Injection 规定怎么融合. 第一圈 $t=1$ 仍是普通自注意力. $t>1$ 改成交叉注意力: 上一圈末态当 Query, 当前层前级输出 $z_l^{(t)}$ 当 Key / Value, 投影矩阵还是那套 $W_Q,W_K,W_V$:
 
 $$
-a_l^{(t)}=\mathrm{Attention}\bigl(W_Q h_L^{(t-1)},\,W_K z_l^{(t)},\,W_V z_l^{(t)}\bigr). \tag{11}
+a_l^{(t)}=\mathrm{Attention}\bigl(W_Q h_L^{(t-1)}, \, W_K z_l^{(t)}, \, W_V z_l^{(t)}\bigr). \tag{11}
 $$
 
-Softmax 之后, 注入量由当前 Value 流决定, 上一圈的范数不能直接加进残差. 第一层的 $z$ 直接用输入嵌入 $x$, 作用接近先前工作里的 Input Injection, 但走注意力, 不做相加. 上一圈状态放在 $Q$ 上, 不放在 $K/V$ 上, 是为了让 KV 缓存仍按标准注意力写. 只做 FLA、把上一圈直接加进残差的 FLTres, 在消融里同样训练失败.
+Softmax 之后, 注入量由当前 Value 流决定, 上一圈的范数不能直接加进残差. 第一层的 $z$ 直接用输入嵌入 $x$, 作用接近先前工作里的 Input Injection, 但走注意力, 不做相加. 上一圈状态放在 $Q$ 上, 不放在 $K/V$ 上, 是为了让 KV 缓存仍按标准注意力写. 只做 FLA, 把上一圈直接加进残差的 FLTres, 在消融里同样训练失败.
 
-12 圈设定下, 除 FLT 以外的对照都失败了. Base 尺寸, 6 圈时, FLT 比原 LT 的下游平均分高 4.82 个绝对点, 相对约 13.2%. 原 LT 在 Base、9 圈已经失败; FLT 在 9 圈平均到 41.72, 仍能继续加圈.
+12 圈设定下, 除 FLT 以外的对照都失败了. Base 尺寸, 6 圈时, FLT 比原 LT 的下游平均分高 4.82 个绝对点, 相对约 13.2%. 原 LT 在 Base, 9 圈已经失败; FLT 在 9 圈平均到 41.72, 仍能继续加圈.
 
 ### DeepLoop: 按展开深度 N 改 α, β
 
 DeepLoop ([arXiv: 2607.13491](https://arxiv.org/abs/2607.13491)) 沿用 Post-LN DeepNorm 骨架, 只改缩放. DeepNorm 对不共享权重的 $N$ 层, $M=2N$ 次子层访问, 取
 
 $$
-\alpha=(2N)^{1/4},\qquad \beta=(8N)^{-1/4}. \tag{12}
+\alpha=(2N)^{1/4}, \qquad \beta=(8N)^{-1/4}. \tag{12}
 $$
 
 $\beta$ 是残差分支矩阵的**初始化增益**, 不是前向再乘一次的运行时系数. 一阶稳定条件写成 $M(\beta/\alpha)^2=O(1)$.
@@ -258,7 +258,7 @@ $\beta$ 是残差分支矩阵的**初始化增益**, 不是前向再乘一次的
 循环打破了「每次访问各有一份独立更新」. 同一 $\phi_j$ 被访问 $R$ 次, 梯度先按访问求和, 再被这 $R$ 次前向读回去. visit-alignment $\kappa_R$ 衡量各轮梯度是否同向, $0\le\kappa_R\le R$. 访问近乎正交时 $\kappa_R=O(1)$, 回到 DeepNorm 的 $p=1/4$. 访问对齐, 且 $K$ 固定 $R$ 在增长时, $\kappa_R=\Theta(R)$, 指数要从 $1/4$ 提到 $1/2$:
 
 $$
-\alpha=(2N)^{1/2},\qquad \beta=(8N)^{-1/2}. \tag{13}
+\alpha=(2N)^{1/2}, \qquad \beta=(8N)^{-1/2}. \tag{13}
 $$
 
 此时 $\beta/\alpha=1/(4N)$. 稳定条件改成 $M\kappa_R(\beta/\alpha)^2=O(1)$. 代入 $M=2N$, $\kappa_R=R$: $2N\cdot R\cdot\frac{1}{16N^2}=\frac{R}{8N}=\frac{1}{8K}$, 与 $R$ 无关, 所以 $R$ 增大时条件仍满足. $R=1$ 时没有重复访问, 不存在对齐惩罚.
@@ -271,11 +271,11 @@ $$
 
 循环核插进整机之后, 还可以按 token 选深度 (MoR), 或在预训练里学停机 (6.2 的 Ouro). 两者都在回答 UT 的 ACT 当年回答过的问题: 每个 token 该走多深. MoR 用 Top-$k$ 路由器决定谁继续转, Ouro 用退出门加熵正则决定何时停, 它们的接口都落在式 (2) 的轮次下标 $r$ 上. Bae et al. (NeurIPS 2025, [arXiv: 2507.10524](https://arxiv.org/abs/2507.10524)) 在循环核上加**按 token 的深度路由**. 参数共享仍在, 但每个 token 不必跑满 $N_r$ 轮. 规模为 135M 到 1.7B (这是基座尺寸, MoR 因共享参数更少).
 
-共享顺序有 Cycle 和 Sequence, 以及保留首尾层、只共享中间层的 Middle 变体. $L=9$, $N_r=3$ 时, Cycle 展开成 $[(0,1,2),(0,1,2),(0,1,2)]$, Sequence 成 $[(0,0,0),(1,1,1),(2,2,2)]$. 展开层数相同, 访问顺序不同.
+共享顺序有 Cycle 和 Sequence, 以及保留首尾层, 只共享中间层的 Middle 变体. $L=9$, $N_r=3$ 时, Cycle 展开成 $[(0,1,2),(0,1,2),(0,1,2)]$, Sequence 成 $[(0,0,0),(1,1,1),(2,2,2)]$. 展开层数相同, 访问顺序不同.
 
 路由有两种. Expert-Choice: 每一深度当一个「专家」, Top-$k$ 留下还要继续转的 token, 并且只允许上一轮留下的 token 进入下一轮. Token-Choice: 一开始就为每个 token 选定总轮数. 为了对齐两种路由的算力, $N_r=3$ 且负载均匀时, 三轮处理的 token 比例为 $3/3,2/3,1/3$, Expert-Choice 的 $k$ 按这个比例递降. KV 也有两种: recursion-wise 只缓存本轮仍活跃的 token; recursive sharing 在第一轮缓存全部, 后面轮次复用. 这和 Huginn 的 $i\bmod k$ 是不同的实现.
 
-结果 (Table 3, FineWeb-Edu). 训练预算固定为 $16.5\times10^{18}$ FLOPs 时, Expert-Choice、$N_r=2$ 的 MoR 参数量约为普通 Transformer 的一半, few-shot 平均 43.1% 对 42.3%, 验证损失也更低; 原因是每 token 算得更少, 同样 FLOPs 能多训 token. 训练 token 固定为 20B 时, $N_r=2$ 的 MoR 训练 FLOPs 少 25%, 训练时间少 19%, 峰值显存少 25%. 推理侧, 共享参数允许连续深度批处理 (不同深度的 token 拼进同一批), 360M 档 MoR-4 在最大批量下吞吐最高达普通模型的 2.06 倍, 代价是似然略降.
+结果 (Table 3, FineWeb-Edu). 训练预算固定为 $16.5\times10^{18}$ FLOPs 时, Expert-Choice,$N_r=2$ 的 MoR 参数量约为普通 Transformer 的一半, few-shot 平均 43.1% 对 42.3%, 验证损失也更低; 原因是每 token 算得更少, 同样 FLOPs 能多训 token. 训练 token 固定为 20B 时, $N_r=2$ 的 MoR 训练 FLOPs 少 25%, 训练时间少 19%, 峰值显存少 25%. 推理侧, 共享参数允许连续深度批处理 (不同深度的 token 拼进同一批), 360M 档 MoR-4 在最大批量下吞吐最高达普通模型的 2.06 倍, 代价是似然略降.
 
 MoR 借用了 MoE 的术语, 路由对象是「这个 token 再进几轮循环核」. 专家矩阵的稀疏见 [2.6 MoE](../../../2.6-MoE/2.6-MoE.md).
 
@@ -285,7 +285,7 @@ Zhu et al. (2025, [arXiv: 2510.25741](https://arxiv.org/abs/2510.25741)). Ouro �
 
 摘要说 1.4B / 2.6B「match the results of up to 12B SOTA LLMs」. 正文 Figure 2 把 Thinking 变体写成: 1.4B-Thinking R4 和 4B 可比, 2.6B-Thinking R4 持平或超过 8B. 两种口径出自同一篇论文. 受控实验的结论是: 循环几乎不增加知识存储 (looped / 非 looped 都大约 2 bit/参数), 增益在事实组合和多跳推理.
 
-早停用退出门加均匀先验上的熵正则, 避免总是用到 $T_{\max}$. 这和 UT 的 ACT、Huginn 的 Poisson $r$ 是三种停机设计, 超参不能互相套用.
+早停用退出门加均匀先验上的熵正则, 避免总是用到 $T_{\max}$. 这和 UT 的 ACT, Huginn 的 Poisson $r$ 是三种停机设计, 超参不能互相套用.
 
 ### 失效
 
@@ -310,6 +310,6 @@ Zhu et al. (2025, [arXiv: 2510.25741](https://arxiv.org/abs/2510.25741)). Ouro �
 4. Saunshi, N., et al. (2025). [Reasoning with Latent Thoughts: On the Power of Looped Transformers](https://arxiv.org/abs/2502.17416).
 5. Geiping, J., et al. (2025). [Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach](https://arxiv.org/abs/2502.05171). *NeurIPS 2025*.
 6. Bae, S., Kim, Y., Bayat, R., et al. (2025). [Mixture-of-Recursions: Learning Dynamic Recursive Depths for Adaptive Token-Level Computation](https://arxiv.org/abs/2507.10524). *NeurIPS 2025*.
-7. Zhu, R.-J., et al. (2025). [Scaling Latent Reasoning via Looped Language Models](https://arxiv.org/abs/2510.25741).
+7. Zhu, R. -J., et al. (2025). [Scaling Latent Reasoning via Looped Language Models](https://arxiv.org/abs/2510.25741).
 8. [Simply Stabilizing the Loop via Fully Looped Transformer](https://arxiv.org/abs/2605.18797) (2026).
 9. Li, S., Zhang, Y., Guo, J., Gu, Q., & Wang, M. (2026). [DeepLoop: Depth Scaling for Looped Transformers](https://arxiv.org/abs/2607.13491).

@@ -9,7 +9,7 @@ excerpt: "SAPO (Soft Adaptive Policy Optimization) 来自 Qwen 团队, 把 GRPO/
 
 > 相关阅读: [01 GRPO](../01-GRPO/01-GRPO.md) · [04 GSPO](../04-GSPO/04-GSPO.md) · [05 GMPO](../05-GMPO/05-GMPO.md) · [03 CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md) · [04 PPO](../../4.4-强化学习基础/04-PPO/04-PPO.md)
 
-材料是 Gao 等 (Qwen 团队) 的 *Soft Adaptive Policy Optimization* (arXiv:2511.20347). 问题是组相对策略优化里的硬裁剪: 带收紧则能算梯度的样本变少, 带放宽则离策略样本的噪声进来, 能否用一个连续的门换掉这把闸.
+材料是 Gao 等 (Qwen 团队) 的 *Soft Adaptive Policy Optimization* (arXiv: 2511.20347). 问题是组相对策略优化里的硬裁剪: 带收紧则能算梯度的样本变少, 带放宽则离策略样本的噪声进来, 能否用一个连续的门换掉这把闸.
 
 ## 1. 硬裁剪卡在宽窄之间
 
@@ -18,15 +18,15 @@ excerpt: "SAPO (Soft Adaptive Policy Optimization) 来自 Qwen 团队, 把 GRPO/
 GRPO 对每道题 $q$ 从旧策略 $\pi_{\theta_{\mathrm{old}}}$ 采 $G$ 条回答, 奖励在组内标准化, 再乘 token 级重要性比率:
 
 $$
-r_{i,t}(\theta)=\frac{\pi_\theta(y_{i,t}\mid q,y_{i,<t})}{\pi_{\theta_{\mathrm{old}}}(y_{i,t}\mid q,y_{i,<t})},\qquad
-\hat{A}_{i,t}=\hat{A}_i=\frac{R_i-\mathrm{mean}(\{R_j\}_{j=1}^{G})}{\mathrm{std}(\{R_j\}_{j=1}^{G})}
+r_{i, t}(\theta)=\frac{\pi_\theta(y_{i, t}\mid q, y_{i, <t})}{\pi_{\theta_{\mathrm{old}}}(y_{i, t}\mid q, y_{i, <t})}, \qquad
+\hat{A}_{i, t}=\hat{A}_i=\frac{R_i-\mathrm{mean}(\{R_j\}_{j=1}^{G})}{\mathrm{std}(\{R_j\}_{j=1}^{G})}
 \tag{1}
 $$
 
 式 (1) 是论文式 (2). 优势在一条回答内所有 token 共用. GRPO 的目标对每个 token 取 $\min(r\hat{A},\mathrm{clip}(r,1-\varepsilon,1+\varepsilon)\hat{A})$; GSPO 把比率换成长度归一化的几何平均
 
 $$
-s_i(\theta)=\left(\frac{\pi_\theta(y_i\mid q)}{\pi_{\theta_{\mathrm{old}}}(y_i\mid q)}\right)^{1/|y_i|}=\exp\Bigl(\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\log r_{i,t}(\theta)\Bigr)
+s_i(\theta)=\left(\frac{\pi_\theta(y_i\mid q)}{\pi_{\theta_{\mathrm{old}}}(y_i\mid q)}\right)^{1/|y_i|}=\exp\Bigl(\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}\log r_{i, t}(\theta)\Bigr)
 \tag{2}
 $$
 
@@ -67,25 +67,25 @@ SAPO 保留组采样和式 (1) 的优势, 只换掉这把闸.
 SAPO 最大化 (论文式 (5)(6))
 
 $$
-\mathcal{J}(\theta)=\mathbb{E}_{q\sim\mathcal{D},\,\{y_i\}_{i=1}^{G}\sim\pi_{\theta_{\mathrm{old}}}(\cdot\mid q)}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}f_{i,t}\bigl(r_{i,t}(\theta)\bigr)\hat{A}_{i,t}\Biggr]
+\mathcal{J}(\theta)=\mathbb{E}_{q\sim\mathcal{D}, \, \{y_i\}_{i=1}^{G}\sim\pi_{\theta_{\mathrm{old}}}(\cdot\mid q)}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}f_{i, t}\bigl(r_{i, t}(\theta)\bigr)\hat{A}_{i, t}\Biggr]
 \tag{3}
 $$
 
 $$
-f_{i,t}(x)=\frac{4}{\tau_{i,t}}\,\sigma\bigl(\tau_{i,t}(x-1)\bigr),\qquad
-\tau_{i,t}=\begin{cases}\tau_{\mathrm{pos}}, & \hat{A}_{i,t}>0\\ \tau_{\mathrm{neg}}, & \text{otherwise}\end{cases},\qquad \sigma(u)=\frac{1}{1+e^{-u}}
+f_{i, t}(x)=\frac{4}{\tau_{i, t}}\, \sigma\bigl(\tau_{i, t}(x-1)\bigr), \qquad
+\tau_{i, t}=\begin{cases}\tau_{\mathrm{pos}}, & \hat{A}_{i, t}>0\\ \tau_{\mathrm{neg}}, & \text{otherwise}\end{cases}, \qquad \sigma(u)=\frac{1}{1+e^{-u}}
 \tag{4}
 $$
 
 温度按优势的正负分两档. 对 $\theta$ 求导, 用 $\nabla_\theta r=r\,\nabla_\theta\log\pi_\theta$, 得到加权的对数策略梯度 (论文式 (7)(8)):
 
 $$
-\nabla_\theta\mathcal{J}(\theta)=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}w_{i,t}(\theta)\,r_{i,t}(\theta)\,\nabla_\theta\log\pi_\theta(y_{i,t}\mid q,y_{i,<t})\,\hat{A}_{i,t}\Biggr]
+\nabla_\theta\mathcal{J}(\theta)=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}w_{i, t}(\theta)\, r_{i, t}(\theta)\, \nabla_\theta\log\pi_\theta(y_{i, t}\mid q, y_{i, <t})\, \hat{A}_{i, t}\Biggr]
 \tag{5}
 $$
 
 $$
-w_{i,t}(\theta)=4\,p_{i,t}(\theta)\bigl(1-p_{i,t}(\theta)\bigr),\qquad p_{i,t}(\theta)=\sigma\bigl(\tau_{i,t}(r_{i,t}(\theta)-1)\bigr)
+w_{i, t}(\theta)=4\, p_{i, t}(\theta)\bigl(1-p_{i, t}(\theta)\bigr), \qquad p_{i, t}(\theta)=\sigma\bigl(\tau_{i, t}(r_{i, t}(\theta)-1)\bigr)
 \tag{6}
 $$
 
@@ -137,7 +137,7 @@ $w=4p(1-p)$ 由反传从 $f$ 自动得到, 不需要再乘进损失. 按式 (3) 
 正负更新对 logits 的作用不对称. 记 $z$ 为词表 $\mathcal{V}$ 上的 logits, $\pi=\mathrm{softmax}(z)$, 论文式 (9) 给出
 
 $$
-\frac{\partial\,\log\pi_\theta(y_{i,t}\mid q,y_{i,<t})\,\hat{A}_{i,t}}{\partial z_v}=\begin{cases}\bigl(1-\pi_\theta(y_{i,t}\mid q,y_{i,<t})\bigr)\hat{A}_{i,t}, & v=y_{i,t}\\ -\pi_\theta(v\mid q,y_{i,<t})\,\hat{A}_{i,t}, & v\neq y_{i,t}\end{cases}
+\frac{\partial\, \log\pi_\theta(y_{i, t}\mid q, y_{i, <t})\, \hat{A}_{i, t}}{\partial z_v}=\begin{cases}\bigl(1-\pi_\theta(y_{i, t}\mid q, y_{i, <t})\bigr)\hat{A}_{i, t}, & v=y_{i, t}\\ -\pi_\theta(v\mid q, y_{i, <t})\, \hat{A}_{i, t}, & v\neq y_{i, t}\end{cases}
 \tag{7}
 $$
 
@@ -166,14 +166,14 @@ $\hat{A}>0$ 时, 采到的 token 的 logit 升高, 其余 logit 全部降低. $\
 论文 §4 把三者写进同一个代理目标: 在式 (3) 中把 $f_{i,t}$ 换成各算法自己的门函数. GRPO 取 $f=\min(r,1+\varepsilon)$ ($\hat{A}>0$) 或 $\max(r,1-\varepsilon)$ ($\hat{A}\le0$); GSPO 把 $r$ 换成 $s_{i,t}=\mathrm{sg}[s_i]\cdot\pi_\theta/\mathrm{sg}[\pi_\theta]$, 门在一条回答内对所有 token 相同; SAPO 用式 (4). 求导后梯度统一为
 
 $$
-\nabla_\theta\mathcal{J}(\theta)=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}f'_{i,t}\bigl(r_{i,t}(\theta)\bigr)\,r_{i,t}(\theta)\,\nabla_\theta\log\pi_\theta(y_{i,t}\mid q,y_{i,<t})\,\hat{A}_i\Biggr]
+\nabla_\theta\mathcal{J}(\theta)=\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|y_i|}\sum_{t=1}^{|y_i|}f'_{i, t}\bigl(r_{i, t}(\theta)\bigr)\, r_{i, t}(\theta)\, \nabla_\theta\log\pi_\theta(y_{i, t}\mid q, y_{i, <t})\, \hat{A}_i\Biggr]
 \tag{8}
 $$
 
 差别全在 $f'$ 上. GRPO 的 $f'$ 是指示函数 (论文式 (24)): $\hat{A}>0$ 且 $r\le1+\varepsilon$ 时为 1, $r>1+\varepsilon$ 时为 0; $\hat{A}\le0$ 时以 $1-\varepsilon$ 为界对称. 这把闸是单侧的, 正优势 token 的比率跌到 $1-\varepsilon$ 以下照样满权. SAPO 用恒等式 $\sigma(x)(1-\sigma(x))=\tfrac14\mathrm{sech}^2(x/2)$ 得到
 
 $$
-f'^{\,\mathrm{SAPO}}_{i,t}(r)=\mathrm{sech}^2\Bigl(\frac{\tau_i}{2}(r-1)\Bigr)
+f'^{\, \mathrm{SAPO}}_{i, t}(r)=\mathrm{sech}^2\Bigl(\frac{\tau_i}{2}(r-1)\Bigr)
 \tag{9}
 $$
 
@@ -204,14 +204,14 @@ GSPO 的门在一条回答内对所有 token 取同一个值, 靠的是式中的
 A1 下式 (9) 近似为 $g_\tau(z)=\mathrm{sech}^2(\tau z/2)$. 把 $g_\tau$ 在 $\mu_i$ 处二阶展开, 对 token 取平均时一次项因 $\sum_t(z_{i,t}-\mu_i)=0$ 消失, 剩下二阶余项. 记 $\alpha=\tau/2$, 直接计算得 $g''_\tau(z)=\alpha^2(4\,\mathrm{sech}^2(\alpha z)-6\,\mathrm{sech}^4(\alpha z))$, 其绝对值上确界在 $z=0$ 处取到, 为 $2\alpha^2=\tau^2/2$. 于是
 
 $$
-D_i=\Bigl|\frac{1}{|y_i|}\sum_t g_{\tau_i}(z_{i,t})-g_{\tau_i}(\log s_i)\Bigr|\le\frac{\tau_i^2}{4}\,\mathrm{Var}_i
+D_i=\Bigl|\frac{1}{|y_i|}\sum_t g_{\tau_i}(z_{i, t})-g_{\tau_i}(\log s_i)\Bigr|\le\frac{\tau_i^2}{4}\, \mathrm{Var}_i
 \tag{10}
 $$
 
 再用 A1 去掉式 (8) 中的 $r$, 平均门换成序列门, 梯度成为
 
 $$
-\nabla_\theta\mathcal{J}_{\mathrm{SAPO}}\approx\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\mathrm{sech}^2\Bigl(\frac{\tau_i}{2}\log s_i\Bigr)\,\nabla_\theta\log s_i\,\hat{A}_i\Biggr]
+\nabla_\theta\mathcal{J}_{\mathrm{SAPO}}\approx\mathbb{E}\Biggl[\frac{1}{G}\sum_{i=1}^{G}\mathrm{sech}^2\Bigl(\frac{\tau_i}{2}\log s_i\Bigr)\, \nabla_\theta\log s_i\, \hat{A}_i\Biggr]
 \tag{11}
 $$
 
@@ -229,11 +229,11 @@ GSPO 论文自己报告过, 它被裁掉的 token 比例比 GRPO 高约两个数
 
 ### 3.4 和邻居的区别
 
-**CISPO.** MiniMax-M1 (arXiv:2506.13585) 的 CISPO 裁剪重要性权重本身, 并对裁剪后的权重做 stop-gradient, 梯度只经过 $\log\pi_\theta$, 出带 token 的系数被冻在区间边界上 (见 [03 CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md)). SAPO 没有 stop-gradient, 门是 $r$ 的可微函数, 系数 $w\cdot r$ 随 $r$ 先升后降, 远处趋于 0. CISPO 对 $r$ 很大的 token 仍给满额的上界系数, SAPO 会把它压掉.
+**CISPO. ** MiniMax-M1 (arXiv: 2506.13585) 的 CISPO 裁剪重要性权重本身, 并对裁剪后的权重做 stop-gradient, 梯度只经过 $\log\pi_\theta$, 出带 token 的系数被冻在区间边界上 (见 [03 CISPO](../03-CISPO-裁剪重要性权重/03-CISPO-裁剪重要性权重.md)). SAPO 没有 stop-gradient, 门是 $r$ 的可微函数, 系数 $w\cdot r$ 随 $r$ 先升后降, 远处趋于 0. CISPO 对 $r$ 很大的 token 仍给满额的上界系数, SAPO 会把它压掉.
 
-**GMPO.** [05 GMPO](../05-GMPO/05-GMPO.md) 把 token 级目标的算术平均换成几何平均, 裁剪仍作用于每个 token 的比率, 窗口为 $(e^{-0.4},e^{0.4})$. 它改的是聚合方式, SAPO 改的是出带之后的权重形状.
+**GMPO. ** [05 GMPO](../05-GMPO/05-GMPO.md) 把 token 级目标的算术平均换成几何平均, 裁剪仍作用于每个 token 的比率, 窗口为 $(e^{-0.4},e^{0.4})$. 它改的是聚合方式, SAPO 改的是出带之后的权重形状.
 
-**GSPO.** 3.2 节的结论只说明小步时 SAPO 的平均行为像连续的 GSPO. 两者的超参不能互换: GSPO 的带宽在 $10^{-4}$ 量级, 作用在 $s_i$ 上; SAPO 的 $\tau$ 在 1 附近, 作用在 token 比率上.
+**GSPO. ** 3.2 节的结论只说明小步时 SAPO 的平均行为像连续的 GSPO. 两者的超参不能互换: GSPO 的带宽在 $10^{-4}$ 量级, 作用在 $s_i$ 上; SAPO 的 $\tau$ 在 1 附近, 作用在 token 比率上.
 
 | 算法 | 门作用的对象 | 比率偏离之后 |
 |---|---|---|
@@ -290,9 +290,9 @@ SAPO 用于训练 Qwen3-VL 系列, 论文称在不同尺寸, MoE 和稠密架构
 
 **参考文献**
 
-1. Gao, C., Zheng, C., Chen, X.-H., Dang, K., Liu, S., Yu, B., Yang, A., Bai, S., Zhou, J., & Lin, J. (2025). *Soft Adaptive Policy Optimization*. arXiv:2511.20347. https://arxiv.org/abs/2511.20347
-2. Zheng, C., Liu, S., Li, M., Chen, X.-H., Yu, B., Gao, C., Dang, K., Liu, Y., Men, R., Yang, A., et al. (2025). *Group Sequence Policy Optimization*. arXiv:2507.18071. https://arxiv.org/abs/2507.18071
-3. Shao, Z., et al. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300. https://arxiv.org/abs/2402.03300
-4. MiniMax. (2025). *MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*. arXiv:2506.13585. https://arxiv.org/abs/2506.13585
-5. Zhao, Y., et al. (2025). *Geometric-Mean Policy Optimization*. arXiv:2507.20673. https://arxiv.org/abs/2507.20673
+1. Gao, C., Zheng, C., Chen, X. -H., Dang, K., Liu, S., Yu, B., Yang, A., Bai, S., Zhou, J., & Lin, J. (2025). *Soft Adaptive Policy Optimization*. arXiv: 2511.20347. https://arxiv.org/abs/2511.20347
+2. Zheng, C., Liu, S., Li, M., Chen, X. -H., Yu, B., Gao, C., Dang, K., Liu, Y., Men, R., Yang, A., et al. (2025). *Group Sequence Policy Optimization*. arXiv: 2507.18071. https://arxiv.org/abs/2507.18071
+3. Shao, Z., et al. (2024). *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300. https://arxiv.org/abs/2402.03300
+4. MiniMax. (2025). *MiniMax-M1: Scaling Test-Time Compute Efficiently with Lightning Attention*. arXiv: 2506.13585. https://arxiv.org/abs/2506.13585
+5. Zhao, Y., et al. (2025). *Geometric-Mean Policy Optimization*. arXiv: 2507.20673. https://arxiv.org/abs/2507.20673
 6. Chen, X., Diao, D., Chen, H., Yao, H., Piao, H., Sun, Z., Yang, Z., Goebel, R., Jiang, B., & Chang, Y. (2023). *The Sufficiency of Off-Policyness and Soft Clipping: PPO Is Still Insufficient According to an Off-Policy Measure*. AAAI 2023.

@@ -35,9 +35,9 @@ excerpt: "只保留最近一段 KV 的窗口注意力, 一旦把序列开头的 
 
 论文把处理长文本的研究分成三个方向, 并说明 StreamingLLM 只属于第一个:
 
-- **长度外推.** 让短文本上训练的模型处理更长的文本, 主要靠相对位置编码. RoPE 在超过训练窗口的文本上表现不好; ALiBi 外推更好一些, 但论文在 MPT 上发现, 文本远长于训练长度时仍会崩溃.
-- **上下文窗口扩展.** 让一次前向能处理更多 token, 如 FlashAttention 这类系统优化, 近似注意力, RoPE 插值加微调. 这些方法只能把窗口扩展到有限长度, 处理不了无限输入.
-- **更好地利用长上下文.** 让模型真正用上上下文里的信息. 前两个方向的进展不一定带来这一点.
+- **长度外推. ** 让短文本上训练的模型处理更长的文本, 主要靠相对位置编码. RoPE 在超过训练窗口的文本上表现不好; ALiBi 外推更好一些, 但论文在 MPT 上发现, 文本远长于训练长度时仍会崩溃.
+- **上下文窗口扩展. ** 让一次前向能处理更多 token, 如 FlashAttention 这类系统优化, 近似注意力, RoPE 插值加微调. 这些方法只能把窗口扩展到有限长度, 处理不了无限输入.
+- **更好地利用长上下文. ** 让模型真正用上上下文里的信息. 前两个方向的进展不一定带来这一点.
 
 StreamingLLM 不扩大注意力窗口, 也不增强模型对长文本的记忆, 后两个方向和它正交, 可以叠加.
 
@@ -56,7 +56,7 @@ StreamingLLM 不扩大注意力窗口, 也不增强模型对长文本的记忆, 
 softmax 的分母包含所有被注意的 token. 开头 token 的 logit 很大时 (论文式 (1)):
 
 $$
-\mathrm{SoftMax}(x)_i=\frac{e^{x_i}}{e^{x_1}+\sum_{j=2}^{N}e^{x_j}},\qquad x_1\gg x_j,\ j\in2,\dots,N. \tag{1}
+\mathrm{SoftMax}(x)_i=\frac{e^{x_i}}{e^{x_1}+\sum_{j=2}^{N}e^{x_j}}, \qquad x_1\gg x_j, \ j\in2, \dots, N. \tag{1}
 $$
 
 窗口注意力把第一个 token 移出 cache, 相当于从分母里去掉了很大的一项 $e^{x_1}$. 剩下各项的注意力分数都被放大, 整个分布偏离了模型在训练中见过的形状, 后续层的输入随之失真.
@@ -88,25 +88,25 @@ $x+y$ 表示 $x$ 个开头 token 加 $y$ 个最近 token. 换成换行符后困�
 StreamingLLM 把 cache 分成两部分 (论文 Figure 4): attention sink, 即开头 4 个 token 的 KV, 用来稳定注意力计算; 滚动 KV cache, 保留最近的 token, 承担实际的语言建模. 记 sink 数为 $s$, 窗口大小为 $W$, cache 大小为 $C=s+W$. 生成第 $T$ 个 token 时, cache 里的原文下标是
 
 $$
-\mathcal{K}_T=\{0,1,\dots,s-1\}\cup\{T-W,\dots,T-1\}. \tag{2}
+\mathcal{K}_T=\{0, 1, \dots, s-1\}\cup\{T-W, \dots, T-1\}. \tag{2}
 $$
 
-**位置按 cache 内下标编号.** 计算相对距离和加位置信息时, StreamingLLM 用 token 在 cache 里的位置, 而不是在原文里的位置. 论文的例子: cache 里是原文的 $[0,1,2,3,6,7,8]$, 正在解码第 9 个 token, 赋予的位置是 $[0,1,2,3,4,5,6,7]$, 而不是 $[0,1,2,3,6,7,8,9]$. 这样当前 query 和任何缓存 token 的相对距离都不超过 $C$. 只要 $C$ 不超过预训练长度, 模型看到的相对距离就都在训练时见过的范围内, 无论原文已经多长.
+**位置按 cache 内下标编号. ** 计算相对距离和加位置信息时, StreamingLLM 用 token 在 cache 里的位置, 而不是在原文里的位置. 论文的例子: cache 里是原文的 $[0,1,2,3,6,7,8]$, 正在解码第 9 个 token, 赋予的位置是 $[0,1,2,3,4,5,6,7]$, 而不是 $[0,1,2,3,6,7,8,9]$. 这样当前 query 和任何缓存 token 的相对距离都不超过 $C$. 只要 $C$ 不超过预训练长度, 模型看到的相对距离就都在训练时见过的范围内, 无论原文已经多长.
 
 手算一例: $s=4$, $W=6$, $C=10$, 正在生成原文第 20 个 token (下标从 0 开始). 按式 (2), cache 里是原文下标 $\{0,1,2,3\}\cup\{14,\dots,19\}$. 它们在 cache 内依次编号为 0 到 9, 当前 token 编号为 10. 当前 token 和 sink 的相对距离是 7 到 10, 和窗口内 token 的距离是 1 到 6. 如果按原文位置, 当前 token 和第 0 个 token 的距离是 20, 生成到第 100 万个 token 时就是 100 万, 远超预训练时见过的距离. 下一步生成第 21 个 token 时, 原文第 14 个 token 被移出, 第 20 个进入, cache 内编号整体前移一位, 但当前 token 的编号仍是 10.
 
 这一点对 RoPE 有实现上的要求: cache 里存旋转之前的 key, 每步解码时按当前的 cache 内位置重新施加旋转. 因为窗口每滑动一步, 同一个 token 的 cache 内位置就会变. 按这个做法推算, 每步每层要给 cache 里全部 $C$ 个 key 重新施加旋转, 计算量是 $O(Cd)$, 和这一步注意力打分的 $O(Cd)$ 同阶, 只是常数更小; 好处是 cache 里的 key 和具体位置无关, 窗口滑动时不用改存储的内容. 对 ALiBi 更直接: 给注意力分数加连续的线性偏置, 不加按原文距离跳变的偏置. 论文说明这种赋位方式对所有使用相对位置编码的自回归模型都适用.
 
-**每步代价.** 每个新 token 对 $C$ 个 KV 做注意力, 每步 $O(C)$; 窗口内重算每步要对 $W$ 个 token 重做前向, 窗口内注意力是 $O(W^2)$. 两者之比随窗口大小线性增长. 论文在单张 A6000 上用 HuggingFace Transformers 实现, 测 Llama-2-7B 和 13B (Figure 10): 随着 cache 增大, StreamingLLM 的解码时延线性增长, 重算基线二次增长, 每 token 加速最高 22.2×; 两者的显存占用相近.
+**每步代价. ** 每个新 token 对 $C$ 个 KV 做注意力, 每步 $O(C)$; 窗口内重算每步要对 $W$ 个 token 重做前向, 窗口内注意力是 $O(W^2)$. 两者之比随窗口大小线性增长. 论文在单张 A6000 上用 HuggingFace Transformers 实现, 测 Llama-2-7B 和 13B (Figure 10): 随着 cache 增大, StreamingLLM 的解码时延线性增长, 重算基线二次增长, 每 token 加速最高 22.2×; 两者的显存占用相近.
 
-**显存.** 按 Llama-2-7B 的结构估一下: 32 层, 32 个头, 每头 128 维, FP16. 每个 token 的 KV 是 $2\times32\times4096\times2$ 字节, 即 512 KiB. cache 2048 个 token 时约 1 GiB, 不随流的长度变化. 如果稠密注意力要缓存 400 万 token, 需要约 2 TB, 远超单卡显存; 何况超过 4K 之后模型质量本身就崩了. StreamingLLM 的显存是常数, 代价是看不到被移出窗口的内容. 再加上约 13.5GB 的 FP16 权重, Llama-2-7B 加 2048 的 cache 一共不到 15GB, 单张 48GB 的 A6000 有很大余量; 4 个 sink 只占这 2048 条的 0.2%, 在显存上可以忽略. 按论文的代价分析, 两者每步代价之比随窗口线性增长, 窗口从 1024 加到 4096, 重算基线每步的注意力计算约变成 16 倍, StreamingLLM 约变成 4 倍. 窗口越大, StreamingLLM 相对重算的优势越明显, 这和 22.2 倍出现在 cache 最大的那一端是相互一致的.
+**显存. ** 按 Llama-2-7B 的结构估一下: 32 层, 32 个头, 每头 128 维, FP16. 每个 token 的 KV 是 $2\times32\times4096\times2$ 字节, 即 512 KiB. cache 2048 个 token 时约 1 GiB, 不随流的长度变化. 如果稠密注意力要缓存 400 万 token, 需要约 2 TB, 远超单卡显存; 何况超过 4K 之后模型质量本身就崩了. StreamingLLM 的显存是常数, 代价是看不到被移出窗口的内容. 再加上约 13.5GB 的 FP16 权重, Llama-2-7B 加 2048 的 cache 一共不到 15GB, 单张 48GB 的 A6000 有很大余量; 4 个 sink 只占这 2048 条的 0.2%, 在显存上可以忽略. 按论文的代价分析, 两者每步代价之比随窗口线性增长, 窗口从 1024 加到 4096, 重算基线每步的注意力计算约变成 16 倍, StreamingLLM 约变成 4 倍. 窗口越大, StreamingLLM 相对重算的优势越明显, 这和 22.2 倍出现在 cache 最大的那一端是相互一致的.
 
 ### 3.2 预训练时加专用 sink token
 
 既然已有模型用多个开头 token 当 sink 是因为缺少统一的起始 token, 论文提出两种预训练改法:
 
-- **Sink Token.** 在每个训练样本开头加一个可学习的占位 token, 专门吸收多余的注意力.
-- **Zero Sink.** 把 softmax 换成 SoftMax-off-by-one (论文式 (2)), 不要求所有上下文 token 的分数加起来为 1:
+- **Sink Token. ** 在每个训练样本开头加一个可学习的占位 token, 专门吸收多余的注意力.
+- **Zero Sink. ** 把 softmax 换成 SoftMax-off-by-one (论文式 (2)), 不要求所有上下文 token 的分数加起来为 1:
 
 $$
 \mathrm{SoftMax}_1(x)_i=\frac{e^{x_i}}{1+\sum_{j=1}^{N}e^{x_j}}. \tag{3}
@@ -114,7 +114,7 @@ $$
 
 $\mathrm{SoftMax}_1$ 等价于在注意力计算中前置一个 key 和 value 全为零的 token: 零 key 和任何 query 的内积都是 0, 贡献分母里的 $e^0=1$; 零 value 对输出没有贡献. 当所有 $x_i$ 都远小于 0 时, 各项分数都接近 0, 这个头相当于什么都不看.
 
-论文用 Pythia-160M 的代码和训练配方, 在 8 卡 A6000 上用去重的 Pile 从头训练三个 160M 模型, 除了把 batch size 降到 256, 其余配置不变, 各训练 143,000 步. 流式困惑度 (Table 3, PG19 测试集第一个样本):
+论文用 Pythia-160M 的代码和训练配方, 在 8 卡 A6000 上用去重的 Pile 从头训练三个 160M 模型, 除了把 batch size 降到 256, 其余配置不变, 各训练 143, 000 步. 流式困惑度 (Table 3, PG19 测试集第一个样本):
 
 | cache 配置 | 0+1024 | 1+1023 | 2+1022 | 4+1020 |
 |---|---|---|---|---|
@@ -124,9 +124,9 @@ $\mathrm{SoftMax}_1$ 等价于在注意力计算中前置一个 key 和 value �
 
 Zero Sink 只部分缓解了问题, 模型仍然要依赖其他开头 token: 去掉所有开头 token (0+1024) 时困惑度是 29214, 比原始模型的 27.87 差得多, 保留 4 个才回到 18.01. 论文没有分析原因. 一种理解是, 零 key 给分母贡献的是固定的 1, 它能吸收多少注意力取决于其他 logit 的大小, 模型无法调节; 可学习的 sink token 有自己的 key, 模型可以学到合适的 logit; 加 Sink Token 的模型只需保留这 1 个 token 就稳定, 困惑度还略低. 两种模型的预训练损失曲线 (Figure 6) 收敛趋势相近. 7 个零样本基准 (Table 4) 上, 加 sink token 的模型和原始模型持平或略高, 例如 ARC-c 19.6 对 18.6, HellaSwag 29.8 对 29.4, Winogrande 50.8 对 50.1. 注意力可视化 (Figure 7) 显示, 加了 sink token 后, 各层各头都明显关注它, 分给其他开头 token 的注意力变少. 论文据此建议以后预训练都在所有样本中加 sink token.
 
-**两个 sink token 没有更好.** 附录 I 又训练了加 2 个 sink token 的模型. 预训练损失和原始模型接近, 零样本基准 (Table 9) 没有明显提升, 例如 LAMBADA 从 39.9 降到 37.5, PIQA 从 62.6 升到 64.3. 流式困惑度 (Table 10) 上, 1+1023 时为 25.73, 2+1022 时才回到 18.05, 说明模型同时依赖这两个 sink token. 论文指出这和 ViT 的发现不同, 在 ViT 中多个 register 是有益的.
+**两个 sink token 没有更好. ** 附录 I 又训练了加 2 个 sink token 的模型. 预训练损失和原始模型接近, 零样本基准 (Table 9) 没有明显提升, 例如 LAMBADA 从 39.9 降到 37.5, PIQA 从 62.6 升到 64.3. 流式困惑度 (Table 10) 上, 1+1023 时为 25.73, 2+1022 时才回到 18.05, 说明模型同时依赖这两个 sink token. 论文指出这和 ViT 的发现不同, 在 ViT 中多个 register 是有益的.
 
-**适用场景.** 论文附录 A 举的例子是基于大模型的日常助手. 传统做法在对话长度超过训练长度时, 要么重置 cache, 丢掉最近的上下文; 要么从最近的文本历史重算 KV, 效率很低. StreamingLLM 让模型一直基于最近的交互回答, 不用刷新 cache. 和窗口注意力相比, 它只多存了 4 个 token 的 KV, 实现上也只改了 cache 的驱逐规则和位置编号, 不改模型权重, 也不改注意力 kernel.
+**适用场景. ** 论文附录 A 举的例子是基于大模型的日常助手. 传统做法在对话长度超过训练长度时, 要么重置 cache, 丢掉最近的上下文; 要么从最近的文本历史重算 KV, 效率很低. StreamingLLM 让模型一直基于最近的交互回答, 不用刷新 cache. 和窗口注意力相比, 它只多存了 4 个 token 的 KV, 实现上也只改了 cache 的驱逐规则和位置编号, 不改模型权重, 也不改注意力 kernel.
 
 ## 4. 实验
 
@@ -164,37 +164,37 @@ Llama-2-7B 的配置是 4096 总量: 0+4096 为 3359.95, 1+4095 为 11.88, 2+409
 
 ### 5.1 相关现象和后续做法
 
-**编码器和 ViT 也有.** 论文附录 H 显示 BERT-base-uncased 在大多数层把很高的注意力分给 `[SEP]`. 同期 Darcet 等人在 ViT 中发现注意力集中在随机的背景 patch 上, 提出加专用的 register token. 论文认为两者类似; 区别是 register 在中间层充当全局信息的载体, 而 sink 是自回归模型的开头 token. 论文据此推测 softmax 在 sink 的形成中起了更根本的作用.
+**编码器和 ViT 也有. ** 论文附录 H 显示 BERT-base-uncased 在大多数层把很高的注意力分给 `[SEP]`. 同期 Darcet 等人在 ViT 中发现注意力集中在随机的背景 patch 上, 提出加专用的 register token. 论文认为两者类似; 区别是 register 在中间层充当全局信息的载体, 而 sink 是自回归模型的开头 token. 论文据此推测 softmax 在 sink 的形成中起了更根本的作用.
 
-**同期工作.** Han 等人 (LM-Infinite) 从理论上分析了长度泛化失败, 用 Λ 形注意力模式并重新设置位置距离, 做法和 StreamingLLM 相似.
+**同期工作. ** Han 等人 (LM-Infinite) 从理论上分析了长度泛化失败, 用 Λ 形注意力模式并重新设置位置距离, 做法和 StreamingLLM 相似.
 
-**训练期的 sink logit.** DeepSeek-V4 的 CSA 和 HCA 核心注意力引用 StreamingLLM 和 OpenAI 2025, 给每个头设一个可学习的 sink logit $z'_h$, 在分母里加 $\mathrm{Exp}(z'_h)$, 和式 (3) 的分母加 1 是同一类做法, 只是常数换成了可学习的标量. 这样每一行的注意力和可以小于 1, 不需要额外的 KV. 详见 [CSA-HCA 篇](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md). 这里的 OpenAI 2025 指 gpt-oss: 它的模型卡写明每个注意力头有一个学出来的偏置, 加在 softmax 的分母上, 让这个头可以把注意力几乎全部「不分给」任何 token. 这正是 3.2 节里 Sink Token 做法的另一种实现, 不占 cache 槽位.
+**训练期的 sink logit. ** DeepSeek-V4 的 CSA 和 HCA 核心注意力引用 StreamingLLM 和 OpenAI 2025, 给每个头设一个可学习的 sink logit $z'_h$, 在分母里加 $\mathrm{Exp}(z'_h)$, 和式 (3) 的分母加 1 是同一类做法, 只是常数换成了可学习的标量. 这样每一行的注意力和可以小于 1, 不需要额外的 KV. 详见 [CSA-HCA 篇](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md). 这里的 OpenAI 2025 指 gpt-oss: 它的模型卡写明每个注意力头有一个学出来的偏置, 加在 softmax 的分母上, 让这个头可以把注意力几乎全部「不分给」任何 token. 这正是 3.2 节里 Sink Token 做法的另一种实现, 不占 cache 槽位.
 
-**推理框架的集成.** 官方仓库列出的集成包括 NVIDIA TensorRT-LLM, Intel Extension for Transformers, HuggingFace Transformers 和 CMU 的 MLC LLM. HuggingFace Transformers 里对应的是一种带 sink 的 cache 类 (`SinkCache`), 构造时指定窗口长度和 sink token 数, 驱逐规则就是式 (2).
+**推理框架的集成. ** 官方仓库列出的集成包括 NVIDIA TensorRT-LLM, Intel Extension for Transformers, HuggingFace Transformers 和 CMU 的 MLC LLM. HuggingFace Transformers 里对应的是一种带 sink 的 cache 类 (`SinkCache`), 构造时指定窗口长度和 sink token 数, 驱逐规则就是式 (2).
 
-**和其他 KV 压缩方法的区别.** StreamingLLM 保留的位置是固定的, 不看注意力分数. [H2O](../02-H2O-Heavy-Hitter-Oracle/02-H2O-Heavy-Hitter-Oracle.md) 按累计注意力分数动态驱逐, [SnapKV](../03-SnapKV-生成前观测窗/03-SnapKV-生成前观测窗.md) 用 prompt 末尾的观测窗挑选要保留的 prompt KV, [Quest](../08-Quest-查询感知稀疏/08-Quest-查询感知稀疏.md) 保留全部 KV, 每步按当前 query 选页. 这些方法里很多都把开头若干 token 和最近窗口作为固定保留的部分, 例如 [NSA](../../../2.4-稀疏注意力/02-原生稀疏注意力机制NSA/02-原生稀疏注意力机制NSA.md) 的 LongBench 实验给所有稀疏基线都配了开头 128 个和最近 512 个 token.
+**和其他 KV 压缩方法的区别. ** StreamingLLM 保留的位置是固定的, 不看注意力分数. [H2O](../02-H2O-Heavy-Hitter-Oracle/02-H2O-Heavy-Hitter-Oracle.md) 按累计注意力分数动态驱逐, [SnapKV](../03-SnapKV-生成前观测窗/03-SnapKV-生成前观测窗.md) 用 prompt 末尾的观测窗挑选要保留的 prompt KV, [Quest](../08-Quest-查询感知稀疏/08-Quest-查询感知稀疏.md) 保留全部 KV, 每步按当前 query 选页. 这些方法里很多都把开头若干 token 和最近窗口作为固定保留的部分, 例如 [NSA](../../../2.4-稀疏注意力/02-原生稀疏注意力机制NSA/02-原生稀疏注意力机制NSA.md) 的 LongBench 实验给所有稀疏基线都配了开头 128 个和最近 512 个 token.
 
 ### 5.2 边界
 
-**不扩展上下文, 不增强长期记忆.** 论文附录 A 明确写了: 模型只能在当前 cache 内工作, 不适合长文档问答和摘要这类需要长期记忆和大量数据依赖的任务, 适合日常对话, 短文档问答这类只需要短期记忆的场景. 附录 C 和 D 的结果都印证了这一点.
+**不扩展上下文, 不增强长期记忆. ** 论文附录 A 明确写了: 模型只能在当前 cache 内工作, 不适合长文档问答和摘要这类需要长期记忆和大量数据依赖的任务, 适合日常对话, 短文档问答这类只需要短期记忆的场景. 附录 C 和 D 的结果都印证了这一点.
 
-**cache 内的信息也未必用好.** Table 6 和 Table 7 显示, 加大 cache 不一定带来更好的困惑度或检索准确率.
+**cache 内的信息也未必用好. ** Table 6 和 Table 7 显示, 加大 cache 不一定带来更好的困惑度或检索准确率.
 
-**sink 数量取决于模型.** 默认 4 个是在 Llama-2, MPT, Falcon, Pythia 上的经验值. Falcon 1 个就够, Llama-2 需要 4 个. 换新模型需要重新确认.
+**sink 数量取决于模型. ** 默认 4 个是在 Llama-2, MPT, Falcon, Pythia 上的经验值. Falcon 1 个就够, Llama-2 需要 4 个. 换新模型需要重新确认.
 
-**位置编码需要支持重新编号.** RoPE 要缓存旋转前的 key, 每步重新旋转, 这比常规实现多了每步对整个 cache 施加旋转的计算. 使用绝对位置编码的模型不适用.
+**位置编码需要支持重新编号. ** RoPE 要缓存旋转前的 key, 每步重新旋转, 这比常规实现多了每步对整个 cache 施加旋转的计算. 使用绝对位置编码的模型不适用.
 
-**效率对照的范围.** 22.2× 是和窗口内重算比, 不是和稠密注意力比. 稠密注意力在长流上会显存溢出或质量崩溃, 不存在可比的速度. 实验只用了 HuggingFace Transformers 实现和单张 A6000.
+**效率对照的范围. ** 22.2× 是和窗口内重算比, 不是和稠密注意力比. 稠密注意力在长流上会显存溢出或质量崩溃, 不存在可比的速度. 实验只用了 HuggingFace Transformers 实现和单张 A6000.
 
-**sink token 的建议只在小模型上验证.** 预训练实验是 160M 参数, 更大规模上是否同样有效, 论文没有验证. 而且这个改法要从预训练开始, 已有模型只能用保留开头 4 个 token 的做法.
+**sink token 的建议只在小模型上验证. ** 预训练实验是 160M 参数, 更大规模上是否同样有效, 论文没有验证. 而且这个改法要从预训练开始, 已有模型只能用保留开头 4 个 token 的做法.
 
-**流里的提示信息会被移出.** 系统提示, 任务说明通常在对话开头, 紧跟在 sink 之后. 对话一长, 它们就滑出窗口, 只剩开头 4 个 token. LongBench 上 4+3496 低于截断基线, 论文给出的原因正是丢了开头的提示. 需要一直遵守系统提示的应用, 要把提示放进固定保留的部分, 例如像附录 D 那样把 sink 段加长, 代价是窗口相应缩短.
+**流里的提示信息会被移出. ** 系统提示, 任务说明通常在对话开头, 紧跟在 sink 之后. 对话一长, 它们就滑出窗口, 只剩开头 4 个 token. LongBench 上 4+3496 低于截断基线, 论文给出的原因正是丢了开头的提示. 需要一直遵守系统提示的应用, 要把提示放进固定保留的部分, 例如像附录 D 那样把 sink 段加长, 代价是窗口相应缩短.
 
 **参考文献**
 
-1. Xiao, G., Tian, Y., Chen, B., Han, S., Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). ICLR 2024. arXiv:2309.17453. 式 (1)(2), Table 1–10, Figure 1–15. 代码: [mit-han-lab/streaming-llm](https://github.com/mit-han-lab/streaming-llm).
+1. Xiao, G., Tian, Y., Chen, B., Han, S., Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). ICLR 2024. arXiv: 2309.17453. 式 (1)(2), Table 1–10, Figure 1–15. 代码: [mit-han-lab/streaming-llm](https://github.com/mit-han-lab/streaming-llm).
 2. Miller, E. (2023). [Attention Is Off By One](https://www.evanmiller.org/attention-is-off-by-one.html).
-3. Darcet, T., Oquab, M., Mairal, J., Bojanowski, P. (2023). [Vision Transformers Need Registers](https://arxiv.org/abs/2309.16588). arXiv:2309.16588.
-4. Han, C., Wang, Q., Xiong, W., et al. (2023). [LM-Infinite: Zero-Shot Extreme Length Generalization for Large Language Models](https://arxiv.org/abs/2308.16137). arXiv:2308.16137.
-5. Liu, N. F., Lin, K., Hewitt, J., et al. (2023). [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172). arXiv:2307.03172.
-6. DeepSeek-AI. (2026). [DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348). arXiv:2606.19348. Attention Sink 一节.
+3. Darcet, T., Oquab, M., Mairal, J., Bojanowski, P. (2023). [Vision Transformers Need Registers](https://arxiv.org/abs/2309.16588). arXiv: 2309.16588.
+4. Han, C., Wang, Q., Xiong, W., et al. (2023). [LM-Infinite: Zero-Shot Extreme Length Generalization for Large Language Models](https://arxiv.org/abs/2308.16137). arXiv: 2308.16137.
+5. Liu, N. F., Lin, K., Hewitt, J., et al. (2023). [Lost in the Middle: How Language Models Use Long Contexts](https://arxiv.org/abs/2307.03172). arXiv: 2307.03172.
+6. DeepSeek-AI. (2026). [DeepSeek-V4: Towards Highly Efficient Million-Token Context Intelligence](https://arxiv.org/abs/2606.19348). arXiv: 2606.19348. Attention Sink 一节.

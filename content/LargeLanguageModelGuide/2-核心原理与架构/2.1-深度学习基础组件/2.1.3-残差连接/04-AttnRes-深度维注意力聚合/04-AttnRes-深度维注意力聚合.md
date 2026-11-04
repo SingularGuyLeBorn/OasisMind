@@ -24,7 +24,7 @@ $$
 Pre-LN 下 $f_l$ 内部先做归一化, 再进注意力或 MLP. 从 $h_1$ 开始逐层代入:
 
 $$
-h_2=h_1+f_1(h_1),\qquad h_3=h_1+f_1(h_1)+f_2(h_2),\qquad\ldots
+h_2=h_1+f_1(h_1), \qquad h_3=h_1+f_1(h_1)+f_2(h_2), \qquad\ldots
 $$
 
 $$
@@ -48,14 +48,14 @@ $$
 先做一个理想化估计. 假设每层输出的范数都接近同一个常数 $c$, 由三角不等式,
 
 $$
-\|h_l\|\le\|h_1\|+(l-1)\,c.
+\|h_l\|\le\|h_1\|+(l-1)\, c.
 \tag{4}
 $$
 
 $l$ 较大时, $\|h_l\|$ 大致随 $l$ 线性增长, 某一层输出在总和里的相对份额约为
 
 $$
-\frac{\|f_i(h_i)\|}{\|h_l\|}\approx\frac{c}{l\,c}=\frac1l.
+\frac{\|f_i(h_i)\|}{\|h_l\|}\approx\frac{c}{l\, c}=\frac1l.
 \tag{5}
 $$
 
@@ -74,7 +74,7 @@ $$
 Highway Network 给残差加逐元素门:
 
 $$
-h_l=(1-g_l)\odot h_{l-1}+g_l\odot f_{l-1}(h_{l-1}),\qquad g_l\in[0,1]^d.
+h_l=(1-g_l)\odot h_{l-1}+g_l\odot f_{l-1}(h_{l-1}), \qquad g_l\in[0, 1]^d.
 \tag{6}
 $$
 
@@ -101,21 +101,21 @@ $$
 把式 (2) 里固定为 1 的系数换成依赖层的权重:
 
 $$
-h_l=\alpha_{0\to l}\,h_1+\sum_{i=1}^{l-1}\alpha_{i\to l}\,f_i(h_i),\qquad\sum_{i=0}^{l-1}\alpha_{i\to l}=1.
+h_l=\alpha_{0\to l}\, h_1+\sum_{i=1}^{l-1}\alpha_{i\to l}\, f_i(h_i), \qquad\sum_{i=0}^{l-1}\alpha_{i\to l}=1.
 \tag{7}
 $$
 
 权重由核函数 $\phi:\mathbb R^d\times\mathbb R^d\to\mathbb R_{\ge0}$ 给出, $\alpha_{i\to l}\propto\phi(q_l,k_i)$. 不同的 $\phi$ 对应不同的残差变体, 第 6.1 节会展开. AttnRes 取
 
 $$
-\phi(q,k)=\exp\bigl(q^\top\mathrm{RMSNorm}(k)\bigr),
+\phi(q, k)=\exp\bigl(q^\top\mathrm{RMSNorm}(k)\bigr),
 \tag{8}
 $$
 
 归一化后就是深度维上的 softmax:
 
 $$
-\alpha_{i\to l}=\frac{\phi(q_l,k_i)}{\sum_{j=0}^{l-1}\phi(q_l,k_j)}.
+\alpha_{i\to l}=\frac{\phi(q_l, k_i)}{\sum_{j=0}^{l-1}\phi(q_l, k_j)}.
 \tag{9}
 $$
 
@@ -124,14 +124,14 @@ $$
 每一层的查询, 键, 值定义为
 
 $$
-q_l=w_l,\qquad k_i=v_i=\begin{cases}h_1, & i=0\\ f_i(h_i), & 1\le i\le l-1\end{cases}
+q_l=w_l, \qquad k_i=v_i=\begin{cases}h_1, & i=0\\ f_i(h_i), & 1\le i\le l-1\end{cases}
 \tag{10}
 $$
 
 当前层的输入是
 
 $$
-h_l=\sum_{i=0}^{l-1}\alpha_{i\to l}\,v_i.
+h_l=\sum_{i=0}^{l-1}\alpha_{i\to l}\, v_i.
 \tag{11}
 $$
 
@@ -147,7 +147,7 @@ $$
 有人会担心: 约束 $\sum_i\alpha_{i\to l}=1$ 把 $h_l$ 限制在 $v_i$ 的凸组合里, 是否丢掉了尺度信息. Pre-LN 下这一点没有影响. RMSNorm 对正数缩放不变:
 
 $$
-\mathrm{RMSNorm}(c\,x)=\mathrm{RMSNorm}(x),\qquad c>0.
+\mathrm{RMSNorm}(c\, x)=\mathrm{RMSNorm}(x), \qquad c>0.
 \tag{12}
 $$
 
@@ -166,13 +166,13 @@ $$
 **AttnRes, $w_4=(2,0)$**: 先对键做 RMSNorm. $d=2$ 时 $\mathrm{RMS}(v)=\sqrt{(a^2+b^2)/2}$, 于是
 
 $$
-k_0=(1.414,0),\qquad k_1=(0,1.414),\qquad k_2=(0.849,1.131).
+k_0=(1.414, 0), \qquad k_1=(0, 1.414), \qquad k_2=(0.849, 1.131).
 $$
 
 logits 为 $w_4^\top k_i=(2.828,\,0,\,1.697)$, 取指数得 $(16.92,\,1,\,5.46)$, 归一化得
 
 $$
-\alpha_{\cdot\to4}=(0.724,\,0.043,\,0.234),\qquad h_4=0.724\,v_0+0.043\,v_1+0.234\,v_2=(2.125,\,1.911).
+\alpha_{\cdot\to4}=(0.724, \, 0.043, \, 0.234), \qquad h_4=0.724\, v_0+0.043\, v_1+0.234\, v_2=(2.125, \, 1.911).
 $$
 
 $v_0$ 拿到最大权重, $v_2$ 的范数虽大, 权重只有 0.234.
@@ -199,7 +199,7 @@ $$
 $b_n^i$ 表示块内前 $i$ 层的部分和, $b_n=b_n^S$. embedding 单独作为 $b_0=h_1$. 第 $n$ 块第 $i$ 层的值矩阵是
 
 $$
-V=\begin{cases}[b_0,b_1,\ldots,b_{n-1}]^\top, & i=1\\ [b_0,b_1,\ldots,b_{n-1},b_n^{i-1}]^\top, & i\ge2\end{cases}
+V=\begin{cases}[b_0, b_1, \ldots, b_{n-1}]^\top, & i=1\\ [b_0, b_1, \ldots, b_{n-1}, b_n^{i-1}]^\top, & i\ge2\end{cases}
 \tag{14}
 $$
 
@@ -235,14 +235,14 @@ $$
 设交错调度有 $P$ 个物理 stage, 每个物理 stage 有 $V$ 个虚拟 stage, 共 $C=PV$ 个 chunk. 每个物理 stage 平均产生 $N_p$ 个维度为 $d$ 的块表示, 第 $j$ 个 chunk 累积了 $jN_p$ 个块. 每次交接都全传时, 每 token 通信量是
 
 $$
-\mathrm{Comm}_{\mathrm{naive}}=\sum_{j=1}^{C-1}jN_p\,d=\frac{C(C-1)}{2}N_p\,d.
+\mathrm{Comm}_{\mathrm{naive}}=\sum_{j=1}^{C-1}jN_p\, d=\frac{C(C-1)}{2}N_p\, d.
 \tag{15}
 $$
 
 一个物理 stage 会依次处理多个虚拟 stage, 前面虚拟 stage 收到的块可以留在本地, 后面不必再传. 第一个虚拟 stage 没有缓存, 照常累积; 从第二个起, 每次交接只传自上一轮以来新增的约 $PN_p$ 个块:
 
 $$
-\mathrm{Comm}_{\mathrm{cached}}=\frac{P(P-1)}{2}N_p\,d+(V-1)P^2N_p\,d.
+\mathrm{Comm}_{\mathrm{cached}}=\frac{P(P-1)}{2}N_p\, d+(V-1)P^2N_p\, d.
 \tag{16}
 $$
 
@@ -264,7 +264,7 @@ $$
 论文 Table 1 统计了每 token 每层残差机制本身的访存, 不含子层 $f_l$ 内部. 典型设定 $L=128$, $N=8$, $S=16$, $m=4$:
 
 | 方案 | 读 | 写 | 合计 | 典型值 |
-|---|---|---|---|---:|
+|---|---|---|---|---: |
 | 标准残差 | $2d$ | $d$ | $3d$ | $3d$ |
 | mHC ($m$ 条流) | | | $(8m+2)d+2m^2+4m$ | $34d$ |
 | Full AttnRes (两阶段) | | | $(S+N)d$ | $24d$ |
@@ -281,7 +281,7 @@ Block AttnRes 的残差路径访存不到 mHC 的六分之一. 加上阶段一�
 缩放实验用 5 档 MoE 模型, 上下文 8192, Block AttnRes 取 $N=8$. 超参按基线调好后直接给所有方法用. Table 2 的验证 loss:
 
 | 激活参数 | token | $L_b$ | 基线 | Block | Full | mHC-lite |
-|---|---:|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |---: |
 | 194M | 38.7B | 12 | 1.931 | 1.909 | 1.899 | 1.906 |
 | 241M | 45.4B | 13 | 1.895 | 1.875 | 1.874 | 1.869 |
 | 296M | 62.1B | 14 | 1.829 | 1.809 | 1.804 | 1.807 |
@@ -292,14 +292,14 @@ $L_b=L/2$ 是 Transformer block 数. 拟合 $\mathcal L=A\,C^{-\alpha}$ ($C$ 为
 
 **48B 主实验**
 
-主模型基于完整的 Kimi Linear 48B 配置: 27 个 Transformer block (54 层), 256 个路由专家选 8 个, 外加 1 个共享专家, 总参 48B, 激活 3B. 注意力按 3:1 交错 [KDA](../../../2.5-线性注意力与状态空间模型/2.5.1-线性注意力机制/01-Kimi-Delta-Attention-KDA/01-Kimi-Delta-Attention-KDA.md) 和 [MLA](../../../2.2-注意力机制/2.2.2-多头注意力变体/03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md), 每层后接 MoE. 唯一改动是残差换成 Block AttnRes, 每块 6 层, 得到 9 个块, 加 embedding 共 10 个深度维源. 深度, 隐维, 专家路由和 MLP 结构都不变.
+主模型基于完整的 Kimi Linear 48B 配置: 27 个 Transformer block (54 层), 256 个路由专家选 8 个, 外加 1 个共享专家, 总参 48B, 激活 3B. 注意力按 3: 1 交错 [KDA](../../../2.5-线性注意力与状态空间模型/2.5.1-线性注意力机制/01-Kimi-Delta-Attention-KDA/01-Kimi-Delta-Attention-KDA.md) 和 [MLA](../../../2.2-注意力机制/2.2.2-多头注意力变体/03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md), 每层后接 MoE. 唯一改动是残差换成 Block AttnRes, 每块 6 层, 得到 9 个块, 加 embedding 共 10 个深度维源. 深度, 隐维, 专家路由和 MLP 结构都不变.
 
 训练沿用 Kimi Linear 1.4T token 的配方: 上下文 4096, Muon 优化器, WSD 学习率, 全局 batch 8M token. 先在 1T token 上做 WSD 预训练, 再用约 400B 高质量 token 做中期训练, 之后逐步把序列拉长到 32K. MLA 层不用位置编码 (NoPE), 长度扩展不需要 YaRN 或注意力温度调整.
 
 Table 3 是同一套配方下的下游结果:
 
 | 类别 | 任务 | 基线 | AttnRes |
-|---|---|---:|---:|
+|---|---|---: |---: |
 | 通用 | MMLU | 73.5 | 74.6 |
 | | MMLU-Pro | 52.2 | 52.2 |
 | | GPQA-Diamond | 36.9 | 44.4 |
@@ -331,7 +331,7 @@ Figure 5 对比了两个 48B 模型在 1T token 预训练中的三项指标:
 消融在 Table 2 的 436M / 16 头那一档上做, 超参和算力相同. Table 4:
 
 | 变体 | loss |
-|---|---:|
+|---|---: |
 | 基线 (PreNorm) | 1.766 |
 | DenseFormer | 1.767 |
 | mHC | 1.747 |
@@ -418,7 +418,7 @@ $G_1$ 在注意力子层内部, 门乘在 SDPA 输出上, 和深度维无关, �
 Qwen3.8 技术报告在 Table 6 里把 AttnRes 作为残差设计的对照实验 (28 层, $L=56$ 个子层, 有无 GatedNorm):
 
 | 残差设计 | loss | 加 GatedNorm |
-|---|---:|---:|
+|---|---: |---: |
 | Pre-norm 残差 | 1.789 | 1.787 |
 | Block AttnRes, $S=4$ | 1.773 | 1.768 |
 | Block AttnRes, $S=2$ | 1.770 | 1.766 |
@@ -449,7 +449,7 @@ Qwen3.8 技术报告在 Table 6 里把 AttnRes 作为残差设计的对照实验
 
 **参考文献**
 
-1. Kimi Team. [Attention Residuals](https://arxiv.org/abs/2603.15031). arXiv:2603.15031, 2026. 代码: [GitHub 仓库](https://github.com/MoonshotAI/Attention-Residuals).
+1. Kimi Team. [Attention Residuals](https://arxiv.org/abs/2603.15031). arXiv: 2603.15031, 2026. 代码: [GitHub 仓库](https://github.com/MoonshotAI/Attention-Residuals).
 2. Kimi Team. [Kimi Linear: An Expressive, Efficient Attention Architecture](https://arxiv.org/abs/2510.26692). 2025.
 3. Kimi Team. [Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653). 2026.
 4. He K., Zhang X., Ren S., Sun J. [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385). CVPR 2016.

@@ -4,13 +4,13 @@ published: true
 tags: ["KDA", "Gated-DeltaNet", "linear-attention", "Kimi-Linear", "Kimi-K3"]
 excerpt: "线性注意力用固定大小的矩阵状态代替随长度增长的 KV cache, 但状态容量有限. KDA 在 Gated DeltaNet 的基础上把头级标量遗忘改成通道级对角遗忘, 并为这种结构设计了分块并行算法. Kimi Linear 以 3 层 KDA 配 1 层 MLA, 在 1.4T token 的同配方对比中超过全 MLA 基线."
 ---
-# 01 · Kimi Delta Attention:通道级遗忘的 delta 规则
+# 01 · Kimi Delta Attention: 通道级遗忘的 delta 规则
 
 > 相关: [2.5.1 线性注意力机制](../2.5.1-线性注意力机制.md) · [2.2.2 多头注意力变体 (含 MLA)](../../../2.2-注意力机制/2.2.2-多头注意力变体/2.2.2-多头注意力变体.md) · [Kimi K3 模型条目](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md)
 
 材料是 Kimi Linear 论文(2025) 和 Kimi K3 报告(2026) 里关于 KDA 的部分. 问题是线性注意力的固定大小状态怎样记得更准, 以及这种层怎样和全注意力层混合.
 
-## 1. 有限状态替代 KV cache:问题与已有做法
+## 1. 有限状态替代 KV cache: 问题与已有做法
 
 ### 1.1 KV cache 与有限状态
 
@@ -19,7 +19,7 @@ softmax 注意力在解码第 $t$ 步时要读入前 $t$ 个 token 的 K 和 V, 
 线性注意力去掉 softmax, 把注意力写成两个可结合的矩阵乘, 于是可以用一个矩阵状态递推:
 
 $$
-S_t=S_{t-1}+k_tv_t^\top,\qquad o_t=S_t^\top q_t, \tag{1}
+S_t=S_{t-1}+k_tv_t^\top, \qquad o_t=S_t^\top q_t, \tag{1}
 $$
 
 $S_t\in\mathbb R^{d_k\times d_v}$. 无论序列多长, 每个头只保存这一个矩阵, 解码每步的计算和读取都是常数.
@@ -72,7 +72,7 @@ $\alpha_t$ 相当于对快权重做权重衰减, 控制记忆的寿命. 但它�
 论文式 (1):
 
 $$
-S_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_tk_tv_t^\top,\qquad o_t=S_t^\top q_t, \tag{4}
+S_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_tk_tv_t^\top, \qquad o_t=S_t^\top q_t, \tag{4}
 $$
 
 $\alpha_t\in[0,1]^{d_k}$. $S_{t-1}$ 的第 $i$ 行对应 key 的第 $i$ 个通道, $\operatorname{Diag}(\alpha_t)$ 让每一行以自己的速度衰减, 然后再做 delta 规则的擦写.
@@ -96,7 +96,7 @@ $$
 对应 DPLR 形式 $(D-a_tb_t^\top)S_{t-1}+k_tv_t^\top$ 中
 
 $$
-D=\operatorname{Diag}(\alpha_t),\qquad a_t=\beta_tk_t,\qquad b_t=k_t\odot\alpha_t. \tag{7}
+D=\operatorname{Diag}(\alpha_t), \qquad a_t=\beta_tk_t, \qquad b_t=k_t\odot\alpha_t. \tag{7}
 $$
 
 两个低秩向量都由 $k_t$ 决定, 而且共享同一个 $\alpha_t$, 所以衰减可以像 GLA 一样整体提出来, 剩下的部分是 DeltaNet 那样的 Householder 型更新. 这个约束是 KDA 分块算法比通用 DPLR 快的原因.
@@ -114,22 +114,22 @@ $$
 省略了下标 $[t]$. $P^r$ 是 $r$ 个矩阵的连乘, 直接算代价太高. 论文按 Comba 的写法用 WY 表示把它压成「对角项减去一串秩 1 项」:
 
 $$
-P^r=\operatorname{Diag}(\gamma^r)-\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iw^{i\top},\qquad
+P^r=\operatorname{Diag}(\gamma^r)-\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iw^{i\top}, \qquad
 H^r=\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iu^{i\top}, \tag{9}
 $$
 
 辅助向量 $w^r,u^r$ 满足递推
 
 $$
-w^r=\beta^r\Big(\operatorname{Diag}(\gamma^r)k^r-\sum_{i=1}^{r-1}w^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big),\qquad
+w^r=\beta^r\Big(\operatorname{Diag}(\gamma^r)k^r-\sum_{i=1}^{r-1}w^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big), \qquad
 u^r=\beta^r\Big(v^r-\sum_{i=1}^{r-1}u^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big). \tag{10}
 $$
 
 这个递推本身还是逐个位置的. UT 变换把它写成一次下三角求逆, 减少非矩阵乘的运算:
 
 $$
-M_{[t]}=\Big(I+\operatorname{StrictTril}\big(\operatorname{Diag}(\beta)(\Gamma\odot K)(K/\Gamma)^\top\big)\Big)^{-1}\operatorname{Diag}(\beta),\qquad
-W=M(\Gamma\odot K),\quad U=MV. \tag{11}
+M_{[t]}=\Big(I+\operatorname{StrictTril}\big(\operatorname{Diag}(\beta)(\Gamma\odot K)(K/\Gamma)^\top\big)\Big)^{-1}\operatorname{Diag}(\beta), \qquad
+W=M(\Gamma\odot K), \quad U=MV. \tag{11}
 $$
 
 $K/\Gamma$ 是逐元素除法, $(\Gamma\odot K)(K/\Gamma)^\top$ 的第 $(r,i)$ 个元素等于 $k^{r\top}\operatorname{Diag}(\gamma^r/\gamma^i)k^i$, 即 $k^i$ 衰减到位置 $r$ 之后与 $k^r$ 的内积. 下三角矩阵的逆用前代法逐行求出.
@@ -156,16 +156,16 @@ $$
 
 ### 2.4 数值问题和与 DPLR 的速度差
 
-式 (13) 中的 $K/\Gamma$ 要除以块内累积衰减. $\Gamma$ 是很多个 $(0,1)$ 内的数连乘, 块越长越接近 0,倒数可能在半精度下溢出. GLA 的处理方式是在对数域计算相对衰减, 并在全精度下做二级分块, 但这样用不满半精度矩阵乘, 算子变慢.
+式 (13) 中的 $K/\Gamma$ 要除以块内累积衰减. $\Gamma$ 是很多个 $(0,1)$ 内的数连乘, 块越长越接近 0, 倒数可能在半精度下溢出. GLA 的处理方式是在对数域计算相对衰减, 并在全精度下做二级分块, 但这样用不满半精度矩阵乘, 算子变慢.
 
-通用 DPLR 的 $a,b$ 是两个独立的向量, 块内要分别计算 $a$ 与 $b$, $a$ 与 $k$, $q$ 与 $b$, $q$ 与 $k$ 四种带衰减的内积矩阵, 每一种都需要二级分块. KDA 把 $a,b$ 都绑到 $k$ 上, 论文给出的改进有两处: 二级分块的矩阵计算从四次减到两次; 块间和输出计算中约少三次矩阵乘. 论文 Fig. 2 在 batch 为 1,16 个头的设置下比较了两种算子, 序列长度到 64K 时 KDA 的速度接近 DPLR 的 2 倍.
+通用 DPLR 的 $a,b$ 是两个独立的向量, 块内要分别计算 $a$ 与 $b$, $a$ 与 $k$, $q$ 与 $b$, $q$ 与 $k$ 四种带衰减的内积矩阵, 每一种都需要二级分块. KDA 把 $a,b$ 都绑到 $k$ 上, 论文给出的改进有两处: 二级分块的矩阵计算从四次减到两次; 块间和输出计算中约少三次矩阵乘. 论文 Fig. 2 在 batch 为 1, 16 个头的设置下比较了两种算子, 序列长度到 64K 时 KDA 的速度接近 DPLR 的 2 倍.
 
 ### 2.5 复杂度
 
 论文给出单个头, 头维度 $d_h$, 块长 $C=64$ 时, 长度为 $T$ 的序列的 FLOPs:
 
 $$
-\text{FLOPs}_{\text{KDA}}=6Td_h^2+3TCd_h+TC^2,\qquad
+\text{FLOPs}_{\text{KDA}}=6Td_h^2+3TCd_h+TC^2, \qquad
 \text{FLOPs}_{\text{Attn}}=2T^2d_h. \tag{14}
 $$
 
@@ -182,16 +182,16 @@ $128\times128=16{,}384$ 个元素, 相当于一个头维度为 128 的普通多�
 Kimi Linear 中每个头的输入:
 
 $$
-q_t,k_t=\operatorname{L2Norm}\big(\operatorname{Swish}(\operatorname{ShortConv}(W_{q/k}x_t))\big),\quad
-v_t=\operatorname{Swish}(\operatorname{ShortConv}(W_vx_t)),\quad
-\alpha_t=f(W_\alpha^\uparrow W_\alpha^\downarrow x_t),\quad
+q_t, k_t=\operatorname{L2Norm}\big(\operatorname{Swish}(\operatorname{ShortConv}(W_{q/k}x_t))\big), \quad
+v_t=\operatorname{Swish}(\operatorname{ShortConv}(W_vx_t)), \quad
+\alpha_t=f(W_\alpha^\uparrow W_\alpha^\downarrow x_t), \quad
 \beta_t=\operatorname{Sigmoid}(W_\beta x_t). \tag{15}
 $$
 
 $d_k=d_v=128$. $q,k,v$ 先过短卷积和 Swish;$q,k$ 再做 L2 归一化, 保证 $I-\beta_tk_tk_t^\top$ 的特征值稳定. 通道衰减 $\alpha_t$ 由低秩投影 (秩等于头维度) 加一个与 GDN, Mamba 类似的衰减函数 $f$ 得到. 输出先做逐头 RMSNorm, 再乘一个数据相关的门:
 
 $$
-o_t=W_o\Big(\operatorname{Sigmoid}(W_g^\uparrow W_g^\downarrow x_t)\odot\operatorname{RMSNorm}\big(\operatorname{KDA}(q_t,k_t,v_t,\alpha_t,\beta_t)\big)\Big). \tag{16}
+o_t=W_o\Big(\operatorname{Sigmoid}(W_g^\uparrow W_g^\downarrow x_t)\odot\operatorname{RMSNorm}\big(\operatorname{KDA}(q_t, k_t, v_t, \alpha_t, \beta_t)\big)\Big). \tag{16}
 $$
 
 输出门也用低秩参数化, 与全秩门性能相当, 参数量与对照模型保持一致.
@@ -259,30 +259,30 @@ print(np.abs(S_rec - S).max())       # 约 3.3e-16
 
 ### 3.1 合成任务与消融
 
-三个任务: 回文 (把一串随机 token 倒序输出), 多查询联想回忆 MQAR (在上下文中找到多个 key 对应的 value), 栈 (64 个独立的栈, 跟踪 PUSH 和 POP). 模型为 2 层,2 个头, 头维度 128,每个任务最多训练 20,000 步, 学习率网格搜索, 序列长度从 256 到 2048.随长度增加, KDA 在三个任务上准确率都最高; 回文和 MQAR 上 KDA 比 GDN 收敛快得多. Mamba2 在这组设置下三个任务都没有学会.
+三个任务: 回文 (把一串随机 token 倒序输出), 多查询联想回忆 MQAR (在上下文中找到多个 key 对应的 value), 栈 (64 个独立的栈, 跟踪 PUSH 和 POP). 模型为 2 层, 2 个头, 头维度 128, 每个任务最多训练 20, 000 步, 学习率网格搜索, 序列长度从 256 到 2048. 随长度增加, KDA 在三个任务上准确率都最高; 回文和 MQAR 上 KDA 比 GDN 收敛快得多. Mamba2 在这组设置下三个任务都没有学会.
 
-消融模型是 scaling law 实验中最小的一档 (16 个头,16 层), 相同 FLOPs 预算和超参数. 验证集分布与预训练语料差别较大, 用来看分布偏移下的泛化:
+消融模型是 scaling law 实验中最小的一档 (16 个头, 16 层), 相同 FLOPs 预算和超参数. 验证集分布与预训练语料差别较大, 用来看分布偏移下的泛化:
 
 | 设置 | 训练 PPL | 验证 PPL |
 |---|---|---|
-| KDA:MLA = 3:1 | 9.23 | 5.65 |
-| 0:1 (全 MLA) | 9.45 | 5.77 |
-| 1:1 | 9.29 | 5.66 |
-| 7:1 | 9.23 | 5.70 |
-| 15:1 | 9.34 | 5.82 |
+| KDA: MLA = 3: 1 | 9.23 | 5.65 |
+| 0: 1 (全 MLA) | 9.45 | 5.77 |
+| 1: 1 | 9.29 | 5.66 |
+| 7: 1 | 9.23 | 5.70 |
+| 15: 1 | 9.34 | 5.82 |
 | 去掉输出门 | 9.25 | 5.67 |
 | 输出门换成 Swish | 9.43 | 5.81 |
 | 去掉短卷积 | 9.29 | 5.70 |
 
-7:1 的训练 PPL 与 3:1 相同, 验证 PPL 明显变差; 1:1 的验证 PPL 接近 3:1,但全注意力层多了一倍, 推理开销更大; 全注意力基线最差. 论文据此选 3:1.
+7: 1 的训练 PPL 与 3: 1 相同, 验证 PPL 明显变差; 1: 1 的验证 PPL 接近 3: 1, 但全注意力层多了一倍, 推理开销更大; 全注意力基线最差. 论文据此选 3: 1.
 
-后三行是结构组件的消融. 去掉输出门, 验证 PPL 从 5.65 升到 5.67;把 Sigmoid 门换成 GDN 原文用的 Swish 门, 升到 5.81,比去掉门还差. 论文因此在所有实验中统一用 Sigmoid 门, 包括 GDN-H 基线. 去掉短卷积升到 5.70,说明即使有了通道级衰减, 短卷积提供的局部信息仍有作用. 这组数字的差距多在 0.01 到 0.2 之间, 只来自一个规模的模型, 读的时候要看到这一点.
+后三行是结构组件的消融. 去掉输出门, 验证 PPL 从 5.65 升到 5.67; 把 Sigmoid 门换成 GDN 原文用的 Swish 门, 升到 5.81, 比去掉门还差. 论文因此在所有实验中统一用 Sigmoid 门, 包括 GDN-H 基线. 去掉短卷积升到 5.70, 说明即使有了通道级衰减, 短卷积提供的局部信息仍有作用. 这组数字的差距多在 0.01 到 0.2 之间, 只来自一个规模的模型, 读的时候要看到这一点.
 
-### 3.2 Scaling law,1.4T token 主实验与 5.7T 发布版本
+### 3.2 Scaling law, 1.4T token 主实验与 5.7T 发布版本
 
-5 个 MoE 模型, 激活参数 653M 到 1.7B,64 个专家激活 8 个, Muon 优化器, 上下文 4096.MLA 按 Chinchilla 方法逐个调参; Kimi Linear 保持 3:1,其余配置完全沿用 MLA 的. 拟合结果为 MLA $2.3092\times C^{-0.0536}$, Kimi Linear $2.2879\times C^{-0.0527}$, 在计算最优训练下 Kimi Linear 的计算效率约为 MLA 的 1.16 倍.
+5 个 MoE 模型, 激活参数 653M 到 1.7B, 64 个专家激活 8 个, Muon 优化器, 上下文 4096. MLA 按 Chinchilla 方法逐个调参; Kimi Linear 保持 3: 1, 其余配置完全沿用 MLA 的. 拟合结果为 MLA $2.3092\times C^{-0.0536}$, Kimi Linear $2.2879\times C^{-0.0527}$, 在计算最优训练下 Kimi Linear 的计算效率约为 MLA 的 1.16 倍.
 
-三个模型结构, 参数量, 训练配置都相同: 全 MLA, GDN 与 MLA 混合(GDN-H), Kimi Linear. 配置与 Moonlight 基本一致, MoE 稀疏度提高到 32:256 个专家激活 8 个 (含 1 个共享专家), 总参数 48B, 每次前向激活 3B, 第一层为稠密层. 预训练用 4096 的上下文, MuonClip 优化器, WSD 学习率调度, 学习率 $1.1\times10^{-3}$, 全局 batch 32M token, 共 1.4T token.
+三个模型结构, 参数量, 训练配置都相同: 全 MLA, GDN 与 MLA 混合(GDN-H), Kimi Linear. 配置与 Moonlight 基本一致, MoE 稀疏度提高到 32: 256 个专家激活 8 个 (含 1 个共享专家), 总参数 48B, 每次前向激活 3B, 第一层为稠密层. 预训练用 4096 的上下文, MuonClip 优化器, WSD 学习率调度, 学习率 $1.1\times10^{-3}$, 全局 batch 32M token, 共 1.4T token.
 
 预训练后的短文本结果 (节选):
 
@@ -294,7 +294,7 @@ print(np.abs(S_rec - S).max())       # 约 3.3e-16
 | GSM8K | 83.7 | 81.7 | 83.9 |
 | EvalPlus | 59.5 | 63.1 | 60.2 |
 
-SFT 后 (节选): MMLU-Pro 65.7,64.8,67.4;GPQA-Diamond 57.1,58.6,62.1;AIME 2025 20.6,21.1,21.3,顺序同上. Kimi Linear 在 MATH500 和 EvalPlus 上不是最高.
+SFT 后 (节选): MMLU-Pro 65.7, 64.8, 67.4; GPQA-Diamond 57.1, 58.6, 62.1; AIME 2025 20.6, 21.1, 21.3, 顺序同上. Kimi Linear 在 MATH500 和 EvalPlus 上不是最高.
 
 128k 长文本 (节选):
 
@@ -305,42 +305,42 @@ SFT 后 (节选): MMLU-Pro 65.7,64.8,67.4;GPQA-Diamond 57.1,58.6,62.1;AIME 2025 
 | RepoQA | 63.0 | 63.0 | 66.5 | 68.5 |
 | 平均 | 52.2 | 51.2 | 51.8 | 54.5 |
 
-长文本上 GDN-H 的平均分低于 MLA, Kimi Linear 仍然最高, 但在 LongBench V2 和 Frames 上不是最高. MLA 层改用 RoPE 的变体在短文本上分数相近, 长文本平均降到 51.8.论文的解释落在位置偏置在各层之间的分配上. MLA 用 RoPE 时, 全局注意力层带有显式的强相对位置信号, 线性层只提供较弱的隐式位置偏置, 两者不匹配, 全局层过于看重短程顺序. 这对短文本有利, 但在中期训练扩展上下文时模型不够灵活. MLA 改成 NoPE 后, 位置信息由 KDA 层的衰减和擦写承担, 各层之间的位置偏置更均衡, 长程外推更稳. 这与 2.1 节的位置编码视角一致: 如果 KDA 层本身就是一种数据相关的位置编码, 全局层再叠一层 RoPE 是重复的.
+长文本上 GDN-H 的平均分低于 MLA, Kimi Linear 仍然最高, 但在 LongBench V2 和 Frames 上不是最高. MLA 层改用 RoPE 的变体在短文本上分数相近, 长文本平均降到 51.8. 论文的解释落在位置偏置在各层之间的分配上. MLA 用 RoPE 时, 全局注意力层带有显式的强相对位置信号, 线性层只提供较弱的隐式位置偏置, 两者不匹配, 全局层过于看重短程顺序. 这对短文本有利, 但在中期训练扩展上下文时模型不够灵活. MLA 改成 NoPE 后, 位置信息由 KDA 层的衰减和擦写承担, 各层之间的位置偏置更均衡, 长程外推更稳. 这与 2.1 节的位置编码视角一致: 如果 KDA 层本身就是一种数据相关的位置编码, 全局层再叠一层 RoPE 是重复的.
 
 这组对比也说明, 混合结构里的全注意力层和单独使用时的全注意力层分工不同. 单独使用时它要同时负责位置和检索; 混合以后位置交给线性层, 它主要负责从完整的 KV 中精确取回信息.
 
 强化学习阶段, 用同样的数学数据和算法比较 Kimi Linear 与 MLA, 训练集准确率的增长更快, 在 MATH500 和 AIME 2025 上的提升也更快.
 
-主实验之后, 发布的检查点用同样的流程训练到 5.7T token, 支持 1M 上下文, RULER 在 1M 上下文为 94.8,在 128k 为 95.4.论文附录与同为 3B 激活的 Moonlight 比较, 基础模型 MMLU-Pro 为 54.8 对 42.4;但两者总参数分别为 48B 和 16B, 这组对比混合了结构和规模两个因素.
+主实验之后, 发布的检查点用同样的流程训练到 5.7T token, 支持 1M 上下文, RULER 在 1M 上下文为 94.8, 在 128k 为 95.4. 论文附录与同为 3B 激活的 Moonlight 比较, 基础模型 MMLU-Pro 为 54.8 对 42.4; 但两者总参数分别为 48B 和 16B, 这组对比混合了结构和规模两个因素.
 
 ### 3.3 效率
 
-三个模型都按 48B 设置, 层数和头数相同. prefill:4k 到 16k 时 Kimi Linear 与 MLA 相当,128k 起明显更快,512k 时快 2.3 倍,1M 时快 2.9 倍; 与 GDN-H 的曲线几乎重合, 说明通道级衰减没有带来可见的额外延迟.
+三个模型都按 48B 设置, 层数和头数相同. prefill: 4k 到 16k 时 Kimi Linear 与 MLA 相当, 128k 起明显更快, 512k 时快 2.3 倍, 1M 时快 2.9 倍; 与 GDN-H 的曲线几乎重合, 说明通道级衰减没有带来可见的额外延迟.
 
-2.9 倍这个上限可以用式 (14) 和 3:1 的比例估出来.1M 上下文时, 注意力平均每个 token 要 $256T\approx2.7\times10^8$ 次运算, KDA 每个 token 约 $1.27\times10^5$ 次, 相差两千多倍, KDA 层的 token 混合几乎可以忽略. 但每 4 层里仍有 1 层 MLA, 它的二次项一点没少, 所以即使只看 token 混合, 整模型最多也只能快到 4 倍; 再算上两种结构相同的投影和 MoE, 实测的 2.9 倍落在这个上限之内.
+2.9 倍这个上限可以用式 (14) 和 3: 1 的比例估出来.1M 上下文时, 注意力平均每个 token 要 $256T\approx2.7\times10^8$ 次运算, KDA 每个 token 约 $1.27\times10^5$ 次, 相差两千多倍, KDA 层的 token 混合几乎可以忽略. 但每 4 层里仍有 1 层 MLA, 它的二次项一点没少, 所以即使只看 token 混合, 整模型最多也只能快到 4 倍; 再算上两种结构相同的投影和 MoE, 实测的 2.9 倍落在这个上限之内.
 
 论文同时开源了 KDA 的内核和 vLLM 实现, 并发布了预训练和指令微调的检查点.
 
 解码分两种情况. batch 为 1 时 (Fig. 7b), 优势来自少读 KV, 论文正文写 1M 上下文时快 2.3 倍. 省下的 KV 显存可以用来放更大的 batch, Fig. 1b 中 1M 上下文的每 token 输出时间 Kimi Linear 为 1.84ms, MLA 为 11.48ms, 相差 6.3 倍, 摘要中写作「最高约 6 倍解码吞吐」.
 
-batch 为 1 的 2.3 倍也可以和 4 倍上限对照. 解码每步都要读一遍权重, 这部分两种模型相同; 随长度增长的只有 MLA 层的 KV 读取, 而 Kimi Linear 只有 1/4 的层要读 KV, 所以单看 KV 读取最多省到 1/4.实测 2.3 倍, 说明 1M 上下文时权重读取和 KDA 状态更新仍占了不少时间. 这段是按结构推算的, 论文没有给出单步耗时的拆分.
+batch 为 1 的 2.3 倍也可以和 4 倍上限对照. 解码每步都要读一遍权重, 这部分两种模型相同; 随长度增长的只有 MLA 层的 KV 读取, 而 Kimi Linear 只有 1/4 的层要读 KV, 所以单看 KV 读取最多省到 1/4. 实测 2.3 倍, 说明 1M 上下文时权重读取和 KDA 状态更新仍占了不少时间. 这段是按结构推算的, 论文没有给出单步耗时的拆分.
 
 ## 4. Kimi K3 中的 KDA 与边界
 
 ### 4.1 Kimi K3 中的 KDA
 
-Kimi K3 总参数 2.78T, 激活 104.2B, 注意力层为 69 层 KDA 加 24 层 MLA, 即 3:1 的混合, 在骨干末尾多加一层 MLA. 相对 Kimi Linear, KDA 有两处改动.
+Kimi K3 总参数 2.78T, 激活 104.2B, 注意力层为 69 层 KDA 加 24 层 MLA, 即 3: 1 的混合, 在骨干末尾多加一层 MLA. 相对 Kimi Linear, KDA 有两处改动.
 
-**有下界的对数衰减.** Kimi Linear 沿用 GDN 和 Mamba-2 的映射 $g=-e^{A}\operatorname{Softplus}(z)\in(-\infty,0)$, $\alpha=e^g$. $g$ 没有下界, 块内 $1/\Gamma$ 可能溢出, 所以 Kimi Linear 在对数域计算相对衰减, 并把每块再分成 16 token 的小块: 非对角小块可以直接用 Tensor Core 做稠密矩阵乘, 对角小块仍要逐位置对计算, 这是块内的主要瓶颈. K3 改为
+**有下界的对数衰减. ** Kimi Linear 沿用 GDN 和 Mamba-2 的映射 $g=-e^{A}\operatorname{Softplus}(z)\in(-\infty,0)$, $\alpha=e^g$. $g$ 没有下界, 块内 $1/\Gamma$ 可能溢出, 所以 Kimi Linear 在对数域计算相对衰减, 并把每块再分成 16 token 的小块: 非对角小块可以直接用 Tensor Core 做稠密矩阵乘, 对角小块仍要逐位置对计算, 这是块内的主要瓶颈. K3 改为
 
 $$
-g^h_t=g_{\min}\operatorname{Sigmoid}(e^{A_h}z^h_t)\in(g_{\min},0)^{d_k},\qquad
-\alpha^h_t=\exp(g^h_t)\in(e^{g_{\min}},1)^{d_k}, \tag{17}
+g^h_t=g_{\min}\operatorname{Sigmoid}(e^{A_h}z^h_t)\in(g_{\min}, 0)^{d_k}, \qquad
+\alpha^h_t=\exp(g^h_t)\in(e^{g_{\min}}, 1)^{d_k}, \tag{17}
 $$
 
-$g_{\min}=-5$ 固定, $A_h$ 是逐头可学的对数尺度, 初始化为 0.于是每一步的保留因子 $\alpha>e^{-5}\approx6.7\times10^{-3}$, 16 个 token 的累积对数衰减落在 $(-80,0)$, 倒数小于 $e^{80}$, 在 BF16 的动态范围之内. 对角小块因此也能用稠密矩阵乘, 逐位置对的计算路径被去掉.
+$g_{\min}=-5$ 固定, $A_h$ 是逐头可学的对数尺度, 初始化为 0. 于是每一步的保留因子 $\alpha>e^{-5}\approx6.7\times10^{-3}$, 16 个 token 的累积对数衰减落在 $(-80,0)$, 倒数小于 $e^{80}$, 在 BF16 的动态范围之内. 对角小块因此也能用稠密矩阵乘, 逐位置对的计算路径被去掉.
 
-**全秩输出门.** K3 把式 (16) 中的低秩门换成全秩:
+**全秩输出门. ** K3 把式 (16) 中的低秩门换成全秩:
 
 $$
 y_t=W_o\big[\operatorname{Sigmoid}(W_gx_t)\odot\operatorname{RMSNorm}(\tilde o_t)\big], \tag{18}
@@ -348,7 +348,7 @@ $$
 
 并给 MLA 也加了同样的全秩 Sigmoid 输出门, MLA 输出不做 RMSNorm.
 
-**跨设备并行.** softmax 注意力做上下文并行时, 各卡之间要交换随序列长度增长的 KV 块; 线性注意力只需要传递固定大小的状态. 但 KDA 不能沿用普通线性注意力的做法 (各卡从零状态算出局部状态再求和), 因为式 (4) 中转移矩阵 $(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$ 作用在进入的状态上, 一段序列的效果依赖进入它的状态. K3 的 KDA Context Parallelism 把每一段的效果拆成两个可以本地计算的量: 作用在进入状态上的累积转移矩阵, 以及从零状态出发得到的局部状态. 进入状态为 $S_{in}$ 时, 离开的状态为
+**跨设备并行. ** softmax 注意力做上下文并行时, 各卡之间要交换随序列长度增长的 KV 块; 线性注意力只需要传递固定大小的状态. 但 KDA 不能沿用普通线性注意力的做法 (各卡从零状态算出局部状态再求和), 因为式 (4) 中转移矩阵 $(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$ 作用在进入的状态上, 一段序列的效果依赖进入它的状态. K3 的 KDA Context Parallelism 把每一段的效果拆成两个可以本地计算的量: 作用在进入状态上的累积转移矩阵, 以及从零状态出发得到的局部状态. 进入状态为 $S_{in}$ 时, 离开的状态为
 
 $$
 S_{out}=\Big(\prod_{t\in\text{段}}M_t\Big)S_{in}+\tilde S, \tag{19}
@@ -358,23 +358,23 @@ $M_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$, $\tilde S$ 是从零�
 
 ### 4.2 边界
 
-**状态容量固定.** KDA 改进的是如何使用一个 $128\times128$ 的状态, 没有改变它的大小. 长程精确检索仍依赖混合进来的全注意力层, 论文的消融中全 KDA 的配置没有出现,15:1 的验证 PPL 已经明显变差.
+**状态容量固定. ** KDA 改进的是如何使用一个 $128\times128$ 的状态, 没有改变它的大小. 长程精确检索仍依赖混合进来的全注意力层, 论文的消融中全 KDA 的配置没有出现, 15: 1 的验证 PPL 已经明显变差.
 
-**混合比来自一组消融.** 3:1 是在 16 层的小模型上, 用验证 PPL 选出来的. 换模型规模, 换数据, 换目标长度, 最优比例可能不同. K3 沿用了 3:1.
+**混合比来自一组消融. ** 3: 1 是在 16 层的小模型上, 用验证 PPL 选出来的. 换模型规模, 换数据, 换目标长度, 最优比例可能不同. K3 沿用了 3: 1.
 
-**吞吐倍数要看条件.** 6.3 倍来自 1M 上下文下 batch 可以放得更大; batch 为 1 时,1M 上下文的解码加速约 2.3 倍; 4k 到 16k 的 prefill 与 MLA 相当. 短上下文场景的收益有限.
+**吞吐倍数要看条件. ** 6.3 倍来自 1M 上下文下 batch 可以放得更大; batch 为 1 时, 1M 上下文的解码加速约 2.3 倍; 4k 到 16k 的 prefill 与 MLA 相当. 短上下文场景的收益有限.
 
-**数值范围.** Kimi Linear 的衰减没有下界, 分块计算要靠对数域和二级分块控制 $1/\Gamma$ 的范围. K3 的有下界参数化解决了这一点, 代价是单步的遗忘不能强于 $e^{-5}$, 一步之内不能把一个通道完全清零.
+**数值范围. ** Kimi Linear 的衰减没有下界, 分块计算要靠对数域和二级分块控制 $1/\Gamma$ 的范围. K3 的有下界参数化解决了这一点, 代价是单步的遗忘不能强于 $e^{-5}$, 一步之内不能把一个通道完全清零.
 
-**对比的公平性.** 1.4T 的主实验中三个模型的结构, 参数量和训练配置相同, 是同条件对比.5.7T 版本与 Moonlight 的比较中总参数不同, 不能单独归因于注意力结构.
+**对比的公平性. ** 1.4T 的主实验中三个模型的结构, 参数量和训练配置相同, 是同条件对比.5.7T 版本与 Moonlight 的比较中总参数不同, 不能单独归因于注意力结构.
 
-**稀疏注意力是另一条路.** 论文讨论部分指出, 稀疏注意力检索细粒度信息的能力更强, 但要保留完整的 KV cache 来做选择, 效率不如固定状态的线性注意力; 两者可以结合.
+**稀疏注意力是另一条路. ** 论文讨论部分指出, 稀疏注意力检索细粒度信息的能力更强, 但要保留完整的 KV cache 来做选择, 效率不如固定状态的线性注意力; 两者可以结合.
 
 **参考文献**
 
-1. Kimi Team. (2025). [Kimi Linear: An Expressive, Efficient Attention Architecture](https://arxiv.org/abs/2510.26692). arXiv:2510.26692.
-2. Kimi Team. (2026). [Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653). arXiv:2607.24653.
-3. Songlin Yang, Jan Kautz, Ali Hatamizadeh. (2024). [Gated Delta Networks: Improving Mamba2 with Delta Rule](https://arxiv.org/abs/2412.06464). arXiv:2412.06464.
+1. Kimi Team. (2025). [Kimi Linear: An Expressive, Efficient Attention Architecture](https://arxiv.org/abs/2510.26692). arXiv: 2510.26692.
+2. Kimi Team. (2026). [Kimi K3: Open Frontier Intelligence](https://arxiv.org/abs/2607.24653). arXiv: 2607.24653.
+3. Songlin Yang, Jan Kautz, Ali Hatamizadeh. (2024). [Gated Delta Networks: Improving Mamba2 with Delta Rule](https://arxiv.org/abs/2412.06464). arXiv: 2412.06464.
 4. Songlin Yang, Bailin Wang, Yu Zhang, Yikang Shen, Yoon Kim. (2024). [Parallelizing Linear Transformers with the Delta Rule over Sequence Length](https://arxiv.org/abs/2406.06484). NeurIPS 2024.
 5. Songlin Yang, Bailin Wang, Yikang Shen, Rameswar Panda, Yoon Kim. (2023). [Gated Linear Attention Transformers with Hardware-Efficient Training](https://arxiv.org/abs/2312.06635). ICML 2024.
 6. Angelos Katharopoulos, Apoorv Vyas, Nikolaos Pappas, François Fleuret. (2020). [Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236). ICML 2020.

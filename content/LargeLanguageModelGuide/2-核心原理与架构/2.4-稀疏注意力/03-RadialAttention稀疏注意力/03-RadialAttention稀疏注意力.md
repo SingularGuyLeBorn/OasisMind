@@ -21,7 +21,7 @@ excerpt: "视频扩散模型的 3D 稠密注意力随帧数平方增长. Radial 
 近两年的视频生成模型 (HunyuanVideo, Wan2.1, Mochi 1 等) 多用 3D 稠密注意力, 所有 token 两两交互. 设视频隐变量有 $f$ 帧, 每帧 $s$ 个 token, 共 $n=fs$ 个 token. 稀疏注意力的一般写法是在 logit 上加一个掩码 (论文式 (2)):
 
 $$
-\mathrm{SparseAttention}(Q,K,V)=\mathrm{softmax}\!\left(\frac{QK^\top+M}{\sqrt d}\right)V,\qquad M\in\{-\infty,0\}^{n\times n}. \tag{1}
+\mathrm{SparseAttention}(Q, K, V)=\mathrm{softmax}\! \left(\frac{QK^\top+M}{\sqrt d}\right)V, \qquad M\in\{-\infty, 0\}^{n\times n}. \tag{1}
 $$
 
 $M$ 中为 $-\infty$ 的位置在 softmax 里被忽略. 计算量正比于 $M$ 中 0 的个数. 稠密注意力的 0 有 $n^2=f^2s^2$ 个, 帧数翻倍, 注意力计算量变成 4 倍.
@@ -30,11 +30,11 @@ $M$ 中为 $-\infty$ 的位置在 softmax 里被忽略. 计算量正比于 $M$ �
 
 论文把已有方法分成三类.
 
-**静态窗口.** STA (Sliding Tile Attention) 用 3D 滑动窗口只看时空邻域. 掩码固定, 好实现, 但感受野有限, 远距离的帧之间没有直接联系, 生成长视频时容易丢掉长程依赖.
+**静态窗口. ** STA (Sliding Tile Attention) 用 3D 滑动窗口只看时空邻域. 掩码固定, 好实现, 但感受野有限, 远距离的帧之间没有直接联系, 生成长视频时容易丢掉长程依赖.
 
-**动态选择.** Sparse VideoGen (SVG) 在推理时做在线 profiling, 把每个注意力头分类成「空间头」或「时间头」, 分别套用对应的掩码. 空间头主要看相邻帧里的邻近 token, 时间头主要看各帧里同一空间位置的 token. 这能加速推理, 但用到训练上有问题: 在没见过的数据分布上 (例如更长的视频) profiling 可能分错, 而训练会强化这个错误. 动态掩码的决策也有在线开销.
+**动态选择. ** Sparse VideoGen (SVG) 在推理时做在线 profiling, 把每个注意力头分类成「空间头」或「时间头」, 分别套用对应的掩码. 空间头主要看相邻帧里的邻近 token, 时间头主要看各帧里同一空间位置的 token. 这能加速推理, 但用到训练上有问题: 在没见过的数据分布上 (例如更长的视频) profiling 可能分错, 而训练会强化这个错误. 动态掩码的决策也有在线开销.
 
-**换成线性注意力.** SANA 等工作把 softmax 注意力换成线性注意力, 复杂度 $O(n)$, 但架构改动大, 只做少量微调恢复不了原模型的画质. 论文在 Table 2 里也试了把 HunyuanVideo 的注意力换成 SANA 式线性注意力再做长度扩展, 2 倍长度时 Vision Reward 为 $-0.205$, 远低于其他方法.
+**换成线性注意力. ** SANA 等工作把 softmax 注意力换成线性注意力, 复杂度 $O(n)$, 但架构改动大, 只做少量微调恢复不了原模型的画质. 论文在 Table 2 里也试了把 HunyuanVideo 的注意力换成 SANA 式线性注意力再做长度扩展, 2 倍长度时 Vision Reward 为 $-0.205$, 远低于其他方法.
 
 另外还有来自 LLM 的稀疏模式. LongLoRA 的移位分组注意力 (见 [01-DCA 与 S2-Attn](../../2.7-长上下文与外推技术/2.7.1-长度外推/01-DCA与S2-Attn-长上下文分块注意力/01-DCA与S2-Attn-长上下文分块注意力.md)) 用两种局部模式加移位得到全局感受野; PowerAttention 只让 token 关注距离为 2 的幂的位置, 也是 $O(n\log n)$. 这些模式把视频当成一维序列, 不利用时空结构.
 
@@ -56,7 +56,7 @@ $M$ 中为 $-\infty$ 的位置在 softmax 里被忽略. 计算量正比于 $M$ �
 考虑第 $i_0$ 帧, 空间位置 $k_0$ 处的 query, 它的注意力分数 $p=\mathrm{softmax}(Q_{i_0s+k_0}K^\top)$. 论文假设存在常数 $\alpha,\beta>0$ 和 $C_{\text{rel}}>0$, 使第 $j$ 帧空间位置 $l$ 处的 key 满足 (论文式 (3)):
 
 $$
-p_{js+l}\le C_{\text{rel}}\,e^{-\alpha|j-i_0|-\beta|l-k_0|}\,p_{i_0s+k_0}. \tag{2}
+p_{js+l}\le C_{\text{rel}}\, e^{-\alpha|j-i_0|-\beta|l-k_0|}\, p_{i_0s+k_0}. \tag{2}
 $$
 
 $\alpha$ 控制时间方向的衰减, $\beta$ 控制空间方向的衰减. $\beta$ 大, $\alpha$ 小, 对应时间注意力: 同一位置跨很多帧都有分数, 空间上稍一偏离就衰减. $\alpha$ 大, $\beta$ 小, 对应空间注意力: 只看邻近帧, 但帧内范围较宽. SVG 用两种掩码分别处理这两类头, 式 (2) 把它们放进同一个模型里, 用一张掩码同时覆盖.
@@ -70,7 +70,7 @@ $\alpha$ 控制时间方向的衰减, $\beta$ 控制空间方向的衰减. $\bet
 帧 $i$ 和帧 $j$ 之间的计算密度定为
 
 $$
-\rho(i,j)=\Bigl(\tfrac12\Bigr)^{r(i,j)},\qquad r(i,j)=\bigl\lfloor\log_2\max(|i-j|,1)\bigr\rfloor. \tag{3}
+\rho(i, j)=\Bigl(\tfrac12\Bigr)^{r(i, j)}, \qquad r(i, j)=\bigl\lfloor\log_2\max(|i-j|, 1)\bigr\rfloor. \tag{3}
 $$
 
 按 $r$ 把帧对分到以主对角线为中心的带里: 帧 $i$ 到帧 $j$ 落在第 $\mathrm{sign}(j-i)\cdot r(i,j)$ 号带, 共 $2\lceil\log_2\max(f,2)\rceil-1$ 条带. 第 0 号带 (帧距 0 和 1) 密度 100%, 往外每条带密度减半. 第 $\pm1$ 号带之外, 每条带覆盖的帧距范围是前一条的两倍: 第 2 号带是帧距 4–7, 第 3 号带是 8–15. 带宽翻倍, 密度减半, 所以每条带的总计算量有一个与带号无关的上界. 带的条数是 $\log_2 f$ 量级, 总量就是 $O(\log f)$ 乘以单条带的量.
@@ -80,7 +80,7 @@ $$
 式 (2) 表明, 跨帧时注意力集中在空间位置相近的 token 上. 所以每个帧对块 ($s\times s$) 里保留的是一条以对角线为中心的带, 带宽随帧距收窄:
 
 $$
-w(i,j)=\Bigl\lfloor\frac{s}{2^{r(i,j)}}\Bigr\rfloor. \tag{4}
+w(i, j)=\Bigl\lfloor\frac{s}{2^{r(i, j)}}\Bigr\rfloor. \tag{4}
 $$
 
 当 $2^{r}>s$ 时 $w$ 小于 1, 不能再收窄. 这时改为降低对角线出现的频率: 只在 $|i-j|\bmod\lceil 2^{r}/s\rceil=0$ 的帧对块里保留主对角线 ($k=l$), 其余帧对块全部屏蔽. 这样平均密度仍按式 (3) 减半.
@@ -90,10 +90,10 @@ $$
 论文构造一个 4D 掩码 $\tilde M\in\{-\infty,0\}^{f\times f\times s\times s}$, $\tilde M_{i,j,k,l}=0$ 表示第 $i$ 帧位置 $k$ 的 token 可以关注第 $j$ 帧位置 $l$ 的 token (论文式 (4)):
 
 $$
-\tilde M_{i,j,k,l}=
+\tilde M_{i, j, k, l}=
 \begin{cases}
-0, & 2^{r(i,j)}\le s\ \text{且}\ |k-l|+1\le \dfrac{s}{2^{r(i,j)}},\\[6pt]
-0, & |i-j|\bmod\Bigl\lceil\dfrac{2^{r(i,j)}}{s}\Bigr\rceil=0\ \text{且}\ k=l,\\[6pt]
+0, & 2^{r(i, j)}\le s\ \text{且}\ |k-l|+1\le \dfrac{s}{2^{r(i, j)}}, \\[6pt]
+0, & |i-j|\bmod\Bigl\lceil\dfrac{2^{r(i, j)}}{s}\Bigr\rceil=0\ \text{且}\ k=l, \\[6pt]
 -\infty, & \text{otherwise}.
 \end{cases} \tag{5}
 $$
@@ -107,7 +107,7 @@ $$
 取 $s=4$, 看帧距 $d=|i-j|$ 从 0 到 11 时一个 $4\times4$ 帧对块里保留多少个位置:
 
 | 帧距 $d$ | $r$ | 密度 $\rho$ | 走式 (5) 哪一支 | 保留位置 | 保留数 / 16 |
-|---|---:|---:|---|---|---:|
+|---|---: |---: |---|---|---: |
 | 0, 1 | 0 | 1 | 第一支, $w=4$ | 全块 | 16 |
 | 2, 3 | 1 | 1/2 | 第一支, $w=2$ | $\lvert k-l\rvert\le1$ | 10 |
 | 4–7 | 2 | 1/4 | 第一支, $w=1$ | $k=l$ | 4 |
@@ -170,7 +170,7 @@ Table 2 报告了各设置下实际掩码的稀疏度, 可以看到它随长度�
 基于式 (2), 用掩码后的注意力分数 $\tilde p$ 与原分数 $p$ 的 $\ell_1$ 误差满足 (论文式 (7)):
 
 $$
-\lVert\tilde p-p\rVert_1\le C_{\text{rel}}\left[\frac{8e^{-\beta(s/2+1)}}{(1-e^{-\alpha})(1-e^{-\beta})}+4\,\frac{1+e^{-\beta}}{1-e^{-\beta}}\cdot\frac{e^{-\alpha(s+1)}}{1-e^{-\alpha}}\right]=O\bigl(C_{\text{rel}}\,e^{-\min(\beta/2,\,\alpha)\,s}\bigr). \tag{8}
+\lVert\tilde p-p\rVert_1\le C_{\text{rel}}\left[\frac{8e^{-\beta(s/2+1)}}{(1-e^{-\alpha})(1-e^{-\beta})}+4\, \frac{1+e^{-\beta}}{1-e^{-\beta}}\cdot\frac{e^{-\alpha(s+1)}}{1-e^{-\alpha}}\right]=O\bigl(C_{\text{rel}}\, e^{-\min(\beta/2, \, \alpha)\, s}\bigr). \tag{8}
 $$
 
 衰减率 $\alpha,\beta$ 越大, 误差越小. 方括号里两项大致对应掩码丢掉的两部分: 第一项含 $e^{-\beta(s/2+1)}$, 来自空间方向上被截掉的 token, 第 1 号带的可见范围是 $|l-k_0|<s/2$, 再往外的分数按 $\beta$ 衰减; 第二项含 $e^{-\alpha(s+1)}$, 来自帧距超过 $s$, 对角线开始隔块保留之后被屏蔽的远帧, 这些帧的分数按 $\alpha$ 衰减. 两项都随 $s$ 指数下降, 每帧 token 越多, 带宽越宽, 上界越小. 举个数: 若 $\alpha=\beta=0.1$, $s=100$, 指数因子 $e^{-\min(0.05,0.1)\times100}=e^{-5}\approx0.0067$. 这里的 $\alpha,\beta$ 是为演示取的值, 论文没有报告实测的衰减率. 这个上界依赖式 (2) 的指数衰减假设, 论文在局限一节也写明, 这个假设简化了自然视频里复杂的时空依赖. 实测方面, 论文在 Wan2.1-14B 上比较注意力输出的平均 MSE: Radial Attention $3.9\times10^{-3}$, SVG $4.4\times10^{-3}$, STA $1.5\times10^{-2}$.
@@ -199,7 +199,7 @@ Figure 8(a) 比较全参数微调和 LoRA. 对稠密注意力, LoRA 在 4 倍长
 推理设置: HunyuanVideo 117 帧, Wan2.1-14B 69 帧, 分辨率 768×1280, 单张 H100. 按 SVG 的做法, 前 12 个去噪步 (约 25%) 用稠密注意力预热, 第一个 DiT block 也保留稠密注意力. 论文 Table 1:
 
 | 模型 | 方法 | PSNR | SSIM | LPIPS | Vision Reward | PFLOPs | 延迟 (s) | 加速 |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
+|---|---|---: |---: |---: |---: |---: |---: |---: |
 | HunyuanVideo | 原模型 | – | – | – | 0.141 | 612 | 1649 | – |
 | | STA (FA3) | 26.7 | 0.866 | 0.167 | 0.132 | 331 | 719 | 2.29× |
 | | PA | 22.1 | 0.764 | 0.256 | 0.140 | 339 | 1002 | 1.65× |
@@ -217,10 +217,10 @@ PSNR, SSIM, LPIPS 衡量的是和原模型输出的数值相似度, 不是绝对
 
 ### 生成 2 倍和 4 倍长度
 
-所有稀疏基线的稀疏度相近. 论文 Table 2 中 HunyuanVideo 的部分 (S.C., A.Q., I.Q. 是 VBench 的主体一致性, 美学质量, 成像质量):
+所有稀疏基线的稀疏度相近. 论文 Table 2 中 HunyuanVideo 的部分 (S. C., A. Q., I. Q. 是 VBench 的主体一致性, 美学质量, 成像质量):
 
-| 帧数 | 方法 | 稀疏度 | 训练 (h) | 推理 (s) | Vision Reward | S.C. | A.Q. | I.Q. |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 帧数 | 方法 | 稀疏度 | 训练 (h) | 推理 (s) | Vision Reward | S. C. | A. Q. | I. Q. |
+|---|---|---: |---: |---: |---: |---: |---: |---: |
 | 125 (1×) | 原模型 | 0% | – | 225 | 0.119 | 0.959 | 0.643 | 0.672 |
 | 509 (4×) | 原模型 | 0% | – | 2895 | 0.054 | 0.988 | 0.545 | 0.451 |
 | | RIFLEx | 0% | – | 2895 | 0.037 | 0.989 | 0.539 | 0.456 |
@@ -254,26 +254,26 @@ Radial Attention 的掩码不看内容, 完全由 token 在时空网格里的位
 
 ### 边界
 
-**分辨率方向仍是平方.** 式 (7) 是 $4s^2f\log_2 f$, 对每帧 token 数 $s$ 是平方关系. 分辨率升高时成本增长没有改善, 论文在局限中写明了这一点.
+**分辨率方向仍是平方. ** 式 (7) 是 $4s^2f\log_2 f$, 对每帧 token 数 $s$ 是平方关系. 分辨率升高时成本增长没有改善, 论文在局限中写明了这一点.
 
-**依赖指数衰减假设.** 掩码和误差上界都以式 (2) 为前提. 对时空结构不符合这一假设的内容 (例如镜头切换, 远帧之间有强关联), 静态掩码可能丢掉重要的交互; 论文没有给出这类情况的评测.
+**依赖指数衰减假设. ** 掩码和误差上界都以式 (2) 为前提. 对时空结构不符合这一假设的内容 (例如镜头切换, 远帧之间有强关联), 静态掩码可能丢掉重要的交互; 论文没有给出这类情况的评测.
 
-**默认长度的加速有限.** 前 12 步和第一个 DiT block 仍用稠密注意力, 端到端加速在 1.8× 左右; 注意力的稀疏度更高, 但加速被这些稠密部分摊薄. 长度越长, 稀疏部分占比越大, 4 倍长度时推理加速到 3.71×.
+**默认长度的加速有限. ** 前 12 步和第一个 DiT block 仍用稠密注意力, 端到端加速在 1.8× 左右; 注意力的稀疏度更高, 但加速被这些稠密部分摊薄. 长度越长, 稀疏部分占比越大, 4 倍长度时推理加速到 3.71×.
 
-**长度扩展需要微调.** 4 倍长度上不训练直接用, 质量问题来自预训练只见过短视频, Radial Attention 本身不解决长度分布不匹配, 要配合 LoRA.
+**长度扩展需要微调. ** 4 倍长度上不训练直接用, 质量问题来自预训练只见过短视频, Radial Attention 本身不解决长度分布不匹配, 要配合 LoRA.
 
-**空间距离按一维下标算.** 式 (5) 用 $|k-l|$ 判断空间远近, 而帧内 token 是二维网格按行展平的, 同一列上下相邻的两个 token 下标差等于一行的宽度. 对角带收窄到小于一行宽度后, 竖直方向的邻居会先于水平方向的远处 token 被屏蔽. 论文没有讨论这一点.
+**空间距离按一维下标算. ** 式 (5) 用 $|k-l|$ 判断空间远近, 而帧内 token 是二维网格按行展平的, 同一列上下相邻的两个 token 下标差等于一行的宽度. 对角带收窄到小于一行宽度后, 竖直方向的邻居会先于水平方向的远处 token 被屏蔽. 论文没有讨论这一点.
 
-**只验证了双向的整段生成.** 实验对象都是一次生成整段视频的双向 DiT. 逐段自回归生成视频 (如论文相关工作里提到的 Framepack) 的注意力是因果的, 是否适用没有实验.
+**只验证了双向的整段生成. ** 实验对象都是一次生成整段视频的双向 DiT. 逐段自回归生成视频 (如论文相关工作里提到的 Framepack) 的注意力是因果的, 是否适用没有实验.
 
-**画质结果并非全面领先.** Wan2.1-14B 的 2 倍长度上 Vision Reward 低于稠密全参数微调; 默认长度上 HunyuanVideo 的 SSIM 低于 SVG.
+**画质结果并非全面领先. ** Wan2.1-14B 的 2 倍长度上 Vision Reward 低于稠密全参数微调; 默认长度上 HunyuanVideo 的 SSIM 低于 SVG.
 
 **参考文献**
 
-1. Li, X., Li, M., Cai, T., et al. (2025). [Radial Attention: $\mathcal{O}(n\log n)$ Sparse Attention with Energy Decay for Long Video Generation](https://arxiv.org/abs/2506.19852). arXiv:2506.19852. *NeurIPS 2025*. 式 (2)–(7), Table 1–2, Figure 2, 4, 5, 8, 附录 A–D. 代码: [mit-han-lab/radial-attention](https://github.com/mit-han-lab/radial-attention).
+1. Li, X., Li, M., Cai, T., et al. (2025). [Radial Attention: $\mathcal{O}(n\log n)$ Sparse Attention with Energy Decay for Long Video Generation](https://arxiv.org/abs/2506.19852). arXiv: 2506.19852. *NeurIPS 2025*. 式 (2)–(7), Table 1–2, Figure 2, 4, 5, 8, 附录 A–D. 代码: [mit-han-lab/radial-attention](https://github.com/mit-han-lab/radial-attention).
 2. Xi, H., Yang, S., Zhao, Y., et al. (2025). Sparse VideoGen: Accelerating Video Diffusion Transformers with Spatial-Temporal Sparsity. *ICML 2025*.
-3. Zhang, P., Chen, Y., Su, R., et al. (2025). [Fast Video Generation with Sliding Tile Attention](https://arxiv.org/abs/2502.04507). arXiv:2502.04507.
-4. Chen, L., Xu, D., An, C., et al. (2025). [PowerAttention: Exponentially Scaling of Receptive Fields for Effective Sparse Attention](https://arxiv.org/abs/2503.03588). arXiv:2503.03588.
+3. Zhang, P., Chen, Y., Su, R., et al. (2025). [Fast Video Generation with Sliding Tile Attention](https://arxiv.org/abs/2502.04507). arXiv: 2502.04507.
+4. Chen, L., Xu, D., An, C., et al. (2025). [PowerAttention: Exponentially Scaling of Receptive Fields for Effective Sparse Attention](https://arxiv.org/abs/2503.03588). arXiv: 2503.03588.
 5. Chen, Y., Qian, S., Tang, H., et al. (2024). [LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models](https://arxiv.org/abs/2309.12307). *ICLR 2024*.
 6. Xiao, G., Tian, Y., Chen, B., Han, S., & Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). *ICLR 2024*.
 7. Zhao, M., He, G., Chen, Y., et al. (2025). RIFLEx: A Free Lunch for Length Extrapolation in Video Diffusion Transformers. *ICML 2025*.
