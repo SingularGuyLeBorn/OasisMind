@@ -364,6 +364,7 @@ function parseBlock(lines: string[], i: number): { block: any; nextIndex: number
       block: {
         block_type: 2,
         text: {
+          style: { align: 2 },
           elements: [{ equation: { content: formulaLines.join('\n') } }],
         },
       },
@@ -378,6 +379,7 @@ function parseBlock(lines: string[], i: number): { block: any; nextIndex: number
       block: {
         block_type: 2,
         text: {
+          style: { align: 2 },
           elements: [{ equation: { content: singleLineEqMatch[1] } }],
         },
       },
@@ -1288,4 +1290,47 @@ function mapCodeLanguage(lang: string): number {
     toml: 75,
   }
   return map[lang.toLowerCase()] || 1
+}
+
+/** 标题编号检测：数字 + （点号/顿号 或 空格）。点号后允许零空格，兼容 "1.导论" 作者写法 */
+export const HEADING_NUMBERED_RE = /^\s*\d+(\.\d+)*([.、．]\s*|\s)/
+/** 版本/规格粘连（"7.9B MoE"、"2.5B 模型"）：是尺寸记号不是章节号，需排除在"已编号"之外 */
+export const HEADING_DECIMAL_GLUED_RE = /^\s*\d+\.\d+[A-Za-z0-9]/
+
+function headingElementsToText(els: Array<Record<string, any>> | undefined): string {
+  return (els ?? [])
+    .map((el) => el?.text_run?.content || (el?.equation?.content ? `$${el.equation.content}$` : ''))
+    .join('')
+}
+
+function isAuthorNumbered(text: string): boolean {
+  return HEADING_NUMBERED_RE.test(text) && !HEADING_DECIMAL_GLUED_RE.test(text)
+}
+
+/**
+ * 正文标题自动编号（只影响飞书渲染，不改本地 markdown）：
+ * h2 → "1."、h3 → "1.1"、h4 → "1.1.1" 层级递增；h1 视为标题重复不编号；
+ * 任一标题已带编号则视为作者手排，整篇不动。
+ */
+export function autoNumberHeadings(blocks: unknown[]): void {
+  const heads: Array<{ level: number; els: Array<Record<string, any>> }> = []
+  for (const b of blocks as Array<Record<string, any>>) {
+    const bt = b.block_type
+    if (typeof bt !== 'number' || bt < 4 || bt > 11) continue
+    const data = b[`heading${bt - 2}`] as { elements?: Array<Record<string, any>> } | undefined
+    if (!data?.elements?.length) continue
+    heads.push({ level: bt - 2, els: data.elements })
+  }
+  if (!heads.length) return
+  if (heads.some((h) => isAuthorNumbered(headingElementsToText(h.els)))) return
+  const counters: number[] = []
+  for (const h of heads) {
+    counters[h.level] = (counters[h.level] ?? 0) + 1
+    counters.length = h.level + 1 // 父级前进时清掉更深层计数
+    const num = counters.slice(2, h.level + 1).join('.')
+    const prefix = h.level === 2 ? `${num}.` : num
+    const first = h.els[0]!
+    if (typeof first.text_run?.content === 'string') first.text_run.content = `${prefix} ${first.text_run.content}`
+    else h.els.unshift({ text_run: { content: `${prefix} ` } })
+  }
 }

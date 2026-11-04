@@ -211,11 +211,10 @@ function readEnv(...keys: string[]): string {
 function isFeishuTokenExpiredCode(code: number | undefined): boolean {
   if (code == null) return false;
   return (
-    code === 99991663 ||
+    // 99991663 / 99991400 实测为频控（frequency limit），放这里会误触发 refresh 白白消耗单次性 refresh token，移出
     code === 99991661 ||
     code === 99991664 ||
     code === 99991668 ||
-    code === 99991400 ||
     code === 99991677 // Authentication token expired
   );
 }
