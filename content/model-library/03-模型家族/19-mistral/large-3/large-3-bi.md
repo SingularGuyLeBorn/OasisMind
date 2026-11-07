@@ -95,7 +95,7 @@ From our family of large models, **Mistral Large 3** is a state-of-the-art gener
 **Mistral Large 3** 属于我们的大模型家族, 是一个最先进的通用 **多模态细粒度 MoE** 模型, **激活参数 41B**, **总参数 675B**, 用 3000 张 H200 从头训练.
 
 > **看表:** 「3000 H200s」 之外还给了哪些训练数字?
-> 一个都没有. 训练时长, 训练 token 数, 数据构成, 专家个数, 每个 token 激活几个专家, 这页全没写. 「from the ground up」 只说明不是从别的模型接着训, 训练账无从核算.
+> 一个都没有. 训练时长, 训练 token 数, 数据构成, 专家个数, 每个 token 激活几个专家, 这页全没写. 「from the ground up」 只说明不是从别的模型接着训, 训练成本无从核算.
 
 This model is the instruct post-trained version in **FP8**, fine-tuned for instruction tasks, making it ideal for chat, agentic and instruction based use cases.
 

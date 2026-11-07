@@ -94,7 +94,7 @@ excerpt: null
 - Chinchilla 最优配比：~20 tokens / 参数
 - **2025-2026 新方向**：
   - 数据墙（Data Wall）：人类文本数据即将耗尽
-  - 推理时 Scaling（Test-time Compute）：o1 系列通过增加推理思维链 token 提升质量
+  - 推理时 Scaling（Test-time Compute）：o1 系列通过增加推理 CoT token 提升质量
   - 合成数据 + RL 的 Scaling：DeepSeek R1 展示的路线
 
 **追问**：「Scaling Law 是否已到尽头？」→ 预训练 scaling 趋缓，但推理时 scaling 和 RL 训练时 scaling 才刚刚开始。

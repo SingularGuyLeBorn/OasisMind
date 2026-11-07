@@ -1,0 +1,148 @@
+# 一次性措辞迁移: model-library 50 处 HARD(机械隐喻/审核元评论/禁用模板)逐条改写。
+# 每条 (file, line_no, old, new); old 必须出现在该行, 替换后行内不得再命中 HARD。
+import sys
+from pathlib import Path
+
+EDITS = [
+    (r"content\model-library\03-模型家族\01-deepseek\deepseek-r1\deepseek-r1-analysis.md", 40,
+     "固定参考会把探索锁死", "固定参考会束缚探索"),
+    (r"content\model-library\03-模型家族\01-deepseek\deepseek-v3\deepseek-v3-bi.md", 807,
+     "训练账单很低", "训练花费很低"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen2-audio\qwen2-audio-bi.md", 91,
+     "不能从式号单独断定 φ 已锁死", "不能从式号单独断定 φ 已冻结"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen2-vl\qwen2-vl-bi.md", 517,
+     "不锁死高宽以免扭曲宽高比", "不固定高宽以免扭曲宽高比"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3\qwen3-analysis.md", 88,
+     "cold start 太强会把策略锁死", "cold start 太强会束缚策略"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3\qwen3-bi.md", 720,
+     "以免锁死后续 RL 探索", "以免束缚后续 RL 探索"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3-5\qwen3-5-bi.md", 79,
+     "把 open-weight 钉成", "把 open-weight 定为"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3-6\qwen3-6-bi.md", 231,
+     "只钉 「Others」", "只列 「Others」"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3-8-flash-next\qwen3-8-flash-next-bi.md", 52,
+     "训练, prefill, decode 分开记账", "训练, prefill, decode 分开核算"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3-8-flash-next\qwen3-8-flash-next-bi.md", 103,
+     "还不能单独钉死每一项增益来自哪个组件", "还不能单独认定每一项增益来自哪个组件"),
+    (r"content\model-library\03-模型家族\03-qwen\qwen3-vl\qwen3-vl-bi.md", 610,
+     "把置信度钉成 1.0", "把置信度设为 1.0"),
+    (r"content\model-library\03-模型家族\04-stepfun\step1\step1-bi.md", 211,
+     "不要把图中的 GPT-5? / Q* / figure.ai 写成 Step 系列已发布项.",
+     "图中的 GPT-5? / Q* / figure.ai 是 OpenAI 路线上的参照物, 不是 Step 系列已发布项."),
+    (r"content\model-library\03-模型家族\04-stepfun\step3\step3-bi.md", 190,
+     "解码成本账里有没有把这 5B 算进去?", "解码成本里有没有把这 5B 算进去?"),
+    (r"content\model-library\03-模型家族\04-stepfun\step3-vl-10b\step3-vl-10b-bi.md", 331,
+     "多视角自核与交叉核对", "多视角自核与互相印证"),
+    (r"content\model-library\03-模型家族\04-stepfun\stepfun\stepfun-bi.md", 242,
+     "能核对的只有产品开关语义; 不要把它读成部署前 scaling, 也不要擅自写成 TestingTime 加算力.",
+     "能核实的只有产品开关语义: 它既不是部署前 scaling, 也不是 TestingTime 加算力."),
+    (r"content\model-library\03-模型家族\05-mimo\mimo-v2-6\mimo-v2-6-analysis.md", 88,
+     "供后面的多跳推理与交叉核对", "供后面的多跳推理与交叉验证"),
+    (r"content\model-library\03-模型家族\08-claude\claude-3-7-sonnet\claude-3-7-sonnet-bi.md", 367,
+     "哪根柱对应哪个版本无法从图上确认.", "哪根柱对应哪个版本, 图上读不出来."),
+    (r"content\model-library\03-模型家族\08-claude\claude-3-opus\claude-3-opus-bi.md", 982,
+     "专家复核记录后又补了两点", "专家复查记录后又补了两点"),
+    # fable-5 与 mythos-5 两处同文, 同步改
+    (r"content\model-library\03-模型家族\08-claude\claude-fable-5\claude-fable-5-analysis.md", 78,
+     "对齐风险用 very low, 不用摘要旧稿的 low. Vending-Bench 的最好档用 high, 不用 max.",
+     "对齐风险按更正后的 very low 引用, 不是摘要先印的 low. Vending-Bench 的最好档是 high, 不是 max."),
+    (r"content\model-library\03-模型家族\08-claude\claude-fable-5\claude-fable-5-analysis.md", 78,
+     "不要把尚未生效的改动算进分数", "尚未生效的改动不算进分数"),
+    (r"content\model-library\03-模型家族\08-claude\claude-fable-5\claude-fable-5-analysis.md", 124,
+     "对齐总评用很低, 不用摘要旧稿里的低.", "对齐总评按更正后是「很低」, 不是摘要先印的「低」."),
+    (r"content\model-library\03-模型家族\08-claude\claude-mythos-5\claude-mythos-5-analysis.md", 80,
+     "对齐风险用 very low, 不用摘要旧稿的 low. Vending-Bench 的最好档用 high, 不用 max.",
+     "对齐风险按更正后的 very low 引用, 不是摘要先印的 low. Vending-Bench 的最好档是 high, 不是 max."),
+    (r"content\model-library\03-模型家族\08-claude\claude-mythos-5\claude-mythos-5-analysis.md", 80,
+     "不要把尚未生效的改动算进分数", "尚未生效的改动不算进分数"),
+    (r"content\model-library\03-模型家族\08-claude\claude-mythos-5\claude-mythos-5-analysis.md", 126,
+     "对齐总评用很低, 不用摘要旧稿里的低.", "对齐总评按更正后是「很低」, 不是摘要先印的「低」."),
+    (r"content\model-library\03-模型家族\08-claude\claude-opus-4-6\claude-opus-4-6-analysis.md", 32,
+     "总表没有写死", "总表没有写明"),
+    (r"content\model-library\03-模型家族\08-claude\claude-opus-4-6\claude-opus-4-6-bi.md", 3107,
+     "把结果与规格交叉核对", "把结果与规格逐项比对"),
+    (r"content\model-library\03-模型家族\08-claude\claude-opus-4-6\claude-opus-4-6-bi.md", 3507,
+     "做了一份记账电子表格", "做了一份簿记电子表格"),
+    (r"content\model-library\03-模型家族\08-claude\claude-opus-5\claude-opus-5-analysis.md", 150,
+     "五项评测的名字可以引用, 分数如果摘要没有印成一列, 就不要从别的卡搬进来填.",
+     "摘要只列出五项评测的名字, 分数没有印成一列, 不能从别的卡搬来填."),
+    (r"content\model-library\03-模型家族\08-claude\claude-opus-5\claude-opus-5-analysis.md", 150,
+     "在百分比出现之前, 不要把大幅写成二倍或十倍.", "在百分比出现之前, 「大幅」 不能读成二倍或十倍."),
+    (r"content\model-library\03-模型家族\09-doubao\seed-2-1\seed-2-1-bi.md", 408,
+     "并交叉核对原理图网络", "并对照原理图网络"),
+    (r"content\model-library\03-模型家族\10-ernie\4-5\4-5-analysis.md", 138,
+     "报告还写了一句旧稿漏掉的内容:", "报告还写到一处容易漏掉的内容:"),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-2\gemini-2-analysis.md", 12,
+     "逐段双语对照和逐条疑问在 `gemini-2-bi.md`, 疑问紧跟在对应段落之后, 本文不重复. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.",
+     "逐段双语对照和逐条疑问在 `gemini-2-bi.md`, 疑问紧跟在对应段落之后."),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-2-5-flash-lite\gemini-2-5-flash-lite-analysis.md", 12,
+     "逐段双语对照和逐条疑问在 `gemini-2-5-flash-lite-bi.md`, 疑问紧跟在对应段落之后, 本文不重复原句. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.",
+     "逐段双语对照和逐条疑问在 `gemini-2-5-flash-lite-bi.md`, 疑问紧跟在对应段落之后."),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-3-flash-lite\gemini-3-flash-lite-analysis.md", 32,
+     "假设输入 1M token, 输出 0.1M token 算一笔账:", "假设输入 1M token, 输出 0.1M token 估一笔费用:"),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-diffusion\gemini-diffusion-analysis.md", 12,
+     "逐段双语对照和逐条疑问在 `gemini-diffusion-bi.md`, 疑问紧跟在对应段落之后, 本文不重复原句. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.",
+     "逐段双语对照和逐条疑问在 `gemini-diffusion-bi.md`, 疑问紧跟在对应段落之后."),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-robotics\gemini-robotics-bi.md", 484,
+     "本文只写了", "原文只写了"),
+    (r"content\model-library\03-模型家族\11-gemini\gemini-robotics\gemini-robotics-bi.md", 484,
+     "本文没有写", "原文没有写"),
+    (r"content\model-library\03-模型家族\13-glm\glm-5v-turbo\glm-5v-turbo-bi.md", 399,
+     "除第一作者 Z. He 无法从缩写确认外", "除第一作者 Z. He 的缩写对不上全名外"),
+    (r"content\model-library\03-模型家族\14-hunyuan\large\large-analysis.md", 64,
+     "本文先改写了算力公式", "论文先改写了算力公式"),
+    (r"content\model-library\03-模型家族\14-hunyuan\large\large-analysis.md", 64,
+     "本文认为 MoE 加长序列时", "论文认为 MoE 加长序列时"),
+    (r"content\model-library\03-模型家族\14-hunyuan\large\large-analysis.md", 64,
+     "本文只写了", "论文只写了"),
+    (r"content\model-library\03-模型家族\17-minicpm\minicpm-v-2-6\minicpm-v-2-6-analysis.md", 119,
+     "依赖版本是锁死的", "依赖版本是固定的"),
+    (r"content\model-library\03-模型家族\18-minimax\minimax-m2\minimax-m2-bi.md", 574,
+     "来交叉核对正确性", "来交叉比对正确性"),
+    (r"content\model-library\03-模型家族\19-mistral\large-3\large-3-analysis.md", 34,
+     "分数背后的训练账是空白", "分数背后的训练细节是空白"),
+    (r"content\model-library\03-模型家族\19-mistral\large-3\large-3-bi.md", 98,
+     "训练账无从核算", "训练成本无从核算"),
+    (r"content\model-library\03-模型家族\19-mistral\ministral-2024\ministral-2024-analysis.md", 41,
+     "那是另一个模型的数, 本文不搬, 也不从后来的同名模型搬参数.", "那是另一个模型的数, 不能套用到本页, 也不能从后来的同名模型搬参数."),
+    (r"content\model-library\03-模型家族\19-mistral\ministral-2024\ministral-2024-analysis.md", 118,
+     "本文不从别的模型推算", "不能从别的模型推算"),
+    (r"content\model-library\03-模型家族\19-mistral\ministral-3\ministral-3-analysis.md", 60,
+     "但页面没有写死", "但页面没有写明"),
+    (r"content\model-library\03-模型家族\19-mistral\mixtral-8x7b\mixtral-8x7b-analysis.md", 36,
+     "不是参数总账. 页面上的 47B 和 13B 才是账本, 两个都要单独记.", "不是参数总量. 页面上的 47B 和 13B 才是准数, 两个要分开记."),
+    (r"content\model-library\03-模型家族\19-mistral\nemo-12b\nemo-12b-analysis.md", 39,
+     "那是另一个模型的数, 本文不搬.", "那是另一个模型的数, 不能套用."),
+    (r"content\model-library\03-模型家族\19-mistral\nemo-12b\nemo-12b-analysis.md", 104,
+     "任何按 token 写死的逻辑", "任何按 token 硬编码的逻辑"),
+    (r"content\model-library\03-模型家族\19-mistral\nemo-12b\nemo-12b-analysis.md", 129,
+     "本文不从别的模型推算", "不能从别的模型推算"),
+    (r"content\model-library\03-模型家族\20-openai\gpt-4-series\gpt-4-series-bi.md", 1073,
+     "做了交叉核对", "做了交叉比对"),
+    (r"content\model-library\03-模型家族\20-openai\gpt-5-5\gpt-5-5-bi.md", 379,
+     "多轮批改稿件", "多轮打磨稿件"),
+    (r"content\model-library\03-模型家族\20-openai\o-series\o-series-bi.md", 194,
+     "通过与 Wikipedia 交叉核对事实来衡量", "通过与 Wikipedia 比对事实来衡量"),
+    (r"content\model-library\03-模型家族\20-openai\o3-mini\o3-mini-bi.md", 517,
+     "本节只保留评级 Low 与下方的评测分数.", "往下直接是评级 Low 与下方的评测分数."),
+]
+
+
+def main() -> None:
+    errors = 0
+    for path, lineno, old, new in EDITS:
+        p = Path(path)
+        lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+        i = lineno - 1
+        if old not in lines[i]:
+            print(f"MISS\t{path}:{lineno}\t{old[:50]}")
+            errors += 1
+            continue
+        lines[i] = lines[i].replace(old, new, 1)
+        p.write_text("".join(lines), encoding="utf-8")
+    print(f"done, errors={errors}")
+    sys.exit(1 if errors else 0)
+
+
+if __name__ == "__main__":
+    main()

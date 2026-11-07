@@ -36,7 +36,7 @@ tags: ["Agent", "Tool Use", "Memory", "Planning", "Runtime", "Training", "Evalua
 
 [5-Runtime可靠性与安全](./5-Runtime可靠性与安全/5-Runtime可靠性与安全.md)覆盖状态机, 沙箱, 权限, 恢复和 trace. [6-Agent训练](./6-Agent训练/6-Agent训练.md)区分工具监督微调与基于环境结果的 agentic RL. [7-Agent评测](./7-Agent评测/7-Agent评测.md)从终局, 轨迹, 成本和安全四个层面建立口径. [8-代表性系统](./8-代表性系统/8-代表性系统.md)用 coding, web 和 research 三类系统检验前述框架.
 
-## 2. 阅读路线
+## 2. 三种进入方式: 从零, 从故障, 从研究
 
 ### 2.1. 从零建立系统观
 

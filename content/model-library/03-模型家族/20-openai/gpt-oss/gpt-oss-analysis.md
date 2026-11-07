@@ -121,11 +121,11 @@ MXFP4 出自 OCP 的 Microscaling 规范 [5]. 每 32 个元素组成一块, 每�
 
 训练算力给得比较具体: H100, PyTorch, 针对专家计算优化的 Triton 算子, FlashAttention [21], 120b 共 2.1M H100 小时, 20b「almost 10x fewer」. 用 $C \approx 6 N_{\text{act}} D$ 粗估: 2.1M 小时 × 3600 秒 × H100 BF16 稠密峰值约 989 TFLOPS ≈ 7.5 × 10^24 FLOPs 的峰值算力; 硬件利用率取 10% 到 40%, 对应 $D \approx$ 24T 到 97T token. 这个区间很宽, 而且 2.1M 小时是否包含后训练, MoE 在 H100 上的实际利用率, 本文都没说, 只能说明量级在几十 T. 作为对照, 按稠密模型每参数约 20 token 的经验比例, 5.13B 激活参数只需约 100B token, gpt-oss 的训练量远超这个点, 这是为推理成本而**过量训练**小激活模型的常见做法. MoE 的 Scaling 关系与稠密模型不同, 这个对照只作参考, 相关讨论见 [Scaling Law](../../../../LargeLanguageModelGuide/3-预训练/3.3-模型配置与Scaling-Laws/3.3.2-Scaling-Laws/3.3.2-Scaling-Laws.md).
 
-20b 的数字更耐琢磨. 它的激活参数是 120b 的 0.70 倍, GPU 小时却只有约 1/10; 同样利用率下, 训练 token 量约为 120b 的 (1/10) ÷ 0.70 ≈ 1/7. 要么 20b 训练 token 明显更少, 要么两者利用率差得多 (小模型通常更难把 GPU 喂饱, 这会让差距更大而不是更小). 模型卡两样都没交代. FlashAttention 如何减少显存读写见 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/03-FlashAttention-IO感知分块/03-FlashAttention-IO感知分块.md).
+20b 的数字更耐琢磨. 它的激活参数是 120b 的 0.70 倍, GPU 小时却只有约 1/10; 同样利用率下, 训练 token 量约为 120b 的 (1/10) ÷ 0.70 ≈ 1/7. 要么 20b 训练 token 明显更少, 要么两者利用率差得多 (小模型通常更难把 GPU 喂饱, 这会让差距更大而不是更小). 模型卡两样都没交代. FlashAttention 如何减少显存读写见 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/2.3.3-FlashAttention-IO感知分块/2.3.3-FlashAttention-IO感知分块.md).
 
 ## 11. 后训练: CoT 强化学习与 harmony 格式
 
-后训练的描述是「similar CoT RL techniques as OpenAI o3」: 用强化学习教模型借助 CoT 推理解题, 同时教它用工具; 数据覆盖编程, 数学, 科学等. 因为方法相近, 模型的「性格」与 ChatGPT 里的模型相似. 算法是 PPO 一类还是 GRPO 一类, 奖励是可验证奖励还是奖励模型, 模型卡都没写, 所以没法把 gpt-oss 归到某个具体的算法谱系下. 推理模型的一般训练路线见 [推理与思考能力](../../../../LargeLanguageModelGuide/4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md), 组相对优势类算法见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+后训练的描述是「similar CoT RL techniques as OpenAI o3」: 用强化学习教模型借助 CoT 推理解题, 同时教它用工具; 数据覆盖编程, 数学, 科学等. 因为方法相近, 模型的「性格」与 ChatGPT 里的模型相似. 算法是 PPO 一类还是 GRPO 一类, 奖励是可验证奖励还是奖励模型, 模型卡都没写, 所以没法把 gpt-oss 归到某个具体的算法谱系下. 推理模型的一般训练路线见 [推理与思考能力](../../../../LargeLanguageModelGuide/4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md), 组相对优势类算法见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 harmony 格式是后训练里信息最多的部分. 它有两层结构. 第一层是角色, 按优先级排成 System > Developer > User > Assistant > Tool, 发生指令冲突时高优先级胜出; Tool 排最后, 意味着工具返回的内容 (比如网页正文) 在设计上不应覆盖任何人的指令. 第二层是通道: analysis 放 CoT, commentary 放函数调用 (也放给用户看的「前言」, 概述接下来的行动计划), final 放最终答案. **通道把「模型在想什么」和「模型对用户说什么」在 token 层面分开**, 部署方可以只展示 final, 对 analysis 另做过滤, 这与第 16 节「不对 CoT 施压」的决定配套.
 

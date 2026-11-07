@@ -54,11 +54,11 @@ decode 时共享专家被当作一个总会被选中的高负载路由专家, �
 
 ### 2.3 训练均衡与部署均衡
 
-V3 报告 §4.5.3 在讨论 batch 级负载均衡时列了两个效率隐患: 一是个别序列或小 batch 内部的不均衡, 二是推理时领域变化引起的不均衡. 前者由训练框架解决, 大规模 EP 与 DP 保证每个 micro-batch 足够大, batch 内的统计接近整体; 后者训练中消除不了, 只能在部署侧处理. 训练用的负载均衡损失或无辅助损失偏置 (见 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/01-DeepSeek-MoE/01-DeepSeek-MoE.md)) 管的是训练数据上的选择频率, 管不到线上流量.
+V3 报告 §4.5.3 在讨论 batch 级负载均衡时列了两个效率隐患: 一是个别序列或小 batch 内部的不均衡, 二是推理时领域变化引起的不均衡. 前者由训练框架解决, 大规模 EP 与 DP 保证每个 micro-batch 足够大, batch 内的统计接近整体; 后者训练中消除不了, 只能在部署侧处理. 训练用的负载均衡损失或无辅助损失偏置 (见 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/2.6.1-DeepSeek-MoE/2.6.1-DeepSeek-MoE.md)) 管的是训练数据上的选择频率, 管不到线上流量.
 
 V3 的部署侧办法是冗余专家: 根据线上统计找出高负载专家, 复制后多处部署, 并定期调整 (报告举例为每 10 分钟). 确定冗余集合后, 在节点内按观测负载重新排布专家, 尽量均衡各卡负载且不增加跨节点 All-to-All. 冗余的显存代价可以按 prefill 的配置算: 每卡每层多放一个 FP8 路由专家约 44 MB (第 2.2 节), 58 个 MoE 层合计约 2.6 GB, 换来的是 32 个最热专家各有两份副本, 这些专家的 token 可以分给两张卡.
 
-[DeepEP](https://github.com/deepseek-ai/DeepEP) 为这种按专家复制的做法提供两个原语: 专家计算前经 NVLink 把原专家的权重与量化缩放因子预取到冗余槽 (`lb_prefetch_weights`), 反向时把冗余专家的 FP32 梯度经 NVLink 累加回原专家 (`lb_reduce_grads`). 复制方案, token 改派与专家 GEMM 由调用方负责; README 提到 Kimi K3 的 MoonEP 与 UltraEP 采用这种做法. MoonEP 每步规划冗余专家, 让每张卡收到的 token 数严格相等, 它管的是卡与卡之间的 token 数, 和 [Quantile Balancing](../../../../2-核心原理与架构/2.6-MoE/04-Stable-LatentMoE与Quantile-Balancing/04-Stable-LatentMoE与Quantile-Balancing.md) 管的专家间被选次数在两层.
+[DeepEP](https://github.com/deepseek-ai/DeepEP) 为这种按专家复制的做法提供两个原语: 专家计算前经 NVLink 把原专家的权重与量化缩放因子预取到冗余槽 (`lb_prefetch_weights`), 反向时把冗余专家的 FP32 梯度经 NVLink 累加回原专家 (`lb_reduce_grads`). 复制方案, token 改派与专家 GEMM 由调用方负责; README 提到 Kimi K3 的 MoonEP 与 UltraEP 采用这种做法. MoonEP 每步规划冗余专家, 让每张卡收到的 token 数严格相等, 它管的是卡与卡之间的 token 数, 和 [Quantile Balancing](../../../../2-核心原理与架构/2.6-MoE/2.6.4-Stable-LatentMoE与Quantile-Balancing/2.6.4-Stable-LatentMoE与Quantile-Balancing.md) 管的专家间被选次数在两层.
 
 ## 3. 动态负载与运行时适配
 

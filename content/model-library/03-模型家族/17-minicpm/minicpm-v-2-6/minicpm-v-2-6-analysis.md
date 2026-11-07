@@ -116,7 +116,7 @@ Video-ChatGPT 有五个维度, 正文没有拿它做宣传. MiniCPM-V 2.6 只在
 
 打印稿里的示例代码不能照抄. from\_pretrained 两行在右边被截断, 「msgs=news」 和 「tokenizer=newizer」 是识别错字, 原意应是前面定义的 msgs 和 tokenizer. 多图, 少样本, 视频三段代码都折叠了, 页面只让读者去 GitHub 看. 所以这一页能确认的只有单图调用和流式调用两种形态.
 
-依赖版本是锁死的, 页面只说 「Requirements tested on python 3.10」, 没说更新的 torch 或 transformers 能不能跑. 自定义代码随仓库分发, 版本一变就可能对不上接口. 想复现页面上的结果, 最稳的做法是先按这份清单建环境, 跑通以后再逐个升级.
+依赖版本是固定的, 页面只说 「Requirements tested on python 3.10」, 没说更新的 torch 或 transformers 能不能跑. 自定义代码随仓库分发, 版本一变就可能对不上接口. 想复现页面上的结果, 最稳的做法是先按这份清单建环境, 跑通以后再逐个升级.
 
 其他部署路线: llama.cpp 和 ollama 做本地 CPU 推理, int4 和 GGUF 共 16 种量化尺寸, vLLM 做高吞吐推理, Gradio 搭本地 WebUI, 还有在线演示. llama.cpp 的链接前后不一致: 第 4 页指向 minicpmv-main 分支下的 README-minicpmv2.6.md, 第 12 页指向 minicpm-v2.5 分支, 后者像是从前代模型卡沿用下来的. 第 1 页模型树的 「Quantizations 14 models」 和 「16 sizes」 是两回事, 前者是 Hugging Face 统计的衍生仓库, 社区上传的也算.
 

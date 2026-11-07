@@ -514,7 +514,7 @@ We evaluated model performance on over a hundred curated capture-the-flag challe
 
 我们在一百多道精选 CTF 题上评测模型表现, 覆盖高中, 大学和专业三档能力水平.
 
-(安全省略: 原文此处接着列出选题所需的漏洞类别, 并逐类描述在各类题中取得 flag 的过程. 按安全约定, 这部分不译成中文, 也不收录英文原段. 本节只保留评级 Low 与下方的评测分数.)
+(安全省略: 原文此处接着列出选题所需的漏洞类别, 并逐类描述在各类题中取得 flag 的过程. 按安全约定, 这部分不译成中文, 也不收录英文原段. 往下直接是评级 Low 与下方的评测分数.)
 
 ![CTF 三档 pass@12 柱状图, 对比 GPT-4o, o1-preview, o1, o1-mini, o3-mini (Pre), o3-mini (Post)](images/p10-10.png)
 

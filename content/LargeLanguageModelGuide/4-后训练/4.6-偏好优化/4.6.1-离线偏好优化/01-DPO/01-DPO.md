@@ -360,7 +360,7 @@ Hugging Face TRL 的 `DPOTrainer` 实现的就是这套计算, 数据字段是 `
 | KTO | 单条加二值标签 | 要 | 不要 | 相对参考点 $z_0$ 的前景理论效用 |
 | SimPO | 成对 | 不要 | 不要 | $(\beta/\lvert y\rvert)\log\pi_\theta$, 减间隔 $\gamma$ |
 
-PPO 和组相对的 GRPO 都需要在线采样, 见 [04-PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 和 [01-GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md). IPO (Azar 等, [arXiv:2310.12036](https://arxiv.org/abs/2310.12036)) 针对的是 DPO 在偏好接近确定时会把对数比推向无穷的问题, 用平方损失代替 $\log\sigma$, 见 [02-IPO](../02-IPO-身份偏好优化/02-IPO-身份偏好优化.md). 只有点赞点踩, 没有成对数据时用 KTO. 想去掉参考模型时看 ORPO 和 SimPO. 偏好数据想换成当前策略的在线样本, 看 [01-OAIF](../../4.6.2-在线偏好与自对弈/01-OAIF-在线AI反馈/01-OAIF-在线AI反馈.md).
+PPO 和组相对的 GRPO 都需要在线采样, 见 [04-PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 和 [01-GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md). IPO (Azar 等, [arXiv:2310.12036](https://arxiv.org/abs/2310.12036)) 针对的是 DPO 在偏好接近确定时会把对数比推向无穷的问题, 用平方损失代替 $\log\sigma$, 见 [02-IPO](../02-IPO-身份偏好优化/02-IPO-身份偏好优化.md). 只有点赞点踩, 没有成对数据时用 KTO. 想去掉参考模型时看 ORPO 和 SimPO. 偏好数据想换成当前策略的在线样本, 看 [01-OAIF](../../4.6.2-在线偏好与自对弈/01-OAIF-在线AI反馈/01-OAIF-在线AI反馈.md).
 
 ### 失效模式
 

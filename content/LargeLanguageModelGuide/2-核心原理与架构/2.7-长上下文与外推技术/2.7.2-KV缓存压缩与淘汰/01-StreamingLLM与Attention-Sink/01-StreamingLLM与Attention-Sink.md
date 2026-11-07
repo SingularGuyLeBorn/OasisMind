@@ -16,7 +16,7 @@ excerpt: "只保留最近一段 KV 的窗口注意力, 一旦把序列开头的 
 
 最直接的办法是窗口注意力: cache 只保留最近 $L$ 个 token 的 KV. cache 填满之后, 内存和每步解码速度都是常数. 但论文 Figure 3 在 20K token 的文本上显示, 序列长度一超过 cache 大小, 窗口注意力的困惑度就急剧上升. 超过的时刻恰好是第一个 token 被移出 cache 的时刻.
 
-论文要回答的问题是: 一个用有限窗口训练好的模型, 能否在不微调, 不重算的前提下, 对远超预训练长度的流式文本稳定地做语言建模.
+论文要回答的问题: 一个用有限窗口训练好的模型, 能否在不微调, 不重算的前提下, 对远超预训练长度的流式文本稳定地做语言建模.
 
 ### 1.2 已有做法
 
@@ -31,7 +31,7 @@ excerpt: "只保留最近一段 KV 的窗口注意力, 一旦把序列开头的 
 
 窗口内重算对每个新 token 都把最近 $L$ 个 token 重新跑一遍前向, 窗口内是完整的二次注意力, 等于每步都在一个从头开始的短序列上推理, 所以不受 sink 问题影响. 论文把它当作质量上的 oracle, 也是唯一质量可用的基线, 但它太慢, 不适合流式部署.
 
-注意窗口注意力在 cache 填满之前和稠密注意力完全相同, 问题只在填满之后出现. 这也是 Figure 3 里窗口注意力的困惑度在 cache 大小处突然跳升, 而不是逐渐变差的原因: 跳升之前开头 token 一直在 cache 里, 跳升那一刻第一个 token 被移出. 稠密注意力的拐点则在预训练长度处, 两者的失效原因不同.
+注意窗口注意力在 cache 填满之前和稠密注意力完全相同, 问题只在填满之后出现. 这也是 Figure 3 里窗口注意力的困惑度在 cache 大小处突然跳升, 而不是逐渐变差的原因, 跳升之前开头 token 一直在 cache 里, 跳升那一刻第一个 token 被移出. 稠密注意力的拐点则在预训练长度处, 两者的失效原因不同.
 
 论文把处理长文本的研究分成三个方向, 并说明 StreamingLLM 只属于第一个:
 
@@ -168,11 +168,11 @@ Llama-2-7B 的配置是 4096 总量: 0+4096 为 3359.95, 1+4095 为 11.88, 2+409
 
 **同期工作. ** Han 等人 (LM-Infinite) 从理论上分析了长度泛化失败, 用 Λ 形注意力模式并重新设置位置距离, 做法和 StreamingLLM 相似.
 
-**训练期的 sink logit. ** DeepSeek-V4 的 CSA 和 HCA 核心注意力引用 StreamingLLM 和 OpenAI 2025, 给每个头设一个可学习的 sink logit $z'_h$, 在分母里加 $\mathrm{Exp}(z'_h)$, 和式 (3) 的分母加 1 是同一类做法, 只是常数换成了可学习的标量. 这样每一行的注意力和可以小于 1, 不需要额外的 KV. 详见 [CSA-HCA 篇](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md). 这里的 OpenAI 2025 指 gpt-oss: 它的模型卡写明每个注意力头有一个学出来的偏置, 加在 softmax 的分母上, 让这个头可以把注意力几乎全部「不分给」任何 token. 这正是 3.2 节里 Sink Token 做法的另一种实现, 不占 cache 槽位.
+**训练期的 sink logit. ** DeepSeek-V4 的 CSA 和 HCA 核心注意力引用 StreamingLLM 和 OpenAI 2025, 给每个头设一个可学习的 sink logit $z'_h$, 在分母里加 $\mathrm{Exp}(z'_h)$, 和式 (3) 的分母加 1 是同一类做法, 只是常数换成了可学习的标量. 这样每一行的注意力和可以小于 1, 不需要额外的 KV. 详见 [CSA-HCA 篇](../../../2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md). 这里的 OpenAI 2025 指 gpt-oss: 它的模型卡写明每个注意力头有一个学出来的偏置, 加在 softmax 的分母上, 让这个头可以把注意力几乎全部「不分给」任何 token. 这正是 3.2 节里 Sink Token 做法的另一种实现, 不占 cache 槽位.
 
 **推理框架的集成. ** 官方仓库列出的集成包括 NVIDIA TensorRT-LLM, Intel Extension for Transformers, HuggingFace Transformers 和 CMU 的 MLC LLM. HuggingFace Transformers 里对应的是一种带 sink 的 cache 类 (`SinkCache`), 构造时指定窗口长度和 sink token 数, 驱逐规则就是式 (2).
 
-**和其他 KV 压缩方法的区别. ** StreamingLLM 保留的位置是固定的, 不看注意力分数. [H2O](../02-H2O-Heavy-Hitter-Oracle/02-H2O-Heavy-Hitter-Oracle.md) 按累计注意力分数动态驱逐, [SnapKV](../03-SnapKV-生成前观测窗/03-SnapKV-生成前观测窗.md) 用 prompt 末尾的观测窗挑选要保留的 prompt KV, [Quest](../08-Quest-查询感知稀疏/08-Quest-查询感知稀疏.md) 保留全部 KV, 每步按当前 query 选页. 这些方法里很多都把开头若干 token 和最近窗口作为固定保留的部分, 例如 [NSA](../../../2.4-稀疏注意力/02-原生稀疏注意力机制NSA/02-原生稀疏注意力机制NSA.md) 的 LongBench 实验给所有稀疏基线都配了开头 128 个和最近 512 个 token.
+**和其他 KV 压缩方法的区别. ** StreamingLLM 保留的位置是固定的, 不看注意力分数. [H2O](../02-H2O-Heavy-Hitter-Oracle/02-H2O-Heavy-Hitter-Oracle.md) 按累计注意力分数动态驱逐, [SnapKV](../03-SnapKV-生成前观测窗/03-SnapKV-生成前观测窗.md) 用 prompt 末尾的观测窗挑选要保留的 prompt KV, [Quest](../08-Quest-查询感知稀疏/08-Quest-查询感知稀疏.md) 保留全部 KV, 每步按当前 query 选页. 这些方法里很多都把开头若干 token 和最近窗口作为固定保留的部分, 例如 [NSA](../../../2.4-稀疏注意力/2.4.2-原生稀疏注意力机制NSA/2.4.2-原生稀疏注意力机制NSA.md) 的 LongBench 实验给所有稀疏基线都配了开头 128 个和最近 512 个 token.
 
 ### 5.2 边界
 

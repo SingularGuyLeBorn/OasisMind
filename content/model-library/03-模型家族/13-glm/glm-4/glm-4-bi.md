@@ -57,7 +57,7 @@ Figure 1: Timeline of the GLM family of language, code, vision, and agent models
 (图: 左侧一根向上的时间轴, 刻度自下而上为 Mar. 2021, Jun. 2021, Apr. 2022, Aug. 2022, Oct. 2022, Mar. 2023, Jun. 2023, Oct. 2023, Jan. 2024, Jun. 2024. 右边分四列: APIs, Open LLMs, Open VLMs, Agent Models, 每个刻度线下方列出该时段的型号. Open LLMs 一列从下到上是 GLM [11], GLM-10B, GLM-130B [54] 与 CodeGeeX-13B [58], ChatGLM-6B, ChatGLM2-6B/ChatGLM2-6B-32K/CodeGeeX2-6B, ChatGLM3-6B/ChatGLM3-6B-32K, 最上面是 GLM-4-9B, GLM-4-9B-Chat (128K), GLM-4-9B-Chat-1M. APIs 一列有 GLM-10B 与 mGLM-1B (Apr. 2022), GLM-130B [54] (Oct. 2022), ChatGLM-130B (Mar. 2023), GLM-Pro (32K) 与 Embedding (Jul.) 与 CharacterGLM [61] (Aug.), GLM-3-Turbo (32K), GLM-4 (0116) (128K) 与 GLM-4V 与 CogView3 [59], 最上面是 GLM-4 (0520) 和 GLM-4-Air (0605). Open VLMs 一列有 CogView [9] (May), CogView2 [10] 与 CogVideo, VisualGLM-6B (May), CogVLM-17B [46], CogAgent [16] (Dec.), GLM-4V-9B 与 CogVLM2-19B (May). Agent Models 一列有 WebGLM [22], CodeGeeX Code Interpreter, GLM-4 All Tools (Jan. 2024), AutoWebGLM [18].)
 
 > **对一下:** 图 1 里方括号的引用号, 和第 13 到 19 页的参考文献对得上吗?
-> 大部分对得上, 有两处错位. GLM-130B 在图里两次标 [54], 可参考文献 [54] 是 OPT, GLM-130B 是 [53]; CogVLM-17B 标 [46], 可 [46] 是思维链提示那篇, CogVLM 是 [45]. 其余几处都对: GLM [11], CodeGeeX-13B [58], CogView [9], CogView2 [10], CogView3 [59], CharacterGLM [61], CogAgent [16], WebGLM [22], AutoWebGLM [18]. 错的两处都恰好差 1, 像是图沿用了旧版编号, 正文参考文献后来多插了一条. 读图时, 型号和时间以图为准, 查原论文要按第 18 页的 [53] 和第 17 页的 [45] 去找.
+> 大部分对得上, 有两处错位. GLM-130B 在图里两次标 [54], 可参考文献 [54] 是 OPT, GLM-130B 是 [53]; CogVLM-17B 标 [46], 可 [46] 是 CoT 提示那篇, CogVLM 是 [45]. 其余几处都对: GLM [11], CodeGeeX-13B [58], CogView [9], CogView2 [10], CogView3 [59], CharacterGLM [61], CogAgent [16], WebGLM [22], AutoWebGLM [18]. 错的两处都恰好差 1, 像是图沿用了旧版编号, 正文参考文献后来多插了一条. 读图时, 型号和时间以图为准, 查原论文要按第 18 页的 [53] 和第 17 页的 [45] 去找.
 
 ## 1 Introduction
 
@@ -312,17 +312,17 @@ To evaluate the general performance of the base model, we select six commonly-us
 
 • GSM8K [7]: 8,500 grade school math word problems (1,000 in the test set) that require the model to solve real-life situational problems using mathematical concepts. We use chain-of-thought prompting [46] for this benchmark.
 
-• GSM8K [7]: 8,500 道小学数学应用题 (测试集 1,000 道), 要求模型用数学概念解决现实情境问题. 这个基准使用思维链提示 [46].
+• GSM8K [7]: 8,500 道小学数学应用题 (测试集 1,000 道), 要求模型用数学概念解决现实情境问题. 这个基准使用 CoT 提示 [46].
 
 • MATH: 12,500 challenging competition-level mathematics problems (5,000 in the test set). We use chain-of-thought prompting [46] for this benchmark.
 
-• MATH: 12,500 道有难度的竞赛级数学题 (测试集 5,000 道). 这个基准使用思维链提示 [46].
+• MATH: 12,500 道有难度的竞赛级数学题 (测试集 5,000 道). 这个基准使用 CoT 提示 [46].
 
 <!-- page 8 of 19 -->
 
 • BBH [39]: A suite of 23 challenging BIG-Bench [37] tasks. We use chain-of-thought prompting [46] for this benchmark.
 
-• BBH [39]: 由 23 个有难度的 BIG-Bench [37] 任务组成. 这个基准使用思维链提示 [46].
+• BBH [39]: 由 23 个有难度的 BIG-Bench [37] 任务组成. 这个基准使用 CoT 提示 [46].
 
 • GPQA [32]: A graduate-level multi-choice benchmark in biology, chemistry, and physics.
 
@@ -853,7 +853,7 @@ In this report, we introduce the ChatGLM family of large language models from GL
 
 [39] M. Suzgun, N. Scales, N. Schärli, S. Gehrmann, Y. Tay, H. W. Chung, A. Chowdhery, Q. V. Le, E. H. Chi, D. Zhou, and J. Wei. Challenging big-bench tasks and whether chain-of-thought can solve them. In A. Rogers, J. L. Boyd-Graber, and N. Okazaki, editors, Findings of the Association for Computational Linguistics: ACL 2023, Toronto, Canada, July 9-14, 2023, pages 13003–13051. Association for Computational Linguistics, 2023.
 
-[39] 有难度的 BIG-Bench 任务以及思维链能否解决它们 (BBH), ACL 2023 Findings.
+[39] 有难度的 BIG-Bench 任务以及 CoT 能否解决它们 (BBH), ACL 2023 Findings.
 
 [40] G. Team, R. Anil, S. Borgeaud, Y. Wu, J.-B. Alayrac, J. Yu, R. Soricut, J. Schalkwyk, A. M. Dai, A. Hauth, K. Millican, D. Silver, S. Petrov, M. Johnson, I. Antonoglou, J. Schrittwieser, A. Glaese, J. Chen, E. Pitler, T. Lillicrap, A. Lazaridou, O. Firat, J. Molloy, M. Isard, P. R. Barham, T. Hennigan, B. Lee, F. Viola, M. Reynolds, Y. Xu, R. Doherty, E. Collins, C. Meyer,
 
@@ -895,7 +895,7 @@ J. Fernandes, J. Fu, W. Fu, B. Fuller, C. Gao, V. Goswami, N. Goyal, A. Hartshor
 
 [46] J. Wei, X. Wang, D. Schuurmans, M. Bosma, B. Ichter, F. Xia, E. H. Chi, Q. V. Le, and D. Zhou. Chain-of-thought prompting elicits reasoning in large language models. In S. Koyejo, S. Mohamed, A. Agarwal, D. Belgrave, K. Cho, and A. Oh, editors, Advances in Neural Information Processing Systems 35: Annual Conference on Neural Information Processing Systems 2022, NeurIPS 2022, New Orleans, LA, USA, November 28 - December 9, 2022, 2022.
 
-[46] 思维链提示引出大语言模型的推理能力, NeurIPS 2022.
+[46] CoT 提示引出大语言模型的推理能力, NeurIPS 2022.
 
 [47] W. Xiong, J. Liu, I. Molybog, H. Zhang, P. Bhargava, R. Hou, L. Martin, R. Rungta, K. A. Sankararaman, B. Oguz, et al. Effective long-context scaling of foundation models. arXiv preprint arXiv:2309.16039, 2023.
 

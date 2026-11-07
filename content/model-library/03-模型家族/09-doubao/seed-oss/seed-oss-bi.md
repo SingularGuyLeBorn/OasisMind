@@ -433,7 +433,7 @@ We recommend sampling with **temperature=1.1** and **top\_p=0.95**.
 
 Users can flexibly specify the model's thinking budget. The figure below shows the performance curves across different tasks as the thinking budget varies. For simpler tasks (such as IFEval), the model's chain of thought (CoT) is shorter, and the score exhibits fluctuations as the thinking budget increases. For more challenging tasks (such as AIME and LiveCodeBench), the model's CoT is longer, and the score improves with an increase in the thinking budget.
 
-用户可以灵活指定模型的思考预算. 下图给出思考预算变化时各任务的性能曲线. 较简单的任务 (如 IFEval) 思维链 (CoT) 较短, 分数随预算增加而波动; 较难的任务 (如 AIME 和 LiveCodeBench) CoT 更长, 分数随预算增加而提高.
+用户可以灵活指定模型的思考预算. 下图给出思考预算变化时各任务的性能曲线. 较简单的任务 (如 IFEval) CoT 较短, 分数随预算增加而波动; 较难的任务 (如 AIME 和 LiveCodeBench) CoT 更长, 分数随预算增加而提高.
 
 [thinking\_budget](https://huggingface.co/ByteDance-Seed/Seed-OSS-36B-Instruct/blob/main/figures/thinking_budget.png)
 

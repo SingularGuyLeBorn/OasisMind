@@ -82,7 +82,7 @@ $$
 x_{t+1}=\mathcal{F}(a_t), \quad a_t=\mathrm{softmax}\big(\tfrac1t\, x_tW_QW_K^\top X_{t-1}^\top\big)X_{t-1}W_VW_O, \quad \mathcal{F}(x)=x+W_2\, \mathrm{relu}(W_1x). \tag{3}
 $$
 
-关心的是注意力分数 $\alpha_{t,j}$, 它随 $x_tW_QW_K^\top x_j^\top$ 变化. 定理 3.1 设 $A=W_VW_OW_QW_K^\top$, 输入归一化, 并假设 MLP 的输入和输出余弦相似度很高, 即 $a_tx_{t+1}^\top\ge(1-\delta)\|a_t\|_2$, $\delta$ 足够小. 结论是: 对满足 $x_\ell Ax_\ell^\top\ge c$ 且明显大于其他 $x_jAx_\ell^\top$ 的 token $x_\ell$, 有
+关心的是注意力分数 $\alpha_{t,j}$, 它随 $x_tW_QW_K^\top x_j^\top$ 变化. 定理 3.1 设 $A=W_VW_OW_QW_K^\top$, 输入归一化, 并假设 MLP 的输入和输出余弦相似度很高, 即 $a_tx_{t+1}^\top\ge(1-\delta)\|a_t\|_2$, $\delta$ 足够小. 结论: 对满足 $x_\ell Ax_\ell^\top\ge c$ 且明显大于其他 $x_jAx_\ell^\top$ 的 token $x_\ell$, 有
 
 $$
 \frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t, \ell}-3\epsilon)\le x_{t+1}W_QW_K^\top x_\ell^\top\le\frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t, \ell}+3\epsilon). \tag{4}

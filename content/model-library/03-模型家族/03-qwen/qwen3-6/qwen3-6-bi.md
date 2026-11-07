@@ -228,7 +228,7 @@ Qwen3.6 is natively multimodal, and Qwen3.6-35B-A3B showcases perception and mul
 Qwen3.6 原生多模态; Qwen3.6-35B-A3B 在约 3B 激活参数下, 感知与多模态推理远超体量直觉. 多数视觉语言基准上表现对齐 Claude Sonnet 4.5, 若干任务还更高. 空间智能尤其突出: RefCOCO 92.0, ODInW13 50.8.
 
 > **拆开:** NL2Repo 脚注只写 「Others are evaluated via Claude Code」, 本模型自己的 harness 是否与对照列同构?
-> 脚注不声明 Qwen3.6-35B-A3B 自身也走 Claude Code, 只钉 「Others」. 同表 NL2Repo 的 29.4 与对照列的可比性, 取决于未写明的本侧 scaffold; 不能默认整列共享 max_turns=900 的 Claude Code 设定.
+> 脚注不声明 Qwen3.6-35B-A3B 自身也走 Claude Code, 只列 「Others」. 同表 NL2Repo 的 29.4 与对照列的可比性, 取决于未写明的本侧 scaffold; 不能默认整列共享 max_turns=900 的 Claude Code 设定.
 
 > **确认:** AIME26 的 92.7 能否直接和 Qwen 3.5 notes 里的 AIME 数字横比?
 > 不能直接横比. 脚注写明使用 full AIME 2026 (I & II), 「scores may differ from Qwen 3.5 notes」. 同表内各列是同一套 AIME26 口径; 跨笔记到 3.5 旧数需要另核题集是否同为 I&II 全量.

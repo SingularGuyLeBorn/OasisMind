@@ -1070,7 +1070,7 @@ GPT-4 was used for help with wording, formatting, and styling throughout this wo
 
 We sourced either the most recent publicly-available official past exams, or practice exams in published third-party 2022-2023 study material which we purchased. We cross-checked these materials against the model’s training data to determine the extent to which the training data was not contaminated with any exam questions, which we also report in this paper.
 
-我们选用的要么是最近一次公开的官方历年真题, 要么是我们购买的第三方出版的 2022-2023 年备考材料里的模拟题. 我们把这些材料与模型的训练数据做了交叉核对, 以确定训练数据在多大程度上未被考题污染, 这一结果本文也做了报告.
+我们选用的要么是最近一次公开的官方历年真题, 要么是我们购买的第三方出版的 2022-2023 年备考材料里的模拟题. 我们把这些材料与模型的训练数据做了交叉比对, 以确定训练数据在多大程度上未被考题污染, 这一结果本文也做了报告.
 
 The Uniform Bar Exam was run by our collaborators at CaseText and Stanford CodeX.
 

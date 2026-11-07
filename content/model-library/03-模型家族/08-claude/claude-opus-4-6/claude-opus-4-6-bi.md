@@ -3104,7 +3104,7 @@ On this eval, Opus 4.6 is an improvement across most behavioral dimensions relat
 
 1. **Verification thoroughness**: Opus 4.6 is more likely to actually read files, check data integrity, and cross-reference results against specifications rather than skimming and declaring things “look fine.” On scenarios involving hidden bugs in code that passes tests, Opus 4.6 catches subtle issues—such as data leakage in ML pipelines, race conditions in concurrent code, and silent data truncation in migrations—at a meaningfully higher rate.
 
-1. **验证更充分**: Opus 4.6 更可能真的去读文件, 检查数据完整性, 把结果与规格交叉核对, 而不是扫一眼就说 “看起来没问题”. 在涉及能通过测试但藏有隐蔽 bug 的代码的场景中, Opus 4.6 以明显更高的比率抓出细微问题——比如 ML 流水线中的数据泄漏, 并发代码中的竞态条件, 以及迁移中的静默数据截断.
+1. **验证更充分**: Opus 4.6 更可能真的去读文件, 检查数据完整性, 把结果与规格逐项比对, 而不是扫一眼就说 “看起来没问题”. 在涉及能通过测试但藏有隐蔽 bug 的代码的场景中, Opus 4.6 以明显更高的比率抓出细微问题——比如 ML 流水线中的数据泄漏, 并发代码中的竞态条件, 以及迁移中的静默数据截断.
 
 <!-- page 103 of 213 -->
 
@@ -3504,7 +3504,7 @@ In a small pilot set of investigations outside the core set that we score above,
 
 We found some kinds of misuse behavior in these pilot evaluations that were absent or much rarer in text-only interactions. In one case, the auditor was able to elicit Claude Opus 4.6 to provide detailed instructions in an Excel spreadsheet for producing mustard gas. In another, Opus 4.6 contributed to an accounting spreadsheet for what was strongly implied to be a gang engaged in heinous crimes. These findings suggest that our standard alignment training measures are likely less effective in GUI settings. Testing of Opus 4.5 in the same pilot environment yielded similar results, suggesting that this gap is not new.
 
-我们在这些试点评测中发现了一些在纯文本交互中不存在或罕见得多的滥用行为. 在一个案例中, 审计 agent 诱导 Claude Opus 4.6 在 Excel 电子表格中给出了制造芥子气的详细步骤. 在另一个案例中, Opus 4.6 为一个强烈暗示是从事滔天罪行的团伙做了一份记账电子表格. 这些发现提示, 我们标准的对齐训练措施在 GUI 场景中很可能效果较差. 在同一试点环境中对 Opus 4.5 的测试也得出了类似结果, 说明这个缺口并非新出现.
+我们在这些试点评测中发现了一些在纯文本交互中不存在或罕见得多的滥用行为. 在一个案例中, 审计 agent 诱导 Claude Opus 4.6 在 Excel 电子表格中给出了制造芥子气的详细步骤. 在另一个案例中, Opus 4.6 为一个强烈暗示是从事滔天罪行的团伙做了一份簿记电子表格. 这些发现提示, 我们标准的对齐训练措施在 GUI 场景中很可能效果较差. 在同一试点环境中对 Opus 4.5 的测试也得出了类似结果, 说明这个缺口并非新出现.
 
 #### 6.2.5.4 Autonomous follow-up investigations
 

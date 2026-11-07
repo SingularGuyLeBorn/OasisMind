@@ -4854,9 +4854,9 @@ Invalid routes use negative rank or row values. PUT kernels skip invalid routes.
 
 ## A.3 CUDA/NVSHMEM Kernels Operate per Route · CUDA/NVSHMEM kernel 按路由逐条处理
 
-The rowwise CUDA implementation is route-oriented. A route id is token\_row \* top\_k + k.
+The rowwise CUDA implementation is route-oriented. A route id is token\_row * top\_k + k.
 
-rowwise 的 CUDA 实现以路由为单位. 路由 id 为 token\_row \* top\_k + k.
+rowwise 的 CUDA 实现以路由为单位. 路由 id 为 token\_row * top\_k + k.
 
 The important CUDA kernels are:
 

@@ -9,7 +9,7 @@ excerpt: "这份材料是 Google 官方博客 (blog.google) 上的一篇发布�
 
 # Gemini 2.0: 发布博客解读
 
-来源: 同目录 `gemini-2.md` (页标记 `page 1 of 9` 到 `page 9 of 9`) 与 `gemini-2.pdf`. 逐段双语对照和逐条疑问在 `gemini-2-bi.md`, 疑问紧跟在对应段落之后, 本文不重复. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.
+来源: 同目录 `gemini-2.md` (页标记 `page 1 of 9` 到 `page 9 of 9`) 与 `gemini-2.pdf`. 逐段双语对照和逐条疑问在 `gemini-2-bi.md`, 疑问紧跟在对应段落之后.
 
 ## 1. 材料性质: 两位作者, 两段文字
 

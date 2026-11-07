@@ -165,13 +165,13 @@ ERQA 的所有题目都经过人工标注, 以保证正确性和质量. 基准�
 
 Gemini 2.0 models are capable of advanced reasoning — we found we can significantly improve Gemini 2.0’s performance on the benchmark if we use Chain-of-Thought (CoT) prompting (Wei et al., 2022), which encourages the model to output reasoning traces to “think” about a problem before choosing the multiple choice answer, instead of directly predicting the answer. We use the following instruction as the CoT prompt appended at the end of each question: “Reason step by step about the answer, and show your work, for each step. Only after that, proceed to the final answer.” Results are shown in Table 2. With CoT prompting, Gemini 2.0 Flash’s performance exceeds that of Gemini 2.0 Pro Experimental without CoT, and CoT further improves Gemini 2.0 Pro Experimental’s performance. We highlight two such reasoning traces in Fig. 5, questions that Gemini 2.0 Pro Experimental answered incorrectly without CoT, but correctly with CoT. The reasoning traces demonstrate Gemini 2.0 is able
 
-Gemini 2.0 模型能做较高级的推理. 我们发现, 用思维链 (CoT) 提示 (Wei et al., 2022) 能明显提高 Gemini 2.0 在这个基准上的成绩. CoT 鼓励模型在选答案之前先输出推理过程, 把问题 「想」 一遍, 而不是直接给出答案. 我们在每道题末尾追加如下指令作为 CoT 提示: 「Reason step by step about the answer, and show your work, for each step. Only after that, proceed to the final answer.」 (逐步推理答案, 每一步都写出过程, 之后再给出最终答案.) 结果见表 2. 用了 CoT 提示后, Gemini 2.0 Flash 的成绩超过不用 CoT 的 Gemini 2.0 Pro Experimental, CoT 也进一步提高了 Gemini 2.0 Pro Experimental 的成绩. 图 5 展示两条这样的推理过程, 对应的题目 Gemini 2.0 Pro Experimental 不用 CoT 时答错, 用 CoT 时答对. 这些推理过程表明 Gemini 2.0 能够
+Gemini 2.0 模型能做较高级的推理. 我们发现, 用 CoT 提示 (Wei et al., 2022) 能明显提高 Gemini 2.0 在这个基准上的成绩. CoT 鼓励模型在选答案之前先输出推理过程, 把问题 「想」 一遍, 而不是直接给出答案. 我们在每道题末尾追加如下指令作为 CoT 提示: 「Reason step by step about the answer, and show your work, for each step. Only after that, proceed to the final answer.」 (逐步推理答案, 每一步都写出过程, 之后再给出最终答案.) 结果见表 2. 用了 CoT 提示后, Gemini 2.0 Flash 的成绩超过不用 CoT 的 Gemini 2.0 Pro Experimental, CoT 也进一步提高了 Gemini 2.0 Pro Experimental 的成绩. 图 5 展示两条这样的推理过程, 对应的题目 Gemini 2.0 Pro Experimental 不用 CoT 时答错, 用 CoT 时答对. 这些推理过程表明 Gemini 2.0 能够
 
 <table><tr><td rowspan="2">Prompt Variant</td><td colspan="2">Gemini</td><td colspan="2">GPT</td><td>Claude</td></tr><tr><td>2.0 Flash</td><td>2.0 Pro Experimental</td><td>4o-mini</td><td>4o</td><td>3.5 Sonnet</td></tr><tr><td>Without CoT</td><td>46.3</td><td>48.3</td><td>37.3</td><td>47.0</td><td>35.5</td></tr><tr><td>With CoT</td><td>50.3</td><td>54.8</td><td>40.5</td><td>50.5</td><td>45.8</td></tr></table>
 
 Table 2 | Performances on the ERQA benchmark with and without Chain-of-Thought (CoT) prompting.
 
-表 2: 有无思维链 (CoT) 提示时各模型在 ERQA 上的成绩. 列依次是 Gemini 2.0 Flash, 2.0 Pro Experimental, GPT-4o-mini, GPT-4o, Claude 3.5 Sonnet. 无 CoT: 46.3, 48.3, 37.3, 47.0, 35.5. 有 CoT: 50.3, 54.8, 40.5, 50.5, 45.8.
+表 2: 有无 CoT 提示时各模型在 ERQA 上的成绩. 列依次是 Gemini 2.0 Flash, 2.0 Pro Experimental, GPT-4o-mini, GPT-4o, Claude 3.5 Sonnet. 无 CoT: 46.3, 48.3, 37.3, 47.0, 35.5. 有 CoT: 50.3, 54.8, 40.5, 50.5, 45.8.
 
 > **核对:** CoT 带来的提升, Gemini 是不是最大的?
 > 按表 2 逐列相减: 2.0 Flash +4.0, 2.0 Pro Experimental +6.5, 4o-mini +3.2, 4o +3.5, Claude 3.5 Sonnet +10.3. 提升最大的是 Claude, 不是 Gemini. 加了 CoT 以后 4o 的 50.5 仍略高于 2.0 Flash 的 50.3, 和不加 CoT 时的先后顺序一样. CoT 是推理阶段多花算力的一种做法, 下文记作 TestingTime. 表 2 能说明的是 TestingTime 对这类题普遍有效, 至于 「Flash 加 CoT 超过不加 CoT 的 Pro」 这一句, 比的是两种算力下的两个模型.
@@ -481,7 +481,7 @@ positions and instances (Section 3.4). In Section 4, we further test the limits 
 > 不是. 把本文三处说法连起来是一条链: 2.2 节说 Robotics-ER 是 「具身推理增强过的一版 Gemini 2.0 Flash」; 本段说 Robotics 的云端骨干是 Robotics-ER 的蒸馏版; 第 3 节开头又说 Robotics 是在带动作标注的机器人数据和其他多模态数据上微调出来的, 外加一个本地解码器 (图 14). 所以至少有三份不同的权重: 2.0 Flash, Robotics-ER, 以及蒸馏后再用动作数据训练的 Robotics 骨干. 表 3, 表 4, 表 5 里的 「Gemini Robotics-ER」 是第二份; 图 16 以后的 「Gemini Robotics」 是第三份. 第 5 节又说对 Robotics-ER 做了安全监督微调和 ASIMOV 后训练, 图 29 的 Robotics-ER 柱子和表 3 那一列是否同一份权重, 本文没有交代. 摘要 「Gemini Robotics 建在 Robotics-ER 之上」 应该按蒸馏加再训练来理解, 不是共用一个检查点.
 
 > **停一下:** 端到端 250ms 的延迟, 怎么撑出 50Hz 的控制频率?
-> 50Hz 的一步是 20ms. 如果每 250ms 才拿到一个新动作块, 一个块至少要装 250/20=12.5 步, 也就是 13 步以上, 机器人才不会在两次骨干响应之间停下来. 本文只写了 「块里有多个动作」 并引了 Zhao et al., 2023, 没有给块长, 也没有说块与块之间是否重叠或做时间上的融合. 图 14 画出本地解码器也直接接收机器人图像和状态, 这说明解码器在两次云端响应之间还在用新观察修正动作, 但解码器多大, 用什么结构, 本文没有写.
+> 50Hz 的一步是 20ms. 如果每 250ms 才拿到一个新动作块, 一个块至少要装 250/20=12.5 步, 也就是 13 步以上, 机器人才不会在两次骨干响应之间停下来. 原文只写了 「块里有多个动作」 并引了 Zhao et al., 2023, 没有给块长, 也没有说块与块之间是否重叠或做时间上的融合. 图 14 画出本地解码器也直接接收机器人图像和状态, 这说明解码器在两次云端响应之间还在用新观察修正动作, 但解码器多大, 用什么结构, 原文没有写.
 
 **Data.** We collected a large-scale teleoperated robot action dataset on a fleet of ALOHA 2 robots (Team et al., 2024; Zhao et al., 2025) over 12 months, which consists of thousands of hours of real-world expert robot demonstrations. This dataset contains thousands of diverse tasks, covering scenarios with varied manipulation skills, objects, task difficulties, episode horizons, and dexterity requirements. The training data further includes non-action data such as web documents, code, multi-modal content (image, audio, video), and embodied reasoning and visual question answering data. This improves the
 
@@ -801,7 +801,7 @@ Figure 24 | Performance on real-world robot tasks that require embodied reasonin
 
 Figure 25 | Visualizations of predicted trajectories utilized as part of the reasoning-enhanced Gemini Robotics model’s internal chain of thought. The trajectories represent the model-predicted motion paths, leveraging embodied reasoning knowledge, for the left arm (red) and right arm (blue) for the next 1 second.
 
-图 25: 推理增强版 Gemini Robotics 内部思维链中用到的预测轨迹的可视化. 这些轨迹是模型借助具身推理知识预测的接下来 1 秒的运动路径, 红色是左臂, 蓝色是右臂.
+图 25: 推理增强版 Gemini Robotics 内部 CoT 中用到的预测轨迹的可视化. 这些轨迹是模型借助具身推理知识预测的接下来 1 秒的运动路径, 红色是左臂, 蓝色是右臂.
 
 Success rates of both vanilla Gemini Robotics model and its reasoning-enhanced version in real world evaluations are shown in Fig. 24. While the vanilla model still performs reasonably, the reasoning-enhanced version pushes the success rate much higher in out-of-distribution scenarios which require single-step reasoning or planning, semantic knowledge, and spatial understanding of the world. Additionally, beyond improvements in the model’s ability to deploy its skills in novel
 
@@ -820,7 +820,7 @@ Figure 26 | Fast adaptation to new tasks with a limited number of demonstrations
 
 settings, we also see increased interpretability as the model can output intermediate steps that closely resemble the human-interpretable embodied reasoning traces of Gemini Robotics-ER, a benefit also highlighted in inspiring prior works (Gu et al., 2023; Li et al., 2025; Vecerik et al., 2024; Wen et al., 2024; Zawalski et al., 2024). As an example, we showcase visualizations of keypoint trajectories in Fig. 25, utilized as part of the model’s internal chain of thought.
 
-场景中发挥技能的能力提高, 我们还看到可解释性提高了: 模型能输出与 Gemini Robotics-ER 那种人类可读的具身推理过程很相似的中间步骤. 先前一些有启发的工作也强调过这个好处 (Gu et al., 2023; Li et al., 2025; Vecerik et al., 2024; Wen et al., 2024; Zawalski et al., 2024). 作为例子, 图 25 给出模型内部思维链中用到的关键点轨迹的可视化.
+场景中发挥技能的能力提高, 我们还看到可解释性提高了: 模型能输出与 Gemini Robotics-ER 那种人类可读的具身推理过程很相似的中间步骤. 先前一些有启发的工作也强调过这个好处 (Gu et al., 2023; Li et al., 2025; Vecerik et al., 2024; Wen et al., 2024; Zawalski et al., 2024). 作为例子, 图 25 给出模型内部 CoT 中用到的关键点轨迹的可视化.
 
 ## 4.3. Fast adaptation to new tasks
 

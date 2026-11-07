@@ -1,9 +1,9 @@
 ---
 title: "5 · CoT 蒸馏与 RL：从模仿推理到探索策略"
 published: true
-category: "5-CoT蒸馏与RL"
+category: "5-CoT 蒸馏与RL"
 tags: ["CoT", "OPD", "RLVR", "推理训练"]
-excerpt: "梳理离线思维链、学生状态校正、self-play 与结果奖励在推理训练中的分工。"
+excerpt: "梳理离线 CoT、学生状态校正、self-play 与结果奖励在推理训练中的分工。"
 ---
 # CoT 蒸馏与 RL：从模仿推理到探索策略
 

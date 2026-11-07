@@ -43,7 +43,7 @@ excerpt: "这份 PDF 分成两块. 第 1 页到第 10 页是公告正文, 从发
 
 Claude 3 是这个系列第一次在公告里推出视觉. 页面说它能处理照片, 图表, 曲线图和技术示意图, 并点出企业客户的知识库里多达 50% 是 PDF, 流程图, 演示文稿这类格式. 视觉编码器是什么, 图像怎样变成 token 进入语言模型, 训练用了哪些图文数据, 公告和模型卡都没有; 一般做法见 [视觉语言模型](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2-视觉语言模型.md).
 
-视觉表有五个基准: MMMU (val), 文档视觉问答 (ANLS), MathVista (testmini), AI2D, 图表问答. 对比对象是 GPT-4V, Gemini 1.0 Ultra, Gemini 1.0 Pro. Claude 3 在 AI2D 上领先较多, 三款都在 86% 以上, 对手在 80% 以下; 其余几行与 Gemini 1.0 Ultra 互有高低. 公告对视觉用的词是 「on par with other leading models」, 与文本部分的 「outperforms」 不同, 和表里的数字一致. 一个细节是三档在文档问答和图表问答上几乎一样, Haiku 的图表问答 81.7% 甚至最高; 说明这两类任务更吃视觉编码和 OCR 质量, 语言模型大小的作用不大 (推测). 基准介绍见 [VLM的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/06-VLM的评测与基准/06-VLM的评测与基准.md).
+视觉表有五个基准: MMMU (val), 文档视觉问答 (ANLS), MathVista (testmini), AI2D, 图表问答. 对比对象是 GPT-4V, Gemini 1.0 Ultra, Gemini 1.0 Pro. Claude 3 在 AI2D 上领先较多, 三款都在 86% 以上, 对手在 80% 以下; 其余几行与 Gemini 1.0 Ultra 互有高低. 公告对视觉用的词是 「on par with other leading models」, 与文本部分的 「outperforms」 不同, 和表里的数字一致. 一个细节是三档在文档问答和图表问答上几乎一样, Haiku 的图表问答 81.7% 甚至最高; 说明这两类任务更吃视觉编码和 OCR 质量, 语言模型大小的作用不大 (推测). 基准介绍见 [VLM的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2.6-VLM的评测与基准/8.2.6-VLM的评测与基准.md).
 
 ## 3. 行为与安全
 

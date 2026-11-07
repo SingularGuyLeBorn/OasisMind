@@ -2137,7 +2137,7 @@ We present Kimi K3, an open 2.8-trillion-parameter Mixture-of-Experts model with
 
 
 
-我们介绍 Kimi K3: 开放的 2.8T MoE模型, 原生视觉, 上下文 100 万 token, 建立在 Kimi Delta Attention 与 Attention Residuals 上. 作为世界首个开源 3T 级模型, K3 在长程编码, 智能体, 知识, 推理与视觉任务上达到前沿水平. 相对最强闭源仍有差距, 但 K3 把新的开源前沿放到人人可及之处. 希望它能帮更广社区做研究, 部署与后续创新.
+我们介绍 Kimi K3: 开放的 2.8T MoE 模型, 原生视觉, 上下文 100 万 token, 建立在 Kimi Delta Attention 与 Attention Residuals 上. 作为世界首个开源 3T 级模型, K3 在长程编码, 智能体, 知识, 推理与视觉任务上达到前沿水平. 相对最强闭源仍有差距, 但 K3 把新的开源前沿放到人人可及之处. 希望它能帮更广社区做研究, 部署与后续创新.
 
 <!-- page 35 of 47 -->
 

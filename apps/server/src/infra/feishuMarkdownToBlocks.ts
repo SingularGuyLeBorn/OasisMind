@@ -48,6 +48,17 @@ const ZERO_WIDTH_CHARS = /[\u200B-\u200D\uFEFF\u2060]/g
 /** 标题正则: # 后必须有空格,支持尾部 # */
 const HEADING_RE = /^(#{1,9})\s+(.+?)(?:\s+#*)?$/
 
+/**
+ * 飞书公式不支持 \tag{N}: 与 aligned 共用时整块渲染为「无效公式」(单用则被静默丢弃).
+ * 统一改写为 \qquad (N) 右置编号, 保住正文里「式 (1)」这类交叉引用.
+ * 飞书同样不支持 \*: Markdown 转义习惯带入数学区的残留, 整式判「无效公式」, 纯 * 才是合法上标.
+ */
+function sanitizeEquationContent(content: string): string {
+  return content
+    .replace(/\\tag\{\(?\s*([^{}()]*?)\s*\)?\}/g, "\\qquad ($1)")
+    .replace(/\\\*/g, "*")
+}
+
 /** 无序列表 */
 const BULLET_RE = /^(\s*)-\s+(.+)$/
 
@@ -365,7 +376,7 @@ function parseBlock(lines: string[], i: number): { block: any; nextIndex: number
         block_type: 2,
         text: {
           style: { align: 2 },
-          elements: [{ equation: { content: formulaLines.join('\n') } }],
+          elements: [{ equation: { content: sanitizeEquationContent(formulaLines.join('\n')) } }],
         },
       },
       nextIndex: i + 1,
@@ -380,7 +391,7 @@ function parseBlock(lines: string[], i: number): { block: any; nextIndex: number
         block_type: 2,
         text: {
           style: { align: 2 },
-          elements: [{ equation: { content: singleLineEqMatch[1] } }],
+          elements: [{ equation: { content: sanitizeEquationContent(singleLineEqMatch[1]) } }],
         },
       },
       nextIndex: i + 1,
@@ -764,6 +775,13 @@ function splitTableCells(line: string): string[] {
       continue
     }
 
+    // \$ 是字面美元符（MinerU 货币写法）：原样保留，不进公式模式（下游 parseInline 负责还原转义）
+    if (ch === '\\' && content[i + 1] === '$') {
+      current += '\\$'
+      i += 2
+      continue
+    }
+
     // 保护公式中的 |: 遇到 $ 进入公式模式,直到找到匹配的 $ 退出
     if (ch === '$') {
       const isBlockFormula = content[i + 1] === '$'
@@ -772,8 +790,13 @@ function splitTableCells(line: string): string[] {
       if (isBlockFormula) current += '$'
       i += isBlockFormula ? 2 : 1
 
-      // 查找公式结束标记(注意: 不支持嵌套公式)
+      // 查找公式结束标记(注意: 不支持嵌套公式；内部 \$ 不作结束符)
       while (i < content.length) {
+        if (content[i] === '\\' && content[i + 1] === '$') {
+          current += '\\$'
+          i += 2
+          continue
+        }
         if (content.substring(i, i + endMarker.length) === endMarker) {
           current += endMarker
           i += endMarker.length
@@ -885,7 +908,7 @@ function parseInline(text: string, start: number): TextElement[] {
     // 优先级 6: 行内公式 $...$(避免匹配 $$ 开头的块级公式)
     const eq = tryParseEquation(text, i)
     if (eq) {
-      elements.push({ equation: { content: eq.content } })
+      elements.push({ equation: { content: sanitizeEquationContent(eq.content) } })
       i = eq.endPos
       continue
     }
@@ -1056,22 +1079,42 @@ function tryParseStrikethrough(text: string, i: number): { innerText: string; en
  * @param i - 当前位置
  * @returns 解析结果或 null
  */
+/** 判断 text[i] 是否被奇数个连续反斜杠转义（如 \$ 货币写法），偶数个（如 \\$）不算转义 */
+function isBackslashEscaped(text: string, i: number): boolean {
+  let n = 0
+  while (i - 1 - n >= 0 && text[i - 1 - n] === '\\') n++
+  return n % 2 === 1
+}
+
 function tryParseEquation(text: string, i: number): { content: string; endPos: number } | null {
   if (text[i] !== '$') return null
+  // 转义的 \$ 是字面美元符号（MinerU/PDF 抽取的货币写法，如 \$9.50），不是公式分隔符；
+  // 误当分隔符会把两个 \$ 之间的文本（常含孤立 \）送进 KaTeX，飞书渲染为「无效公式」
+  if (isBackslashEscaped(text, i)) return null
 
-  // 优先匹配 $$...$$
+  // 优先匹配 $$...$$（跳过内部转义的 \$）
   if (text.slice(i, i + 2) === '$$') {
-    const end = text.indexOf('$$', i + 2)
-    if (end !== -1 && end > i + 2) {
-      return { content: text.slice(i + 2, end), endPos: end + 2 }
+    let j = i + 2
+    while (j < text.length) {
+      if (text[j] === '\\' && text[j + 1] === '$') { j += 2; continue }
+      if (text[j] === '$' && text[j + 1] === '$') {
+        return j > i + 2 ? { content: text.slice(i + 2, j), endPos: j + 2 } : null
+      }
+      j++
     }
     return null
   }
 
-  // 普通 $...$ 行内公式
-  const end = text.indexOf('$', i + 1)
-  if (end === -1 || end === i + 1) return null
-  return { content: text.slice(i + 1, end), endPos: end + 1 }
+  // 普通 $...$ 行内公式（跳过内部转义的 \$，如 $\$100$）
+  let j = i + 1
+  while (j < text.length) {
+    if (text[j] === '\\' && text[j + 1] === '$') { j += 2; continue }
+    if (text[j] === '$') {
+      return j > i + 1 ? { content: text.slice(i + 1, j), endPos: j + 1 } : null
+    }
+    j++
+  }
+  return null
 }
 
 // ----- 样式应用 -----

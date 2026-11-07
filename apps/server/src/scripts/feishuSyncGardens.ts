@@ -32,6 +32,7 @@ import {
   getUserAccessTokenStatus,
   getUserAccessToken,
   feishuCreateDocChildren,
+  feishuUpdateDocTitle,
   markdownToDocxBlocks,
   stripTableCellContents,
   FEISHU_CHILDREN_BATCH_MAX,
@@ -99,18 +100,29 @@ let gapMs = DEFAULT_GAP_MS;
 /** 小请求（表格单元格回填等 N 次顺序调用）用更小的间隔，整体提速；触发频控仍由 withRetry 退避兜住 */
 let fastGapMs = 30;
 /** 频控 / 限流退避重试；token 彻底失效（refresh 被消费/过期）不在此重试，直接报错引导重新授权 */
+/** 单次调用超时: fetch 无内置超时, 对端静默挂起曾让整轮同步卡死数小时; 超时按可重试错误处理 */
+const CALL_TIMEOUT_MS = 90_000;
 async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     await sleep(gapMs);
     try {
-      return await fn();
+      return await Promise.race([
+        fn(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`${label} 调用超过 ${CALL_TIMEOUT_MS}ms 无响应`)), CALL_TIMEOUT_MS),
+        ),
+      ]);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (/已过期且无法自动刷新/.test(msg)) {
         throw new Error(`${msg}\n\n→ 请重新授权：pnpm --filter @oasismind/server feishu:authorize（浏览器点一次同意）`);
       }
-      if (attempt < 6 && /频控|频率|frequency|too many|rate limit|99991400|99991663|1770006|1770001/i.test(msg)) {
-        const wait = 2000 * (attempt + 1);
+      // 频控(99991400/99991663) + 网络瞬断给足重试；1770001/1770006 是负载本身不合法，重试无意义，交上层拆批定位
+      const isGateway = /gateway|code=2200|Service Unavailable|Internal Server Error/i.test(msg);
+      const isTransient = /频控|频率|frequency|too many|rate limit|99991400|99991663|无响应|fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|socket hang up/i.test(msg);
+      const budget = isGateway ? 2 : 12;
+      if (attempt < budget && (isGateway || isTransient)) {
+        const wait = Math.min(2000 * (attempt + 1), 30_000);
         console.warn(`  [${label}] 退避 ${wait}ms: ${msg.slice(0, 80)}`);
         await sleep(wait);
         continue;
@@ -343,6 +355,10 @@ function isNativeTable(b: unknown): b is TableBlock {
 /** 飞书 link 只认合法绝对 URL；相对链接、含空格的坏 URL（PDF 抽取常见）都剥样式保留文字，否则整批 1770006 / 1770001 */
 function isValidLinkUrl(url: string): boolean {
   if (!/^(https?:\/\/|mailto:)/i.test(url)) return false;
+  // 非法百分号编码（如 %_resolved）：WHATWG 解析能过但飞书校验拒绝，整批 schema mismatch
+  if (/%(?![0-9A-Fa-f]{2})/.test(url)) return false;
+  // 编码控制字符（%00–%1F、%7F，如 minicpm 链接里的 %0A 换行）：探针实证飞书同样 1770006，且长度阶梯 100–420 全过，与长度无关
+  if (/%(0[0-9A-Fa-f]|1[0-9A-Fa-f]|7[Ff])/.test(url)) return false;
   try {
     // eslint-disable-next-line no-new
     new URL(url);
@@ -465,6 +481,37 @@ function annotateImageMarkers(blocks: unknown[]): void {
 }
 
 /** 把 markdown 正文灌入 docx（先清后写，分块 50；原生表格与图片走多步回填） */
+/** 单批 children 创建：网关错误按对半拆批递归（大批次dense文本会触发飞书后端 2200，拆小即过）；
+ * 返回 children 数组顺序与 payload 一致，供图片/表格回填对齐 */
+async function createChildrenChunk(
+  objToken: string,
+  payload: unknown[],
+  label: string,
+): Promise<{ children?: Array<string | { block_id?: string }> }> {
+  try {
+    return (await withRetry(
+      () => feishuCreateDocChildren(objToken, payload, undefined, prisma, config),
+      label,
+    )) as { children?: Array<string | { block_id?: string }> };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    // 网关/负载类错误对半拆批：大批次打不动后端时拆小即过；schema 错误拆到单块可定位毒块
+    const splittable = /gateway|code=2200|Service Unavailable|Internal Server Error|1770006|1770001|schema mismatch/i.test(msg);
+    if (payload.length > 1 && splittable) {
+      const mid = Math.ceil(payload.length / 2);
+      console.warn(`  [${label}] 拆批 ${payload.length} -> ${mid}+${payload.length - mid}: ${msg.slice(0, 60)}`);
+      const a = await createChildrenChunk(objToken, payload.slice(0, mid), `${label}a`);
+      const b = await createChildrenChunk(objToken, payload.slice(mid), `${label}b`);
+      return { children: [...(a.children ?? []), ...(b.children ?? [])] };
+    }
+    // 单块仍失败：带上块内容摘要，便于事后定位转换器缺陷
+    if (payload.length === 1) {
+      throw new Error(`${msg} | 毒块: ${JSON.stringify(payload[0]).slice(0, 200)}`);
+    }
+    throw e;
+  }
+}
+
 async function fillDoc(objToken: string, body: string, mdDir: string): Promise<number> {
   const { text, images } = preprocessBody(body, mdDir);
   const blocks = markdownToDocxBlocks(text) as unknown[];
@@ -484,12 +531,7 @@ async function fillDoc(objToken: string, body: string, mdDir: string): Promise<n
       // 实测 column_width 创建时可写（读取回显 [200,300,100]），保留以控制列宽
       return stripTableCellContents(b as never) as Record<string, unknown>;
     });
-    const res = (await withRetry(
-      () => feishuCreateDocChildren(objToken, payload, undefined, prisma, config),
-      `children#${i}`,
-    )) as {
-      children?: Array<string | { block_id?: string }>;
-    };
+    const res = await createChildrenChunk(objToken, payload, `children#${i}`);
     // children 返回的是创建后的块对象数组，取 block_id
     const createdIds = (res?.children ?? [])
       .map((c) => (typeof c === "string" ? c : c?.block_id))
@@ -564,6 +606,8 @@ async function ensureGardenSpace(g: GardenState, title: string, dryRun: boolean)
 }
 
 let checkpointState: SyncState | null = null;
+/** 本轮灌正文失败的文档清单，收尾统一报告 */
+const failures: string[] = [];
 
 /** 同步单篇文章 / 单个目录首页；返回节点记录。
  *  remotePool：父节点下远端已有子节点（按标题匹配），本地 state 缺失时优先收养，避免重跑/中断造成重复节点 */
@@ -580,6 +624,26 @@ async function syncOne(
   const body = absMd ? readMd(absMd).body : "";
   const hash = contentHash(body);
   const existing = g.nodes[relKey];
+
+  // 标题对齐（根治「建节点后标题永不更新」）：remotePool 带回了远端子节点标题，
+  // 与本地 frontmatter 标题不一致时直接改文档标题（wiki 节点标题跟随文档标题）。
+  // 必须在 hash 早退之前做，否则内容未变时旧标题永远修不过来。
+  if (existing && remotePool && !opts.dryRun) {
+    for (const [remoteTitle, nodes] of remotePool) {
+      if (!nodes.some((n) => n.nodeToken === existing.nodeToken)) continue;
+      if (remoteTitle !== title) {
+        try {
+          await feishuUpdateDocTitle(existing.objToken, title, prisma, config);
+          console.log(`  ✎ ${relKey} 标题: ${remoteTitle} -> ${title}`);
+        } catch (e) {
+          // 改标题失败不阻塞正文同步
+          console.warn(`  ! ${relKey} 改标题失败: ${e instanceof Error ? e.message : String(e)}`.slice(0, 140));
+        }
+      }
+      break;
+    }
+  }
+
   if (existing && existing.hash === hash && !opts.full) return existing;
 
   if (opts.dryRun) {
@@ -617,7 +681,11 @@ async function syncOne(
     if (checkpointState) saveState(checkpointState);
     return g.nodes[relKey];
   } catch (e) {
-    throw new Error(`灌正文失败 ${relKey}（objToken=${objToken}）: ${e instanceof Error ? e.message : String(e)}`);
+    // 失败隔离：单篇毒文档不得拖死整轮长跑；不落盘 → 下轮按 hash 差异自动重灌
+    const msg = e instanceof Error ? e.message : String(e);
+    failures.push(`${relKey}: ${msg.slice(0, 120)}`);
+    console.error(`  ✗ ${relKey}: ${msg.slice(0, 120)}（跳过，下轮自动重试）`);
+    return { nodeToken, objToken, hash: "" };
   }
 }
 
@@ -798,6 +866,10 @@ try {
     for (const [id, g] of Object.entries(state.gardens)) {
       console.log(`  ${id}: space=${g.spaceId} nodes=${Object.keys(g.nodes).length}`);
     }
+  }
+  if (failures.length) {
+    console.log(`\n失败 ${failures.length} 篇（未落盘，下轮自动重试）:`);
+    for (const f of failures) console.log(`  - ${f}`);
   }
 } catch (e) {
   console.error(e instanceof Error ? e.message : e);

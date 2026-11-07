@@ -239,7 +239,7 @@ API docs Chat Completion API
 API 文档 Chat Completion API
 
 > **拆开:** 「低推理模式以降低消耗」 是部署前训练档, 还是调用时可切换的推理深度?
-> 原文写 「支持切换低推理模式以降低消耗」, 落点是可切换与降消耗, 没有写训练课表, 也没有写 TestingTime 预算或采样次数. 能核对的只有产品开关语义; 不要把它读成部署前 scaling, 也不要擅自写成 TestingTime 加算力.
+> 原文写 「支持切换低推理模式以降低消耗」, 落点是可切换与降消耗, 没有写训练课表, 也没有写 TestingTime 预算或采样次数. 能核实的只有产品开关语义: 它既不是部署前 scaling, 也不是 TestingTime 加算力.
 
 **Realtime speech**
 

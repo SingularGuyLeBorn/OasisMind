@@ -8,7 +8,7 @@ excerpt: "Qwen3.8-Flash-Next 把残差加宽到 4 条分支, 读用逐元素 sig
 
 > 相关阅读: [01 HC 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [02 xHC](../02-xHC-Expanded-Hyper-Connections/02-xHC-Expanded-Hyper-Connections.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) · 整机 [Qwen3.8-Flash-Next](../../../../../model-library/03-模型家族/03-qwen/qwen3-8-flash-next/qwen3-8-flash-next-bi.md)
 
-Gated Residual (GR) 出自 Qwen Team 2026-08-26 的技术报告 *On the Design of Qwen3.8-Next Architecture* §2.2, 公式对应报告式 (21)-(37), 表对应 Table 5-6. 它处理的问题是: 残差流加宽成几条分支之后, 每个块该怎样从这些分支里读, 又怎样写回去.
+Gated Residual (GR) 出自 Qwen Team 2026-08-26 的技术报告 *On the Design of Qwen3.8-Next Architecture* §2.2, 公式对应报告式 (21)-(37), 表对应 Table 5-6. 它处理的问题: 残差流加宽成几条分支之后, 每个块该怎样从这些分支里读, 又怎样写回去.
 
 ## 1. 问题与已有做法
 
@@ -251,7 +251,7 @@ GR 本身含门, 只有带 GN 一列. Full AttnRes 是该家族最强的设定, 
 
 每个选项都有容易判断错的地方. 稀疏读在预训练 loss 和基准上几乎无损, 后训练后才暴露问题; 数据依赖的读写则相反, loss 只降 0.002, 下游涨近 2 分, 所以只看预训练指标两头都会判断错. 写的粒度细化到逐通道几乎没有收益, 只增加参数. 去掉门做高学习率训练时, 4.3 节的学习率阶梯显示网络靠增大激活离群值完成重缩放, spike 率随学习率增长得比离群值快得多. 加宽本身的代价在访存: 残差状态是单流的 $n_r$ 倍, decode 受访存限制, 要删 $H_{\mathrm{res}}$, 用 FP8 存储并融核, 三者一起才能压住这部分成本.
 
-还有几个名字相近, 但作用位置不同的机制. [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) 的 $G_1$ 门在注意力子层内部, 是 SDPA 输出上的逐头 sigmoid, 残差仍是普通的 $x+F(x)$; Qwen3.8 同时保留了注意力输出门和 GR. [SiTU](../../2.1.1-激活函数/01-SiTU-GLU/01-SiTU-GLU.md) 和 SwiGLU 是 FFN 里的激活, 不涉及残差拓扑. [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) 对历史层输出做注意力, 不维护固定条数的分支, 对照见第 5.1 节. [CSA / HCA](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md) 是压缩注意力, 缩写里的 HC 与 Hyper-Connections 无关.
+还有几个名字相近, 但作用位置不同的机制. [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) 的 $G_1$ 门在注意力子层内部, 是 SDPA 输出上的逐头 sigmoid, 残差仍是普通的 $x+F(x)$; Qwen3.8 同时保留了注意力输出门和 GR. [SiTU](../../2.1.1-激活函数/01-SiTU-GLU/01-SiTU-GLU.md) 和 SwiGLU 是 FFN 里的激活, 不涉及残差拓扑. [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) 对历史层输出做注意力, 不维护固定条数的分支, 对照见第 5.1 节. [CSA / HCA](../../../2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md) 是压缩注意力, 缩写里的 HC 与 Hyper-Connections 无关.
 
 **参考文献**
 

@@ -19,7 +19,7 @@ MiMo-7B 是小米 MiMo 线的第一篇技术报告 (产品站论文墙上日期 
 
 ### 1.1. 问题怎么提出: 先证明底座里有可挖的正解
 
-报告的出发点是一个判断: **RL 能挖到多少, 很大程度上被底座限定.** Yue et al. 2025 的实验显示, 在 $k$ 足够大时, RL 后模型的 pass@k 并不总能超过底座, RL 更多是把底座已经能采到的正解调到更靠前. 小米把这个观察当成选底座的尺子: 单次成功率 Pass@1 低估潜力, 应该看 pass@k 曲线. Fig. 3 显示 MiMo-7B-Base 在多条推理榜的各个 $k$ 上都高于对照, 包括 32B 基线, 差距随 $k$ 增大而拉开, LiveCodeBench 上最明显. 关于 RLVR 的探索边界, 可对照 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md).
+报告的出发点是一个判断: **RL 能挖到多少, 很大程度上被底座限定.** Yue et al. 2025 的实验显示, 在 $k$ 足够大时, RL 后模型的 pass@k 并不总能超过底座, RL 更多是把底座已经能采到的正解调到更靠前. 小米把这个观察当成选底座的尺子: 单次成功率 Pass@1 低估潜力, 应该看 pass@k 曲线. Fig. 3 显示 MiMo-7B-Base 在多条推理榜的各个 $k$ 上都高于对照, 包括 32B 基线, 差距随 $k$ 增大而拉开, LiveCodeBench 上最明显. 关于 RLVR 的探索边界, 可对照 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.9-RLVR的局限性与探索边界/4.5.9-RLVR的局限性与探索边界.md).
 
 有了这把尺子, 成功标准就分成两层. 第一层是 Fig. 3 的 pass@k 包络高于更大底座, 说明值得在 7B 上做大规模 RL. 第二层是 Tab. 4 的 Pass@1 进入 o1-mini 同档, 说明 RL 真把潜力兑现了. 只有第一层, 模型只是好底座; 只有第二层, 涨分可能来自蒸馏轨迹或评测噪声, 很难说明小模型本身可训. Tab. 1 的 Base Pass@1 已经给出信号: BBH 75.2, LiveCodeBench v5 32.9, AIME 2024 32.9. Tab. 4 的正式 RL 版 AIME 2025 55.4 (比 o1-mini 高 4.7), LiveCodeBench v5 57.8, v6 49.3. 开源清单放了 Base, SFT, 从 Base 直接 RL 的 RL-Zero, 以及从 SFT 再 RL 的 RL 四套权重, 别人可以分别复现 「直 RL」 与 「先 SFT 再 RL」 两条线.
 
@@ -69,7 +69,7 @@ $$
 \mathcal{J}(\theta)=\mathbb{E}\Big[\frac{1}{\sum_{i=1}^{G}|o_i|}\sum_{i=1}^{G}\sum_{j=1}^{|o_i|}\min\big(\rho_{i,j}A_{i,j},\ \mathrm{clip}(\rho_{i,j},1-\varepsilon_{\mathrm{low}},1+\varepsilon_{\mathrm{high}})\,A_{i,j}\big)\Big],\qquad A_{i,j}=\frac{r_i-\mathrm{mean}(\{r_k\}_{k=1}^{G})}{\mathrm{std}(\{r_k\}_{k=1}^{G})}.
 $$
 
-$\rho_{i,j}$ 是新旧策略的概率比. 报告把它写成 $\pi_\theta(o_i|q)/\pi_{\theta_{old}}(o_i|q)$, 没带 token 下标, 但它放在对 $j$ 的求和里, 按 token 级比率读才对得上. $A_{i,j}$ 的右边只有 $r_i$, 同一条回答的所有 token 共用一个优势. 归一化分母是整组 token 总数 $\sum_i|o_i|$, 两种分母的差别落在每个 token 的权重上: 原始 GRPO 先在回答内平均再跨回答平均, 回答 $i$ 的每个 token 权重是 $1/(G|o_i|)$; 这里每个 token 都是 $1/\sum_k|o_k|$. 设 $G=2$, 两条回答长 1,000 与 10,000 token, 原始写法下短回答的 token 权重是 1/2000, 长回答是 1/20000, 差 10 倍; 按整组 token 总数归一后都是 1/11000, 长 CoT 里的 token 不再被稀释. DAPO 的写法就是这个分母. GRPO 本身见 [GRPO 单独成篇](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+$\rho_{i,j}$ 是新旧策略的概率比. 报告把它写成 $\pi_\theta(o_i|q)/\pi_{\theta_{old}}(o_i|q)$, 没带 token 下标, 但它放在对 $j$ 的求和里, 按 token 级比率读才对得上. $A_{i,j}$ 的右边只有 $r_i$, 同一条回答的所有 token 共用一个优势. 归一化分母是整组 token 总数 $\sum_i|o_i|$, 两种分母的差别落在每个 token 的权重上: 原始 GRPO 先在回答内平均再跨回答平均, 回答 $i$ 的每个 token 权重是 $1/(G|o_i|)$; 这里每个 token 都是 $1/\sum_k|o_k|$. 设 $G=2$, 两条回答长 1,000 与 10,000 token, 原始写法下短回答的 token 权重是 1/2000, 长回答是 1/20000, 差 10 倍; 按整组 token 总数归一后都是 1/11000, 长 CoT 里的 token 不再被稀释. DAPO 的写法就是这个分母. GRPO 本身见 [GRPO 单独成篇](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 另外两刀也来自社区. 去掉 KL loss, 让策略可以离初始模型更远. **Dynamic Sampling** 滤掉 passrate 为 0 或 1 的 prompt: 组内奖励全相同时, 式 (2) 的分子为零 (分母的标准差也为零), 这组样本不贡献梯度, 滤掉后 batch 里都是有效梯度. **Clip-Higher** 把上界 $\varepsilon_{\mathrm{high}}$ 调大, 下界不动. 优势为正时, 比率超过 $1+\varepsilon_{\mathrm{high}}$ 的 token 取到 clip 那一支, 梯度为零, 等于一步之内要求 $\pi_\theta(o)\le(1+\varepsilon_{\mathrm{high}})\,\pi_{\theta_{old}}(o)$, 能涨的绝对量是 $\varepsilon_{\mathrm{high}}\,\pi_{\theta_{old}}(o)$, 与旧概率成正比: 旧概率 0.9 的 token 与 0.01 的 token 能涨的量差 90 倍. 低概率 token 恰好是探索新解法要抬的那一类, 上界放宽后它们更容易被抬起来, 用来缓解熵坍缩. 报告没给 $\varepsilon_{\mathrm{low}}$ 与 $\varepsilon_{\mathrm{high}}$ 的取值. 这三刀组合在一起是 DAPO 的主体, 小米在 7B 上照搬, 没有另做消融.
 

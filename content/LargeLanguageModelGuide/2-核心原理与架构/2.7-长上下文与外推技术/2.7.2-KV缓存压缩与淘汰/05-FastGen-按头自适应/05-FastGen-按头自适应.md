@@ -39,7 +39,7 @@ FastGen 不研究某一种驱逐策略, 而是组合多种策略, 让每个头�
 
 中间层大量头集中在特殊 token 上, 和 [StreamingLLM](../01-StreamingLLM与Attention-Sink/01-StreamingLLM与Attention-Sink.md) 中的 attention sink 是相近的现象: 句首 token 往往就是特殊 token, 很多头把多余的注意力放在那里. FastGen 的特殊 token 策略可以看作对这类头的极端压缩, 只留 sink, 不留窗口. 区别在于 StreamingLLM 对所有头都保留 sink 加窗口, FastGen 只对确实只看 sink 的头这样做, 其他头另选策略.
 
-Figure 1 还展示了同一层中三个头的注意力构成, 同一层内的头也各不相同. 论文的结论是: 对所有层用同一种 KV cache 不是最优的, 应该检测每个头的结构, 再选择压缩策略.
+Figure 1 还展示了同一层中三个头的注意力构成, 同一层内的头也各不相同. 论文的结论: 对所有层用同一种 KV cache 不是最优的, 应该检测每个头的结构, 再选择压缩策略.
 
 ### 2.2 结构在一个序列内保持稳定
 

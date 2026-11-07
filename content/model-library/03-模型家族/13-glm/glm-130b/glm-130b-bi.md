@@ -988,7 +988,7 @@ Chen Zhu, Ankit Singh Rawat, Manzil Zaheer, Srinadh Bhojanapalli, Daliang Li, Fe
 - C.11 常识推理 44
 - C.12 固定标签数据集: 以自然语言推理为例 44
 - C.13 SuperGLUE 44
-- C.14 思维链提示 45
+- C.14 CoT 提示 45
 - D GLM-130B 的规模与涌现能力 46
 - E 贡献 52 (E.1 准备工作, E.2 模型训练, E.3 训练后工作, E.4 项目管理, E.5 算力赞助, 均在 52 页)
 - F GLM-130B 简史 53
@@ -2413,7 +2413,7 @@ Figure 17: GLM-130B (uni and bi)’s untuned results on SuperGLUE development se
 
 Figure 18: Chain-of-thought prompting can also improve GLM-130B’s performance on reasoning tasks compared to standard prompting.
 
-图 18: 与标准提示相比, 思维链提示也能提升 GLM-130B 在推理任务上的表现.
+图 18: 与标准提示相比, CoT 提示也能提升 GLM-130B 在推理任务上的表现.
 
 (图: 6 组柱, 蓝柱 Standard Prompting, 黄柱 Chain-of-Thoughts. Sports 54.0 / 73.7, LLC 1.0 / 13.4, Coin Flip 84.5 / 95.0, Coin Flip (OOD: 3) 47.9 / 58.6, Reverse List 53.1 / 68.3, Date 15.7 / 27.9.)
 
@@ -2435,11 +2435,11 @@ We also attempted to fine-tune GLM-130B on the SuperGLUE dataset. However, we en
 
 我们也尝试过在 SuperGLUE 数据集上微调 GLM-130B. 但对下游任务做全参数微调时, 我们遇到了在一个 epoch 内就迅速过拟合的问题, 导致验证集上表现很差. 为了解决这个问题, 我们探索了参数高效的微调方法, 它们只调很少的参数, 不容易过拟合. 试了几种方法后, 我们选用 P-Tuning v2 (Liu et al., 2022), 它在 GLM-130B 上取得了和全参数微调相当的结果, 而只需调 0.1% 到 3% 的参数. P-Tuning v2 的实验结果见表 21.
 
-## C.14 CHAIN-OF-THOUGHT PROMPTING 思维链提示
+## C.14 CHAIN-OF-THOUGHT PROMPTING CoT 提示
 
 We evaluate the chain-of-thought prompting performance on **Last letter concatenation** (LLC), **Coin Flip**, **Reverse List**, and two tasks from BIG-bench Srivastava et al. (2022) **Sports** understanding, and **Date** understanding, following the setting in Wei et al. (2022c). The results are shown in Figure 17. We find that chain-of-thought prompting can improve GLM-130B’s performance on symbolic reasoning and commonsense reasoning.
 
-按照 Wei et al. (2022c) 的设置, 我们在 **末字母拼接** (LLC), **抛硬币**, **列表反转** 以及 BIG-bench (Srivastava et al. (2022)) 里的两个任务 **体育** 理解和 **日期** 理解上评测思维链提示的表现. 结果见图 17 (按内容应为图 18). 我们发现思维链提示能提升 GLM-130B 在符号推理和常识推理上的表现.
+按照 Wei et al. (2022c) 的设置, 我们在 **末字母拼接** (LLC), **抛硬币**, **列表反转** 以及 BIG-bench (Srivastava et al. (2022)) 里的两个任务 **体育** 理解和 **日期** 理解上评测 CoT 提示的表现. 结果见图 17 (按内容应为图 18). 我们发现 CoT 提示能提升 GLM-130B 在符号推理和常识推理上的表现.
 
 <!-- page 46 of 56 -->
 

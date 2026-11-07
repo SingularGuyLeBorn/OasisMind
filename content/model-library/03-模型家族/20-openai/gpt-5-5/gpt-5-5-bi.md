@@ -376,7 +376,7 @@ contributing not just code or explanation, but a surprising and useful We use co
 
 Early testers used GPT‑5.5 Pro in ChatGPT less like a one-shot answer engine and more like a research partner: critiquing manuscripts over multiple passes, stress-testing technical arguments, proposing analyses, and working with code, notes, and
 
-早期测试者在 ChatGPT 里用 GPT-5.5 Pro, 不太像用一个一问一答的引擎, 更像找了个研究伙伴: 多轮批改稿件, 对技术论证做压力测试, 提出分析方案, 配合代码, 笔记和... 一起工作 (句子在翻页处断了).
+早期测试者在 ChatGPT 里用 GPT-5.5 Pro, 不太像用一个一问一答的引擎, 更像找了个研究伙伴: 多轮打磨稿件, 对技术论证做压力测试, 提出分析方案, 配合代码, 笔记和... 一起工作 (句子在翻页处断了).
 
 <!-- page 11 of 20 -->
 

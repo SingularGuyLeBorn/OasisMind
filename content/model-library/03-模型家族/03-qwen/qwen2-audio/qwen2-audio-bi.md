@@ -88,7 +88,7 @@ $$
 conditioning on audio representations and previous text sequences $x _ { < t } ,$ where θ and ϕ denote the trainable parameters of the LLM and audio encoder respectively.
 
 > **想:** 式 (1) 写明 θ 与 φ 均可训, 式 (2) 却只优化 $\mathcal{P}_\theta$; DPO 阶段编码器 φ 还动不动?
-> 式 (1) 明确 θ 与 φ 都是 trainable parameters. 式 (2) 的记号停在 $\mathcal{P}_\theta$ / $\mathcal{P}_{\mathrm{ref}}$, 正文未说 DPO 时冻结 Encoder. 严格读: 报告没给出 DPO 阶段的参数子集; 不能从式号单独断定 φ 已锁死.
+> 式 (1) 明确 θ 与 φ 都是 trainable parameters. 式 (2) 的记号停在 $\mathcal{P}_\theta$ / $\mathcal{P}_{\mathrm{ref}}$, 正文未说 DPO 时冻结 Encoder. 严格读: 报告没给出 DPO 阶段的参数子集; 不能从式号单独断定 φ 已冻结.
 
 
 条件是音频表征与此前文本序列 $x_{<t}$; θ 与 ϕ 分别是 LLM 与音频编码器的可训练参数.

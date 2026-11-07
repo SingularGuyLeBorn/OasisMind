@@ -267,7 +267,7 @@ We perform Supervised Fine-Tuning (SFT) at the beginning of both Stage 1 (Expert
 
 **Cold Start SFT** During the cold-start phase, we utilize a small set of supervised fine-tuning (SFT) data with extended Chain-of-Thought (CoT) responses. This approach ensures that each expert model possesses adequate foundational ability prior to the reinforcement learning phase.
 
-**冷启动 SFT** 冷启动阶段使用一小批带长思维链 (CoT) 回答的 SFT 数据. 这样能保证每个专家模型在进入强化学习之前具备足够的基础能力.
+**冷启动 SFT** 冷启动阶段使用一小批带长 CoT 回答的 SFT 数据. 这样能保证每个专家模型在进入强化学习之前具备足够的基础能力.
 
 **Overall SFT** In the Overall SFT stage, we collect millions of samples covering reasoning tasks (math, code, science, etc.), general chat (writing, translation, summarization, chit chat, etc.), agentic tasks (basic tool using, coding ability especially for authentic project development, etc.), and longcontext understanding tasks from the previously trained expert models, and train the base model with a maximum context length of 128K tokens. By distilling from the output of distinct experts, the model learns to apply the most effective long CoT reasoning for each task to arrive at accurate answers. Especially, recognizing that a prolonged thinking process is unnecessary for certain domains that demand quick responses (such as chit chat), we meticulously balanced training data containing full reasoning with data lacking explicit thought processes. This approach allows the model to operate in both the reflective and immediate response modes, thereby creating a hybrid reasoning model. Moreover, we find the following strategy helpful in preparing SFT data to derive optimal performance.
 

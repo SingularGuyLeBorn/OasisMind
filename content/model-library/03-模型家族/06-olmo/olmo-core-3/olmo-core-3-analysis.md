@@ -273,7 +273,7 @@ Adam 下没有统一的指数. 报告把学习率写成 $\eta(B)=\eta_\infty/(1+
 
 §22 只是设计映射, 没有 MoE 后训练的实测. SFT 只改 label 张量和损失分母 (prompt 位置标为 −100), 但被 mask 的位置照样经过 router, dispatch 和专家 GEMM, 在 EP 下照样占用互联带宽, 所以后训练吞吐要按监督 token 重新统计. DPO 一个样本变成 chosen 和 rejected 两条序列, 共享前缀的路由计算会做两次, 参考模型要么常驻要么预先算好 log-prob. RLVR 还需要 rollout 推理, 校验和权重同步, 这些在报告的测量之外; 拓扑无关 checkpoint 可以作为权重传输的基础, 但延迟没测.
 
-§23 Table 39 按四个维度对比同类系统. Megatron-Core 用分布式优化器常驻本地权重, dispatch 作为可选后端, 矩用 BF16, 重叠依赖足够的独立工作并划出专门的 SM; PyTorch FSDP 全重分片时每次前向反向前 gather 权重; DeepSpeed-MoE 结合 ZeRO 与 EP; DeepSeek-V3 和 DeepEP 用 ZeRO-1 保留完整本地权重, 主权重和累积梯度 FP32, AdamW 矩 BF16, 显式分配通信 SM. Olmo-core 3 的组合是常驻本地权重, 固定容量的路由索引式逐行搬运, FP32 主权重和优化器状态为权威, 默认阶段串行. 报告也承认, 现有测量没有把常驻权重和专家放置的作用分开, 不能据此说它在墙钟或显存上普遍优于全重分片 FSDP. 更完整的系统分类见 [6.1.8 MoE 系统与并行](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.1-训练基础设施/6.1.8-MoE系统与并行/6.1.8-MoE系统与并行.md), 容量与负载均衡的通用推导见 [MoE 负载均衡与容量](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.6-MoE/03-MoE负载均衡与容量/03-MoE负载均衡与容量.md).
+§23 Table 39 按四个维度对比同类系统. Megatron-Core 用分布式优化器常驻本地权重, dispatch 作为可选后端, 矩用 BF16, 重叠依赖足够的独立工作并划出专门的 SM; PyTorch FSDP 全重分片时每次前向反向前 gather 权重; DeepSpeed-MoE 结合 ZeRO 与 EP; DeepSeek-V3 和 DeepEP 用 ZeRO-1 保留完整本地权重, 主权重和累积梯度 FP32, AdamW 矩 BF16, 显式分配通信 SM. Olmo-core 3 的组合是常驻本地权重, 固定容量的路由索引式逐行搬运, FP32 主权重和优化器状态为权威, 默认阶段串行. 报告也承认, 现有测量没有把常驻权重和专家放置的作用分开, 不能据此说它在墙钟或显存上普遍优于全重分片 FSDP. 更完整的系统分类见 [6.1.8 MoE 系统与并行](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.1-训练基础设施/6.1.8-MoE系统与并行/6.1.8-MoE系统与并行.md), 容量与负载均衡的通用推导见 [MoE 负载均衡与容量](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.6-MoE/2.6.3-MoE负载均衡与容量/2.6.3-MoE负载均衡与容量.md).
 
 ## 参考文献
 

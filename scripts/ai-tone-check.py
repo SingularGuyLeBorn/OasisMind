@@ -39,9 +39,12 @@ HARD_PATTERNS = {
     "比喻块标签": re.compile(r"精妙类比|通俗比喻|视觉化描述"),
     "术语译名": re.compile(
         r"思维链|混合专家|多令牌预测|多头潜变量注意力|缩放律|"
-        r"测试时|(?<!评)(?<!检)(?<!实)(?<!预)(?<!重)(?<!探)测时"
+        r"测试时|(?<!评)(?<!检)(?<!实)(?<!预)(?<!重)(?<!探)(?<!观)(?<!猜)测时(?!间)"
     ),
-    "修订痕迹": re.compile(r"新增第[一二三四五六七八九十]+部分|^\*\*-\d{2} 修订"),
+    "修订痕迹": re.compile(
+        r"新增第[一二三四五六七八九十]+部分|^\*\*-\d{2} 修订|"
+        r"20\d{2}-\d{2}\s*修订|20\d{2}\s*年\s*\d{1,2}\s*月\s*修订"
+    ),
     "协作口吻": re.compile(
         r"接下来我们|下面我们|我们先来|我们来看|希望这能|如果你愿意|"
         r"读者需要记住|请注意|让我们"
@@ -49,27 +52,41 @@ HARD_PATTERNS = {
 }
 
 SOFT_PATTERNS = {
+    # 机械二分按「同型扎堆降密度」执行: 单文件 ≥3 处才需要改写, 1-2 处是正常技术对照,
+    # 禁止为归零机械替换 (docs/writing-spec.md §3.7)。
     "机械二分": re.compile(
-        r"不是[^。！？\n]{0,60}(?:而是|只是)|并不是[^。！？\n]{0,60}(?:而是|只是)|"
+        r"(?<!是)不是[^。！？\n]{0,60}(?:而是|只是)|并不是[^。！？\n]{0,60}(?:而是|只是)|"
         r"不在于[^。！？\n]{0,60}而在于|并非[^。！？\n]{0,60}而是"
     ),
     "连续否定": re.compile(
-        r"不是[^。！？\n]{0,80}不是|不只是[^。！？\n]{0,80}也不是|"
+        r"(?<!是)不是[^。！？\n]{0,80}(?<!是)不是|不只是[^。！？\n]{0,80}也不是|"
         r"既不是[^。！？\n]{0,80}也不是"
     ),
     "编辑元评论": re.compile(
         r"本文的安排|本章的安排|本节的安排|本库(?:编排|安排|组织|结构)|"
         r"正确的(?:读法|姿势)|读法是|顺带(?:说明|交代|澄清)|"
         r"这里(?:先|再)?(?:只想说|想强调|补一句|交代一句|负责检查)|"
-        r"把[^。！？\n]{0,40}(?:钉在|钉住)|坑同款"
+        r"把[^。！？\n]{0,40}(?:钉在|钉住)|坑同款|"
+        r"阅读[这本这]?(?:些|组|本)?(?:材料|文章|章节|论文|报告|文献)[^。！？\n]{0,10}时[,，]?\s*(?:需要|要|建议)"
     ),
+    # 「作者认为/观察到」是事实纪律要求的论文归因写法, 不收进审稿腔;
+    # 否则复核者会把归因当 AI 味删掉, 方向正好反了。
     "审稿腔": re.compile(
         r"准确地说|严格来说|需要说明的是|需要强调的是|这里需要(?:明确|说明)|"
-        r"为了避免误解|不应被理解为|作者(?:认为|观察)|笔者(?:认为|观察)"
+        r"为了避免误解|不应被理解为|笔者(?:认为|观察)"
     ),
     "讲义路标": re.compile(
+        # 「其次」排除「退而求其次」；「最后」排除位置义(最后一步/轮/行/组/段/层/名/个/项等),
+        # 依据 docs/writing-spec.md: 禁止为归零机械替换位置义用法, 脚本只负责定位。
         r"值得注意的是|需要指出的是|不难发现|显而易见|总而言之|"
-        r"从某种意义上(?:说)?|换句话说|说白了|首先|其次|最后"
+        r"从某种意义上(?:说)?|换句话说|说白了|说穿了|先说结论|首先|(?<!求)其次|"
+        r"最后(?![的一这那]?[零一二三四五六七八九十百千万两几0-9kK]*[步轮行组段层位名个项环块片张篇道回次遍番点处排例%列级维])"
+    ),
+    # lieflat-less-ai-tone 第 2 条: 「一句话总结：」「核心是：」这类提示语冒号是强 AI 信号。
+    # 「结论/要点/核心」要求带「是/为」才命中, 避免误伤推导末尾的「结论: $L=...$」。
+    "提示语冒号": re.compile(
+        r"(?:一句话(?:总结|概括|讲|说)|核心(?:是|为|观点|思想)|要点(?:是|为)|结论(?:是|为)|"
+        r"简单来说|简而言之|概括起来|总结一下|归纳起来)\s*[:：]"
     ),
     "模板动作": re.compile(
         r"本文将|本章将|本节将|接下来(?:讨论|介绍|分析)|"
@@ -84,10 +101,30 @@ SOFT_PATTERNS = {
         r"出现率极高|出现频率(?:上升|下降)"
     ),
     # 「令牌」在认证/安全语境是合法中文(access token), 只提示人工确认语境。
+    # 同行出现授权/凭据/audience 等认证语境词时判定为 access token 用法, 不再提示。
     "译名提示": re.compile(r"令牌"),
 }
 
+# 译名提示的认证语境豁免: 这些词同行时「令牌」= access token, 合法中文。
+TOKEN_AUTH_CONTEXT_RE = re.compile(
+    r"访问令牌|授权|认证|凭据|audience|透传|TLS|令牌校验|撤销令牌|入站令牌|权限|身份缺失|账户接管"
+    r"|过期|失效|刷新"
+)
+
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
+# 链接目标(文件路径)不受措辞规则约束: 目录名可能与禁用译名撞车,
+# 但路径必须指向真实文件, 不能为了措辞改目录名。扫描前剥掉 URL 部分只留链接文字。
+LINK_TARGET_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+# 首页(同名首页或 _garden.md)的小标题必须写内容, 不写元话语 (docs/writing-spec.md §3.5 第 6 条)。
+# 元话语短语必须几乎占满整个标题才命中, 「### 4.3 两条路径怎么选」这类内容标题不受影响;
+# 「的另一种读法」是技术语义, 用 (?<!的) 排除。
+INDEX_META_TITLE_RE = re.compile(
+    r"^#{1,6}\s*(?:\d+(?:\.\d+)*[.、·]?\s*)?[^#\n]{0,24}?"
+    r"(?:(?:怎么|怎样|如何)分工|为什么要先[学读看]|怎么[读学用]这[一几]?[个节篇章本种]?|先看什么|怎么[入下]手|"
+    r"怎么开始|(?<![的阅])读法(?:与边界)?|阅读(?:路线|顺序|指南)|使用[指说]明|导航指南)"
+    r"[。.!！?？]?\s*$"
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +150,8 @@ def iter_markdown(inputs: list[str]) -> list[Path]:
 def scan_file(path: Path) -> list[Finding]:
     findings: list[Finding] = []
     in_fence = False
+    # 同名首页(文件基名与目录名一致)与 _garden.md 承担路线综述, 适用更严的标题规则。
+    is_index = path.name == "_garden.md" or path.stem == path.parent.name
     text = path.read_text(encoding="utf-8")
     for line_no, line in enumerate(text.splitlines(), 1):
         if FENCE_RE.match(line):
@@ -120,15 +159,20 @@ def scan_file(path: Path) -> list[Finding]:
             continue
         if in_fence or line.lstrip().startswith(("http://", "https://")):
             continue
+        prose = LINK_TARGET_RE.sub(r"\1", line)
         for category, pattern in HARD_PATTERNS.items():
-            # 双语论文稿忠实保留原作者的第一人称叙述。
-            if path.name.endswith("-bi.md") and category == "协作口吻":
+            # 双语论文稿与译文(-zh.md)忠实保留原作者的第一人称叙述。
+            if (path.name.endswith("-bi.md") or path.name.endswith("-zh.md")) and category == "协作口吻":
                 continue
-            if pattern.search(line):
+            if pattern.search(prose):
                 findings.append(Finding("HARD", category, path, line_no, line.strip()))
         for category, pattern in SOFT_PATTERNS.items():
-            if pattern.search(line):
+            if pattern.search(prose):
+                if category == "译名提示" and TOKEN_AUTH_CONTEXT_RE.search(prose):
+                    continue
                 findings.append(Finding("SOFT", category, path, line_no, line.strip()))
+        if is_index and INDEX_META_TITLE_RE.match(line.strip()):
+            findings.append(Finding("SOFT", "首页元话语标题", path, line_no, line.strip()))
     return findings
 
 

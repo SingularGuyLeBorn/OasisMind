@@ -6,7 +6,7 @@ excerpt: "mHC 把残差流从 4 条加到 16 条时收益很小, 成本却按 N 
 ---
 # xHC: 残差流从 4 条扩到 16 条
 
-> 相关阅读: [01 Hyper-Connections 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [03 Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [CSA/HCA](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md)
+> 相关阅读: [01 Hyper-Connections 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [03 Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [CSA/HCA](../../../2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md)
 
 xHC 出自 Zhang 等人 2026 的 *xHC: Expanded Hyper-Connections* (arXiv: 2607.14530), 作者来自上海交大与小红书 Dots Studio 等. 它建立在 mHC 之上, 处理的问题是残差流数 $N$ 能不能从 mHC 的 4 条继续加到 16 条.
 

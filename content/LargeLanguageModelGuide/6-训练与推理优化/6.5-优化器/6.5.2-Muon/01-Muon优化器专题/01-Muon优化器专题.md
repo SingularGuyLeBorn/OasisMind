@@ -24,7 +24,7 @@ $$
  \theta_{t+1}^{(i)} = \theta_t^{(i)} - \eta \cdot \frac{\hat{m}_t^{(i)}}{\sqrt{\hat{v}_t^{(i)}} + \epsilon} \tag{1}
 $$
 
-注意上标中的 $(i)$. 这意味着 Adam 对参数的每一个**标量元素**独立地计算更新方向和步长. 它完全忽略了这样一个事实: 在神经网络中, 绝大多数可学习的参数并不是孤立的标量, 而是**具有明确几何结构的矩阵**--全连接层的权重矩阵 $\mathbf{W} \in \mathbb{R}^{d_{out} \times d_{in}}$, 注意力投影矩阵 $\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$, 乃至 MLP 中的门控矩阵.
+注意上标中的 $(i)$. 这意味着 Adam 对参数的每一个**标量元素**独立地计算更新方向和步长. 它完全忽略了这样一个事实: 在神经网络中, 绝大多数可学习的参数是**具有明确几何结构的矩阵**, 而非孤立的标量--全连接层的权重矩阵 $\mathbf{W} \in \mathbb{R}^{d_{out} \times d_{in}}$, 注意力投影矩阵 $\mathbf{W}_Q, \mathbf{W}_K, \mathbf{W}_V$, 乃至 MLP 中的门控矩阵.
 
 当一个梯度矩阵 $\mathbf{G}_t \in \mathbb{R}^{m \times n}$ 被 Adam 处理时, 它会被展开(flatten)成一个长度为 $m \times n$ 的向量, 然后逐元素地除以各自对应的二阶矩平方根. 这种做法在数学上等同于假设参数空间的每个坐标轴都是**正交且独立**的. 然而, 矩阵参数的内在结构告诉这里: 权重矩阵的行与行之间, 列与列之间, 存在着强烈的统计耦合和几何关联. 拍扁成向量之后, 这些耦合在更新规则里没有任何位置.
 
@@ -171,7 +171,7 @@ $$
 
 **SVD 视角下的矩阵符号函数**
 
-在优化器中, 所处理的梯度矩阵 $\mathbf{G}$ 通常不是方阵, 而是矩形矩阵 $\mathbf{G} \in \mathbb{R}^{m \times n}$. 对于矩形矩阵, 需要借助**奇异值分解(SVD)** 来推广符号函数的概念.
+在优化器中, 所处理的梯度矩阵 $\mathbf{G}$ 通常是矩形矩阵, 而非方阵 $\mathbf{G} \in \mathbb{R}^{m \times n}$. 对于矩形矩阵, 需要借助**奇异值分解(SVD)** 来推广符号函数的概念.
 
 任意实矩阵 $\mathbf{G}$ 的(精简)SVD 将其分解为三个因子的乘积:
 
@@ -427,7 +427,7 @@ $$
 
 **等价性: 最近半正交矩阵与谱范数最速下降**
 
-Muon 的更新方向有两种等价的刻画, 都来自 [Bernstein & Newhouse (2024)](https://arxiv.org/abs/2409.20325). 第一种是 3.1.3 节的最近点问题: 所有满足 $\mathbf{Q}^T \mathbf{Q} = \mathbf{I}$ (或 $\mathbf{Q}\mathbf{Q}^T = \mathbf{I}$) 的矩阵构成 Stiefel 流形, $\mathbf{U}\mathbf{V}^T$ 是 $\mathbf{G}$ 在 Frobenius 范数下到这个集合的最近点. 要注意被投影的是**更新量**, 不是权重: 权重 $\mathbf{W}$ 本身不受正交约束, 每一步加上一个 (近似) 半正交的增量后可以落在任何位置. 所以 Muon 不是 Stiefel 流形上的约束优化, 只是更新方向取自这个集合.
+Muon 的更新方向有两种等价的刻画, 都来自 [Bernstein & Newhouse (2024)](https://arxiv.org/abs/2409.20325). 第一种是 3.1.3 节的最近点问题: 所有满足 $\mathbf{Q}^T \mathbf{Q} = \mathbf{I}$ (或 $\mathbf{Q}\mathbf{Q}^T = \mathbf{I}$) 的矩阵构成 Stiefel 流形, $\mathbf{U}\mathbf{V}^T$ 是 $\mathbf{G}$ 在 Frobenius 范数下到这个集合的最近点. 要注意被投影的是**更新量**, 而非权重: 权重 $\mathbf{W}$ 本身不受正交约束, 每一步加上一个 (近似) 半正交的增量后可以落在任何位置. 所以 Muon 并非 Stiefel 流形上的约束优化, 它只是更新方向取自这个集合.
 
 第二种是最速下降. 在线性化损失上加谱范数的二次惩罚, 求 $\arg\min_{\Delta \mathbf{W}} \langle \mathbf{G}, \Delta \mathbf{W}\rangle + \frac{\lambda}{2}\|\Delta \mathbf{W}\|_2^2$, 解是 $\Delta \mathbf{W} = -\frac{\operatorname{tr}\mathbf{\Sigma}}{\lambda}\,\mathbf{U}\mathbf{V}^T$ (Bernstein & Newhouse Proposition 5). 方向就是 $\mathbf{U}\mathbf{V}^T$, 步长 $\operatorname{tr}\mathbf{\Sigma}/\lambda$ 在 Muon 里被一个全局学习率替代. 作为对照, 换成 Frobenius 范数得到普通梯度下降 $-\mathbf{G}/\lambda$, 换成向量 $\ell_\infty$ 范数得到 sign 下降 (Adam 关掉 EMA 后的形式). 这条线索在 [03 篇](../03-Muon优化器-从最速下降的本质出发/03-Muon优化器-从最速下降的本质出发.md) 里展开.
 

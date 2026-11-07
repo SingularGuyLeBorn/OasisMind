@@ -717,7 +717,7 @@ The results are shown in Table 22, where we can draw the following conclusions:
 > 防止 cold start 靠猜或短答混过去; 只留需要更深推理的题, 把上限留给后面 RL.
 
 > **问:** 冷启动样本越少越好, 这不是和普通 SFT 相反吗?
-> 是刻意的. 阶段目标是种推理模式, 不是刷满 Pass@1; 样本与步数少, 以免锁死后续 RL 探索.
+> 是刻意的. 阶段目标是种推理模式, 不是刷满 Pass@1; 样本与步数少, 以免束缚后续 RL 探索.
 
 > **看表:** 70.1 到 85.1 是最终对外分数吗?
 > 这是 Reasoning RL 段内的轨迹. 对外旗舰 thinking 表 11 写 AIME'24 为 85.7, 还经过后续 Fusion/General RL.

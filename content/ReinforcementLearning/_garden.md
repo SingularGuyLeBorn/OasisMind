@@ -61,7 +61,7 @@ DPO, IPO, ORPO, SimPO 与 KTO 改变的是训练信号进入策略的方式. 有
 
 ### 3.2. 与训练课程和模型报告合读
 
-[CS336 第 15 讲](../StanfordCS336/15-第15讲/15-第15讲.md)和[第 16 讲](../StanfordCS336/16-第16讲/16-第16讲.md)给出后训练日程与推理强化学习的课程视角. [DeepSeek](../DeepSeek/_garden.md), [OLMo](../OLMo/_garden.md)和[模型库](../model-library/_garden.md)则记录具体模型采用的方法与训练配置, 可以用来核对共同机制在不同版本中的实际实现.
+[CS336 第 15 讲](../StanfordCS336/1-课程讲义/1.15-第15讲/1.15-第15讲.md)和[第 16 讲](../StanfordCS336/1-课程讲义/1.16-第16讲/1.16-第16讲.md)给出后训练日程与推理强化学习的课程视角. [DeepSeek](../DeepSeek/_garden.md), [OLMo](../OLMo/_garden.md)和[模型库](../model-library/_garden.md)则记录具体模型采用的方法与训练配置, 可以用来核对共同机制在不同版本中的实际实现.
 
 读完四章后, 面对一个新算法, 应能把它放进已有坐标: 它改变了数据分布, 奖励, advantage, surrogate objective 还是约束; 它减少了哪个组件, 又把误差转移到了哪里. 当这些问题能够独立回答时, 新缩写就不会重新把整条路线打散.
 

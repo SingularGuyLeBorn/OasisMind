@@ -8,7 +8,7 @@ excerpt: "MoE 的专家参数放不进一张卡, 专家固定在卡上以后, �
 
 一个 MoE 层的路由专家参数是 $N\cdot3dH$: $N$ 个专家, 每个专家是门控 FFN 的三个矩阵, 模型宽度 $d$, 专家中间维 $H$. DeepSeek-V3 每层 256 个路由专家, $d=7168$, $H=2048$, 一层路由专家约 $256\times3\times7168\times2048\approx1.13\times10^{10}$ 个参数, BF16 下约 22.5 GB. V3 共 61 层, 前三层是稠密 FFN, 其余 58 层是 MoE 层, 合计远超单卡显存. 专家必须分到多张卡上, 这就是专家并行 (EP).
 
-路由器, 共享专家和负载均衡的公式在 [2.6 MoE](../../../../2-核心原理与架构/2.6-MoE/2.6-MoE.md) 与 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/01-DeepSeek-MoE/01-DeepSeek-MoE.md). 下面看的是路由结果确定之后, token 怎么在卡之间移动, 移动的字节数是多少, 以及各个系统怎样把这段通信藏进计算. 推理部署放在 [02](../02-MoE推理部署/02-MoE推理部署.md), 专家 GEMM 的 kernel 放在 [03](../03-MoE专家计算/03-MoE专家计算.md).
+路由器, 共享专家和负载均衡的公式在 [2.6 MoE](../../../../2-核心原理与架构/2.6-MoE/2.6-MoE.md) 与 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/2.6.1-DeepSeek-MoE/2.6.1-DeepSeek-MoE.md). 下面看的是路由结果确定之后, token 怎么在卡之间移动, 移动的字节数是多少, 以及各个系统怎样把这段通信藏进计算. 推理部署放在 [02](../02-MoE推理部署/02-MoE推理部署.md), 专家 GEMM 的 kernel 放在 [03](../03-MoE专家计算/03-MoE专家计算.md).
 
 ## 1. 专家并行的数据流与通信量
 
@@ -20,7 +20,7 @@ $$
 V_{\mathrm{dispatch}}=t\, k\, d\, b\cdot\frac{R-1}{R} \tag{1}
 $$
 
-字节, 其中 $b$ 是每个元素的字节数, $(R-1)/R$ 是目标专家不在本卡的比例. combine 把专家输出送回源卡, 数据量相同, 方向相反. 式 (1) 与专家数 $N$ 无关, 与 $k$ 和 $d$ 成正比. 专家权重始终留在自己的卡上, 不出现在式 (1) 里; EP 的集合通信搬的是激活. [LatentMoE](../../../../2-核心原理与架构/2.6-MoE/04-Stable-LatentMoE与Quantile-Balancing/04-Stable-LatentMoE与Quantile-Balancing.md) 把路由专家放进宽度 $\ell<d$ 的潜空间, 改的就是式 (1) 里的 $d$.
+字节, 其中 $b$ 是每个元素的字节数, $(R-1)/R$ 是目标专家不在本卡的比例. combine 把专家输出送回源卡, 数据量相同, 方向相反. 式 (1) 与专家数 $N$ 无关, 与 $k$ 和 $d$ 成正比. 专家权重始终留在自己的卡上, 不出现在式 (1) 里; EP 的集合通信搬的是激活. [LatentMoE](../../../../2-核心原理与架构/2.6-MoE/2.6.4-Stable-LatentMoE与Quantile-Balancing/2.6.4-Stable-LatentMoE与Quantile-Balancing.md) 把路由专家放进宽度 $\ell<d$ 的潜空间, 改的就是式 (1) 里的 $d$.
 
 代入 V3 的数字: $k=8$, $d=7168$. 每 token 每层前向的路由专家计算为 $8\times2\times3\times7168\times2048\approx7.05\times10^8$ FLOPs. dispatch 以 FP8 发送, 8 个副本共 $8\times7168=57344$ 字节; combine 以 BF16 返回, 共 114688 字节. 两者相比, 每字节通信对应约 4100 FLOPs 的专家计算. V3 报告的估计是, 跨节点专家并行让训练中的计算与通信之比约为 1: 1, 不做重叠时通信会占去一半时间. 第 3 节的 DualPipe 和第 4 节的通信 kernel 都是围绕这个比例设计的.
 
@@ -74,7 +74,7 @@ AllReduce 可以写成 $\mathrm{AllReduce}(x)=\mathrm{AllGather}(\mathrm{ReduceS
 
 ### 2.1 GShard 与 Switch
 
-GShard ([Lepikhin et al., 2020](https://arxiv.org/abs/2006.16668)) 在 Transformer 中每隔一个 FFN 换成 MoE 层. 专家沿设备切分, 每个设备持有一部分专家, 其余层在设备间复制; 注意力沿 batch 维切分. MoE 层前后用 AllToAll 在「按 batch 切」与「按专家切」两种分片之间转换. 用户只给少量张量写分片标注, SPMD 分区器生成每个设备上的程序, 编译时间与设备数无关. 论文在 2048 个 TPU v3 核上用 4 天训练了 600B 参数的多语言翻译模型, 合计 22 TPU 核年, 权重与激活都用 float32. GShard 的容量分组见 [2.6 MoE 负载均衡与容量](../../../../2-核心原理与架构/2.6-MoE/03-MoE负载均衡与容量/03-MoE负载均衡与容量.md).
+GShard ([Lepikhin et al., 2020](https://arxiv.org/abs/2006.16668)) 在 Transformer 中每隔一个 FFN 换成 MoE 层. 专家沿设备切分, 每个设备持有一部分专家, 其余层在设备间复制; 注意力沿 batch 维切分. MoE 层前后用 AllToAll 在「按 batch 切」与「按专家切」两种分片之间转换. 用户只给少量张量写分片标注, SPMD 分区器生成每个设备上的程序, 编译时间与设备数无关. 论文在 2048 个 TPU v3 核上用 4 天训练了 600B 参数的多语言翻译模型, 合计 22 TPU 核年, 权重与激活都用 float32. GShard 的容量分组见 [2.6 MoE 负载均衡与容量](../../../../2-核心原理与架构/2.6-MoE/2.6.3-MoE负载均衡与容量/2.6.3-MoE负载均衡与容量.md).
 
 Switch Transformer ([Fedus et al., 2021](https://arxiv.org/abs/2101.03961)) 在 Mesh-TensorFlow 上组合数据, 模型与专家三种并行. 论文第 5 节用 $n$ 个核的网格说明各自切什么: 纯数据并行时每个核持有完整权重, 只切 batch, 只有梯度汇总需要通信; 纯模型并行时每个核持有 FFN 中间维的一段, 所有核处理同一批 token, 每层前后都要通信; 专家并行时每个核持有不同的专家, token 按路由在核之间交换. 三者可以叠加, 例如在数据并行的维度上同时切专家, 在模型并行的维度上再切单个专家的中间维. Switch-XXL (395B 参数, 64 个专家) 同时用三种; Switch-C (1571B 参数, 2048 个专家) 只用专家并行. 专家数足够多时, 每个设备放一个或几个专家, 单个专家的矩阵不必再切, TP 的每层 AllReduce 也就省掉了.
 
@@ -90,7 +90,7 @@ DeepSeek-V3 的两级 dispatch (第 3.3 节) 方向相反: 先跨节点经 IB �
 
 ### 3.1 V2: 设备受限路由与共享专家重叠
 
-DeepSeek-V2 ([DeepSeek-AI, 2024](https://arxiv.org/abs/2405.04434)) 在 H800 集群上用 16 路 zero-bubble 流水并行, 8 路专家并行和 ZeRO-1 数据并行. 激活参数只有 21B, 部分算子在反向时重算以节省激活显存, 因此不需要张量并行, 省去 TP 的通信. 每层的路由专家均匀放在 8 个设备上 ($D=8$), 设备受限路由让每个 token 最多发往 3 个设备 ($M=3$), 对应的设备级与通信级均衡损失见 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/01-DeepSeek-MoE/01-DeepSeek-MoE.md). 设备受限路由缩小的是 All-to-All 的目的集合, 不改 Top-$k$ 的可导性.
+DeepSeek-V2 ([DeepSeek-AI, 2024](https://arxiv.org/abs/2405.04434)) 在 H800 集群上用 16 路 zero-bubble 流水并行, 8 路专家并行和 ZeRO-1 数据并行. 激活参数只有 21B, 部分算子在反向时重算以节省激活显存, 因此不需要张量并行, 省去 TP 的通信. 每层的路由专家均匀放在 8 个设备上 ($D=8$), 设备受限路由让每个 token 最多发往 3 个设备 ($M=3$), 对应的设备级与通信级均衡损失见 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/2.6.1-DeepSeek-MoE/2.6.1-DeepSeek-MoE.md). 设备受限路由缩小的是 All-to-All 的目的集合, 不改 Top-$k$ 的可导性.
 
 V2 的另一处系统设计是把共享专家的计算与专家并行的 All-to-All 重叠. 共享专家处理本卡所有 token, 不依赖 dispatch 的结果, 可以在 token 在网络上传输时先算; 路由专家必须等 dispatch 完成. 共享专家越大, 能掩盖的通信越多. V2 还为通信, 路由算法和跨专家的融合线性计算写了专用 CUDA kernel. K3 推理侧把共享专家 GEMM 放在单独 stream 上与其他 kernel 重叠, 思路相同.
 

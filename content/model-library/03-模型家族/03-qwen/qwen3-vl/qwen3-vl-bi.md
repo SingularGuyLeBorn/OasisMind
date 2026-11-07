@@ -607,7 +607,7 @@ Beyond its strong performance on established benchmarks, we have also made subst
 
 ### 5.5 2D and 3D Grounding 二维与三维 Grounding
 
-> **确认:** ODinW-13 把置信度钉成 1.0, 还能和检测专模比 mAP 吗?
+> **确认:** ODinW-13 把置信度设为 1.0, 还能和检测专模比 mAP 吗?
 > §5.5 原句设定 confidence scores to 1.0, 并把全部类别同时放进 prompt, 目的是与开放集检测专模可比. 这是评测协议, 不是训练时废除置信度.
 
 

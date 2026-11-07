@@ -36,7 +36,7 @@ excerpt: "打印时页面左下角一直叠着 axeptio 的 cookie 弹窗, 每页
 
 ## 2. 名字里的 12B, 总参数, 激活参数
 
-名字里的 12B 在全文只出现一次, 就是开头 「a 12B model built in collaboration with NVIDIA」. 总参数: 本页未印. 激活参数: 本页未印. 页面也没印层数, 隐藏维度, 注意力头数, FFN 宽度, 词表大小, 所以无法从本页自己推一个参数量出来. 同目录的 Mistral 7B 解读里有 7B 的规格表, 那是另一个模型的数, 本文不搬.
+名字里的 12B 在全文只出现一次, 就是开头 「a 12B model built in collaboration with NVIDIA」. 总参数: 本页未印. 激活参数: 本页未印. 页面也没印层数, 隐藏维度, 注意力头数, FFN 宽度, 词表大小, 所以无法从本页自己推一个参数量出来. 同目录的 Mistral 7B 解读里有 7B 的规格表, 那是另一个模型的数, 不能套用.
 
 页面对架构只有两句定性描述: 「relies on standard architecture」 和 「a drop-in replacement in any system using Mistral 7B」. 「standard」 指什么, 页面没展开; 是不是稠密模型, 用什么注意力, 用什么位置编码, 都没写. 这意味着 「12B」 在本页只能当作名字里的量级标签来读, 不能拿它去算显存或 FLOPs.
 
@@ -101,7 +101,7 @@ excerpt: "打印时页面左下角一直叠着 axeptio 的 cookie 弹窗, 每页
 
 「trained with quantisation awareness, enabling FP8 inference without any performance loss」 是全文唯一和量化有关的句子. 没有 FP8 和高精度的对照分数, 没说量化了权重还是连激活一起, 也没说 「无损」 是在哪些基准上测的. FP8 相对 16 位格式能把权重存储减半, 这是格式本身的性质, 但 NeMo 的权重总量本页没印, 所以具体省多少也算不出. 相关背景见本库 [量化](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.3-模型压缩/6.3.1-量化/6.3.1-量化.md) 和 [FP8 混合精度训练详解](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.1-训练基础设施/6.1.2-混合精度训练/02-FP8混合精度训练详解/02-FP8混合精度训练详解.md).
 
-「drop-in replacement」 和 Tekken 之间有张力. 换了 tokenizer, 同一段输入的 token 序列就变了, 旧系统里任何按 token 写死的逻辑 (截断长度, 计费, 缓存) 都要跟着改. 页面没说 「drop-in」 覆盖到哪一层, 更稳妥的理解是: 推理框架和调用方式不用改, tokenizer 要连模型一起换.
+「drop-in replacement」 和 Tekken 之间有张力. 换了 tokenizer, 同一段输入的 token 序列就变了, 旧系统里任何按 token 硬编码的逻辑 (截断长度, 计费, 缓存) 都要跟着改. 页面没说 「drop-in」 覆盖到哪一层, 更稳妥的理解是: 推理框架和调用方式不用改, tokenizer 要连模型一起换.
 
 ## 8. 谱系: 这页自己交代的上下游
 
@@ -126,4 +126,4 @@ Mistral 7B 自己的规格和评测见同目录 [Mistral 7B 解读](../mistral-7
 
 这些问题里, 1, 2, 6 三条的根子都是 cookie 弹窗遮住了行名和图例, 换一份没有弹窗的截图, 可能就对上了. 3, 4, 5 三条出在博文措辞本身, 和遮挡无关: 正文用 「效率高 x%」 描述压缩率, 读者自然会换算成 token 少 x%, 两者差了一截.
 
-第 7 条要单独说一句. 这页能给的只是名字里的 12B; 总参数和激活参数都要到模型卡或权重文件里去读, 本文不从别的模型推算.
+第 7 条要单独说一句. 这页能给的只是名字里的 12B; 总参数和激活参数都要到模型卡或权重文件里去读, 不能从别的模型推算.

@@ -61,7 +61,7 @@ Seed-Thinking-Verifier 的推理分两步. 先把 n = 1 和 n = 2 代进闭式, 
 
 ### 4.2. RL 算法: 把 VAPO 和 DAPO 的零件装进同一个 PPO
 
-第 4.2 节的框架同时吃三类数据: 验证器打分的, 奖励模型打分的, 以及两者分数合并的. 算法零件来自团队的两篇前作. VAPO 走 actor-critic 路线, 保留价值模型; DAPO 走无 critic 的策略梯度路线, 可以看成对 GRPO 的一组修补. Seed1.5-Thinking 实际用的是带价值模型的 PPO, 再把 DAPO 的几个零件装进去. 零件清单如下. **Value-Pretraining**: 用固定策略 (如 π_sft) 采样, 以蒙特卡洛回报训练价值模型, 让价值模型在 RL 开始前就和 SFT 策略对齐, 作者说这对保住 CoT 模式很关键. **Decoupled-GAE**: 价值侧 λ_value = 1.0, 无偏更新; 策略侧 λ_policy 例如 0.95, 自己平衡偏差和方差. **Length-adaptive GAE**: $\lambda_{\text{policy}} = 1 - \frac{1}{\alpha l}$, $l$ 是回答长度, $\alpha$ 是超参数. PPO 本身见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md), GRPO 见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+第 4.2 节的框架同时吃三类数据: 验证器打分的, 奖励模型打分的, 以及两者分数合并的. 算法零件来自团队的两篇前作. VAPO 走 actor-critic 路线, 保留价值模型; DAPO 走无 critic 的策略梯度路线, 可以看成对 GRPO 的一组修补. Seed1.5-Thinking 实际用的是带价值模型的 PPO, 再把 DAPO 的几个零件装进去. 零件清单如下. **Value-Pretraining**: 用固定策略 (如 π_sft) 采样, 以蒙特卡洛回报训练价值模型, 让价值模型在 RL 开始前就和 SFT 策略对齐, 作者说这对保住 CoT 模式很关键. **Decoupled-GAE**: 价值侧 λ_value = 1.0, 无偏更新; 策略侧 λ_policy 例如 0.95, 自己平衡偏差和方差. **Length-adaptive GAE**: $\lambda_{\text{policy}} = 1 - \frac{1}{\alpha l}$, $l$ 是回答长度, $\alpha$ 是超参数. PPO 本身见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md), GRPO 见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 后两条要把 GAE 写开才看得清. 记第 $t$ 个 token 处的 TD 误差为 $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$, GAE 是这些误差的指数加权和:
 
@@ -75,7 +75,7 @@ $$\Big(1-\frac{1}{\alpha l}\Big)^{l-1}\approx e^{-1/\alpha},$$
 
 DAPO 带来的零件有三个. **Clip-Higher** 把 PPO 的 clip 拆成 ε_low 和 ε_high (式 1), 调大上界给低概率 token 更多上升空间, 防止熵塌缩; DAPO 和 VAPO 原论文都取 ε_low = 0.2, ε_high = 0.28, 本页没印取值. **Dynamic Sampling** 把批内准确率为 0 或 1 的 prompt 过滤掉, 因为它们的组内优势为零, 没有梯度. **Token-level Loss** 把损失定义在所有 token 上而不是整段回答上, 长回答里每个 token 的贡献不再被稀释. 另加 **Positive Example LM Loss** (式 2): 在 PPO 损失上加 μ 倍正样本的 NLL, 相当于对答对的回答再做一次 SFT; VAPO 原论文里这项权重是 0.1, 本页的 μ 没给. 社区讲 DAPO 时常把它概括为 「GRPO 去掉 KL, 再加四个工程补丁」, 讲 VAPO 时强调 「价值模型在长 CoT 下仍然有用, 前提是先预训练好它」. Seed1.5-Thinking 等于两边都要了.
 
-零件之外还有一个数据层面的调度: **Online Data Distribution Adaptation**. 多领域数据混训时, 难度差异, reward hacking 风险等会让各领域互相干扰, 作者把 RL 期间固定的 prompt 分布改成随模型需要自适应变化的分布. 具体怎么调, 每轮比例多少, 页上没有. 表 4 给了算法对比: Qwen-32B 稠密模型上 DAPO 50% 对 VAPO 60%, Seed-150B-MoE 上 73% 对 79%, 表注写明 150B 只跑了有限步且只用于消融. 作者据此说算法排序在不同规模, 不同架构间一致, 32B 稠密模型可以当算法搜索的代理. **排序一致只保证谁高, 不保证高多少**, 32B 上差 10 点, 150B 上差 6 点. RLVR 的一般局限见 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md).
+零件之外还有一个数据层面的调度: **Online Data Distribution Adaptation**. 多领域数据混训时, 难度差异, reward hacking 风险等会让各领域互相干扰, 作者把 RL 期间固定的 prompt 分布改成随模型需要自适应变化的分布. 具体怎么调, 每轮比例多少, 页上没有. 表 4 给了算法对比: Qwen-32B 稠密模型上 DAPO 50% 对 VAPO 60%, Seed-150B-MoE 上 73% 对 79%, 表注写明 150B 只跑了有限步且只用于消融. 作者据此说算法排序在不同规模, 不同架构间一致, 32B 稠密模型可以当算法搜索的代理. **排序一致只保证谁高, 不保证高多少**, 32B 上差 10 点, 150B 上差 6 点. RLVR 的一般局限见 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.9-RLVR的局限性与探索边界/4.5.9-RLVR的局限性与探索边界.md).
 
 ### 4.3. 零件为什么这样配: 几组数值示意
 

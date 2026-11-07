@@ -944,7 +944,7 @@ Sun 等. 研究先验知识对高难度中文机器阅读理解的作用 (C3). T
 
 Suzgun, M., Scales, N., Schärli, N., Gehrmann, S., Tay, Y., Chung, H. W., Chowdhery, A., Le, Q. V., Chi, E. H., Zhou, D., et al. Challenging big-bench tasks and whether chain-of-thought can solve them. arXiv preprint arXiv:2210.09261, 2022.
 
-Suzgun 等. BIG-Bench 难题与思维链能否解决它们 (BBH). arXiv 预印本, 2022.
+Suzgun 等. BIG-Bench 难题与 CoT 能否解决它们 (BBH). arXiv 预印本, 2022.
 
 Talmor, A., Herzig, J., Lourie, N., and Berant, J. CommonsenseQA: A question answering challenge targeting commonsense knowledge. In Proceedings of NAACL, 2019.
 

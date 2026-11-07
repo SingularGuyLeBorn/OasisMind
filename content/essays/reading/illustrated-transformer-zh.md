@@ -39,7 +39,7 @@ Transformer 是在论文 [Attention is All You Need](https://arxiv.org/abs/1706.
 
 **(图 Image 5:encoder 的两个子层--自注意力层 + 前馈神经网络)**
 
-encoder 的输入首先经过一个**自注意力层(self-attention layer)**--这个层帮助 encoder 在编码某个特定词时,查看输入句子中的其他词.我们稍后会更仔细地看自注意力.
+encoder 的输入先经过一个**自注意力层(self-attention layer)**--这个层帮助 encoder 在编码某个特定词时,查看输入句子中的其他词.我们稍后会更仔细地看自注意力.
 
 自注意力层的输出被送入**前馈神经网络**.完全相同的前馈网络独立地应用于每个位置.
 
@@ -51,7 +51,7 @@ decoder 也有这两个层,但在它们之间还有一个**注意力层**,帮助
 
 现在我们已经看到了模型的主要组件,让我们看看各个向量/张量是如何在这些组件之间流动,把一个已训练模型的输入变成输出的.
 
-与一般 NLP 应用一样,我们首先用[嵌入算法](https://medium.com/deeper-learning/glossary-of-deep-learning-word-embedding-f90c3cec34ca)把每个输入词变成向量.
+与一般 NLP 应用一样,我们先用[嵌入算法](https://medium.com/deeper-learning/glossary-of-deep-learning-word-embedding-f90c3cec34ca)把每个输入词变成向量.
 
 **(图 Image 7:每个词被嵌入为 512 维向量)**
 
@@ -95,7 +95,7 @@ decoder 也有这两个层,但在它们之间还有一个**注意力层**,帮助
 
 ### 自注意力详解(Self-Attention in Detail)
 
-让我们先看看如何用向量计算自注意力,然后再看它实际是如何用矩阵实现的.
+先用向量把自注意力算一遍,再看它实际是如何用矩阵实现的.
 
 计算自注意力的**第一步**,是从每个 encoder 的输入向量(这里即每个词的嵌入)创建三个向量.也就是说,对每个词,我们创建一个 **Query 向量**,一个 **Key 向量**和一个 **Value 向量**.这些向量是通过把嵌入乘以三个我们训练过程中学到的矩阵得到的.
 
@@ -133,7 +133,7 @@ decoder 也有这两个层,但在它们之间还有一个**注意力层**,帮助
 
 **(图 Image 15:X 矩阵的每一行对应输入句子中的一个词;注意嵌入向量(512)与 q/k/v 向量(64)的大小差异)**
 
-**最后**,既然我们在处理矩阵,我们可以把第二步到第六步压缩成一个公式来计算自注意力层的输出:
+**合并公式**: 既然我们在处理矩阵,我们可以把第二步到第六步压缩成一个公式来计算自注意力层的输出:
 
 $$
 \mathrm{Attention}(Q,K,V) = \mathrm{softmax}\left(\frac{QK^{T}}{\sqrt{d_k}}\right)V
