@@ -6,57 +6,57 @@ tags: ["Sparse Attention", "Long Context", "Efficient Attention"]
 ---
 # Sparse Attention · 稀疏注意力机制
 
-第一次算 MHA 的计算量和 KV 读取量, 我真的不太敢相信: **Prompt 从 4K 拉到 128K, 长度只多 32 倍, 完整分数配对却多了 1024 倍. ** 2017 年的 Transformer 让每层每个 head 都拿自己的 Q, K, V, 当前 query 与所有历史 key 做点积, 再用 softmax 权重加权所有 value. Decode 虽然每步只有一个新 query, 却要把每层历史 K/V 再读一遍.
+第一次算 MHA 的计算量和 KV 读取量, 我真的不太敢相信: **Prompt 从 4K 拉到 128K, 长度只多 32 倍, 完整分数配对却多了 1024 倍.** 2017 年的 Transformer 让每层每个 head 都拿自己的 Q, K, V, 当前 query 与所有历史 key 做点积, 再用 softmax 权重加权所有 value. Decode 虽然每步只有一个新 query, 却要把每层历史 K/V 再读一遍.
 
-后面近十年的主线, 其实一直在追问四件事: **这一层的 Q 从哪来, K/V 是谁算的, Prompt 在 Prefill 到底走哪些层, Decode 时显存到底读了哪几份状态. ** 「复用」「压缩」「线性」「稀疏」这些词如果不能落到张量生产者, 消费者和生命周期上, 就还没解释清楚.
+后面近十年的主线, 其实一直在追问四件事: **这一层的 Q 从哪来, K/V 是谁算的, Prompt 在 Prefill 到底走哪些层, Decode 时显存到底读了哪几份状态.** 「复用」「压缩」「线性」「稀疏」这些词如果不能落到张量生产者, 消费者和生命周期上, 就还没解释清楚.
 
 ## 一条从少存 KV 到少跑 Prompt 的时间线
 
-### 2017–2023: 先别让每个 head 都存一份
+### 2017–2023 先别让每个 head 都存一份
 
-[Transformer](https://arxiv.org/abs/1706.03762) 的 MHA 是起点: 第 $l$ 层输入 $H_l$ 来自上一层残差流, 本层分别计算 $Q_l=H_lW_Q^l$, $K_l=H_lW_K^l$, $V_l=H_lW_V^l$. 每层都生产自己的 KV, 每个 KV head 都留一份历史. 好处是表达最自由, 代价是 KV cache 随层数, KV head 数和上下文长度一起增长.
+[Transformer](https://arxiv.org/abs/1706.03762) 的 MHA 是起点: 第 $l$ 层输入 $H_{l}$ 来自上一层残差流, 本层分别计算 $Q_{l}=H_{l}W_{Q}^{l}$, $K_{l}=H_{l}W_{K}^{l}$, $V_{l}=H_{l}W_{V}^{l}$. 每层都生产自己的 KV, 每个 KV head 都留一份历史. 好处是表达最自由, 代价是 KV cache 随层数, KV head 数和上下文长度一起增长.
 
 2019 年 11 月提交的 [MQA](https://arxiv.org/abs/1911.02150) 没有删 token, 而是让所有 query heads 共用一个 KV head. 数据流仍是「本层 hidden state 投影出 Q/K/V」, 只是 K/V 不再按 query head 复制. 它省的是 Decode 每步要读的 KV 字节, 代价是所有 heads 从同一份 K/V 取信息. 2023 年 5 月的 [GQA](https://arxiv.org/abs/2305.13245) 把这条线调到中间: 若干 query heads 共用一组 KV heads, cache 和带宽介于 MHA 与 MQA 之间.
 
 另一拨人直接问: 历史一定要逐 token 留着吗? 2020 年 6 月的 [Linear Transformer](https://arxiv.org/abs/2006.16236) 用核特征映射和乘法结合律, 把历史压进可递推状态. 新 query 不再扫描全部 token KV, 而是读固定大小状态. 它把长度轴上的读取砍掉了, 代价也很明确: 状态是有容量上限的压缩, 不能像 softmax attention 那样随时精确回看任意旧 token. 后来 gated linear attention, DeltaNet 一类工作继续研究怎么写入, 遗忘和纠错; 混合模型则干脆穿插 softmax 层, 让有限状态负责大多数位置, 完整 attention 负责精确检索.
 
-### 2024: MLA 先把「每个 token 存什么」压下去
+### 2024 MLA 先把「每个 token 存什么」压下去
 
-2024 年 5 月的 [DeepSeek-V2](https://arxiv.org/abs/2405.04434) 提出 MLA. 它没有直接删历史 token, 而是把本来要缓存的高维 K/V 压成每个 token 的低维 latent, 再在计算时吸收或恢复投影. 和 MQA/GQA 沿 head 轴共享不同, MLA主要沿表示维度压缩; 和线性attention把整段历史揉成固定状态也不同, MLA仍给每个历史 token 留一个latent, 所以精确token寻址还在, cache仍随长度线性增长.
+2024 年 5 月的 [DeepSeek-V2](https://arxiv.org/abs/2405.04434) 提出 MLA. 它没有直接删历史 token, 而是把本来要缓存的高维 K/V 压成每个 token 的低维 latent, 再在计算时吸收或恢复投影. 和 MQA/GQA 沿 head 轴共享不同, MLA 主要沿表示维度压缩; 和线性 attention 把整段历史揉成固定状态也不同, MLA 仍给每个历史 token 留一个 latent, 所以精确 token 寻址还在, cache 仍随长度线性增长.
 
 这一步很关键, 后面的稀疏选择不必在最宽的原始 K/V 上做, 但它也没解决「百万 token 每层都扫一遍」这个问题. 省的是每 token, 每层存多少字节, 不是每个 query 要看多少历史位置.
 
-### 2025: 不只是压表示, 开始认真决定「看哪些块, 哪些 token」
+### 2025 不只是压表示, 开始认真决定「看哪些块, 哪些 token」
 
-2025 年 2 月公开的 [NSA](https://arxiv.org/abs/2502.11089) 把压缩, 选择, 滑窗做成三个原生训练分支. Prompt进入某层后, 压缩分支把重叠 token 块变成少量 compressed KV, 并用这条分支已经算出的分数给原始连续块排名; selection分支回读 top blocks 的原始 KV; window分支单独处理最近 token, 三路各做attention再门控相加. 它省在训练, Prefill与Decode都不必算完整 $n^2$, 代价是三套分支, block 粗粒度和离散选择. 后来这篇工作拿下了 [ACL 2025 Best Paper](https://2025.aclweb.org/program/awards/), 也算是这一轮稀疏注意力热潮里相当醒目的一个节点.
+2025 年 2 月公开的 [NSA](https://arxiv.org/abs/2502.11089) 把压缩, 选择, 滑窗做成三个原生训练分支. Prompt 进入某层后, 压缩分支把重叠 token 块变成少量 compressed KV, 并用这条分支已经算出的分数给原始连续块排名; selection 分支回读 top blocks 的原始 KV; window 分支单独处理最近 token, 三路各做 attention 再门控相加. 它省在训练, Prefill 与 Decode 都不必算完整 $n^{2}$, 代价是三套分支, block 粗粒度和离散选择. 后来这篇工作拿下了 [ACL 2025 Best Paper](https://2025.aclweb.org/program/awards/), 也算是这一轮稀疏注意力热潮里相当醒目的一个节点.
 
-同在 2025 年 2 月的 [MoBA](./2-内容路由与索引/2.1-粗粒度选择/2.1.3-MoBA.md) 把历史切成 blocks. 每个 query 先用块表示路由, 再只对 top-k blocks 内的原始 K/V 做attention, 并保留因果局部块. 它可以把 $k$ 放大到全部blocks退化回full attention, 训练迁移更平滑; 代价是路由要准确, block越大越容易把无关邻居一起读进来, block越小又越难把GPU喂饱.
+同在 2025 年 2 月的 [MoBA](./2-内容路由与索引/2.1-粗粒度选择/2.1.3-MoBA.md) 把历史切成 blocks. 每个 query 先用块表示路由, 再只对 top-k blocks 内的原始 K/V 做 attention, 并保留因果局部块. 它可以把 $k$ 放大到全部 blocks 退化回 full attention, 训练迁移更平滑; 代价是路由要准确, block 越大越容易把无关邻居一起读进来, block 越小又越难把 GPU 喂饱.
 
-2025 年 9 月发布实验版本, 12 月报告完整模型的 [DeepSeek-V3.2 / DSA](https://arxiv.org/abs/2512.02556) 又换了一种数据流: 每层当前hidden state仍生成自己的主attention query与MLA KV, 同时用轻量 Lightning Indexer 扫描历史 index keys, 选出 token级top-k, 再去主KV中gather. 别把「轻量索引」理解成免费, 它仍要全历史扫描低维状态; 它省的是昂贵主KV的QK与读取, 代价是索引器训练, top-k和随机gather.
+2025 年 9 月发布实验版本, 12 月报告完整模型的 [DeepSeek-V3.2 / DSA](https://arxiv.org/abs/2512.02556) 又换了一种数据流: 每层当前 hidden state 仍生成自己的主 attention query 与 MLA KV, 同时用轻量 Lightning Indexer 扫描历史 index keys, 选出 token 级 top-k, 再去主 KV 中 gather. 别把「轻量索引」理解成免费, 它仍要全历史扫描低维状态; 它省的是昂贵主 KV 的 QK 与读取, 代价是索引器训练, top-k 和随机 gather.
 
-2025 年 10 月的 [Kimi Linear / KDA](./1-成本与固定拓扑/1.2-固定与混合连接/1.2.3-KDA与混合线性注意力.md) 回到有限状态路线. KDA基于delta rule更新矩阵状态, 并用更细粒度门控制写入和遗忘; 论文模型按层混合KDA与MLA. 大多数层不保留全历史token KV, 少数MLA层承担精确回看. 它省cache和长Decode读取, 代价仍是有限状态的信息碰撞, 以及混合层留下的完整attention成本.
+2025 年 10 月的 [Kimi Linear / KDA](./1-成本与固定拓扑/1.2-固定与混合连接/1.2.3-KDA与混合线性注意力.md) 回到有限状态路线. KDA 基于 delta rule 更新矩阵状态, 并用更细粒度门控制写入和遗忘; 论文模型按层混合 KDA 与 MLA. 大多数层不保留全历史 token KV, 少数 MLA 层承担精确回看. 它省 cache 和长 Decode 读取, 代价仍是有限状态的信息碰撞, 以及混合层留下的完整 attention 成本.
 
-### 2026: 开始砍「层的副本」和「Prompt 必须走完所有层」
+### 2026 开始砍「层的副本」和「Prompt 必须走完所有层」
 
-2026 年 6 月的 [DeepSeek-V4](https://arxiv.org/abs/2606.19348) 把token轴先压缩, 再分成 HCA 与 CSA. HCA重压缩后读取全部compressed entries, 没有top-k漏选, 但压缩更狠; CSA用较细压缩表示, 再从中选择少量entries做主attention. 它们省的是序列轴上的KV与计算, 代价分别落在压缩失真, 以及「压缩失真+候选漏选」两道关口.
+2026 年 6 月的 [DeepSeek-V4](https://arxiv.org/abs/2606.19348) 把 token 轴先压缩, 再分成 HCA 与 CSA. HCA 重压缩后读取全部 compressed entries, 没有 top-k 漏选, 但压缩更狠; CSA 用较细压缩表示, 再从中选择少量 entries 做主 attention. 它们省的是序列轴上的 KV 与计算, 代价分别落在压缩失真, 以及「压缩失真+候选漏选」两道关口.
 
-2026 年 9 月的 [HySparse2](https://arxiv.org/abs/2609.26368) 不满足于每层少看一点, 它直接问 Prompt 为什么要把后半段网络也完整跑一遍. Self-Decoder先处理Prompt并产生不同深度的hidden states; Cross-Decoder需要的历史memory由这些状态桥接得到, Prompt Prefill可以在Self-Decoder结束. 进入生成后, 当前token仍沿Cross-Decoder残差流逐层产生各层Q, Cross层读取桥接的历史KV; 其内部又保留HySparse式KV Reuse, 让一个full层的KV与选择服务后续sparse层. 外层省Prompt计算, 内层省KV副本; 代价是桥接表示必须够用, 回滚, prefix cache和跨层状态生命周期更复杂.
+2026 年 9 月的 [HySparse2](https://arxiv.org/abs/2609.26368) 不满足于每层少看一点, 它直接问 Prompt 为什么要把后半段网络也完整跑一遍. Self-Decoder 先处理 Prompt 并产生不同深度的 hidden states; Cross-Decoder 需要的历史 memory 由这些状态桥接得到, Prompt Prefill 可以在 Self-Decoder 结束. 进入生成后, 当前 token 仍沿 Cross-Decoder 残差流逐层产生各层 Q, Cross 层读取桥接的历史 KV; 其内部又保留 HySparse 式 KV Reuse, 让一个 full 层的 KV 与选择服务后续 sparse 层. 外层省 Prompt 计算, 内层省 KV 副本; 代价是桥接表示必须够用, 回滚, prefix cache 和跨层状态生命周期更复杂.
 
 同月的 [DeepSeek-V4.1-Flash](https://arxiv.org/abs/2609.19969) 把 CED 与 CSA2 放到一起. 因果 encoder 处理 Prompt, 产生 decoder 后续读取的 memory; decoder 当前层仍用自己的输入 hidden state 计算 Q. CSA2 又把层分成 Full, Reindex, Reuse: Full 生产主 KV, indexer K 与候选, Reindex 读取同一主 KV, 但用当前层 query 重算索引; Reuse 继续沿用候选 positions. 这样, 多个消费者直接引用同一个生产者状态, 无须为每层复制主 KV. CED 省去 Prompt 在传统 decoder 路径中的逐层重演, CSA2 继续减少主 KV, 索引 K 与 top-k 结果的重复存算, FP4 则降低每个元素的字节数. 代价是层间表示必须对齐, 复用的候选可能陈旧, 服务状态机也更复杂.
 
-这条主线不是「新论文依次消灭旧论文」. MQA/GQA压head轴, MLA压每token表示, NSA/MoBA/DSA压可见token集合, KDA压成递推状态, HCA/CSA先压token再决定是否选择, HySparse2与CED/CSA2继续压层轴和Prefill执行路径. 它们可以叠加, 也可能互相冲突. 每看到「复用」, 都应该追问: **复用的是投影权重, 投影后的KV, indexer K, 还是最终top-k positions? 生产者是谁? 当前层自己的Q从哪来? **
+这条主线不是「新论文依次消灭旧论文」. MQA/GQA 压 head 轴, MLA 压每 token 表示, NSA/MoBA/DSA 压可见 token 集合, KDA 压成递推状态, HCA/CSA 先压 token 再决定是否选择, HySparse2 与 CED/CSA2 继续压层轴和 Prefill 执行路径. 它们可以叠加, 也可能互相冲突. 每看到「复用」, 都应该追问: **复用的是投影权重, 投影后的 KV, indexer K, 还是最终 top-k positions? 生产者是谁? 当前层自己的 Q 从哪来?**
 
-回到最初的成本问题. Transformer 把任意两个 token 之间的直接交互写成一个稠密矩阵. 训练要保存或重算中间量, Prefill要处理整段Prompt, Decode要逐步读取不断增长的KV cache. 于是「支持长上下文」同时受计算, 显存容量, 显存带宽, 通信和信息损失约束, 单个上下文窗口数字无法概括.
+回到最初的成本问题. Transformer 把任意两个 token 之间的直接交互写成一个稠密矩阵. 训练要保存或重算中间量, Prefill 要处理整段 Prompt, Decode 要逐步读取不断增长的 KV cache. 于是「支持长上下文」同时受计算, 显存容量, 显存带宽, 通信和信息损失约束, 单个上下文窗口数字无法概括.
 
-**Sparse Attention 是对允许发生的 token 交互施加结构约束, 使实际计算的边集合远小于完整的 $n^2$ 条边. ** 稀疏可以在训练前固定, 也可以由当前输入动态决定; 可以删去注意力分数, 也可以继续删 KV cache; 可以只在部分层使用, 也可以与全局 token, 局部窗口和低频稠密层组合. 不同方法共享「少算一些连接」这一表面特征, 却未必降低同一种成本.
+**Sparse Attention 是对允许发生的 token 交互施加结构约束, 使实际计算的边集合远小于完整的 $n^{2}$ 条边.** 稀疏可以在训练前固定, 也可以由当前输入动态决定; 可以删去注意力分数, 也可以继续删 KV cache; 可以只在部分层使用, 也可以与全局 token, 局部窗口和低频稠密层组合. 不同方法共享「少算一些连接」这一表面特征, 却未必降低同一种成本.
 
 设第 $i$ 个 query 允许访问的 key 集合为 $N(i)$, 每个 head 的输出是
 
 $$
-o_i=\sum_{j\in N(i)}\frac{\exp(q_i^\top k_j/\sqrt{d_h})}{\sum_{r\in N(i)}\exp(q_i^\top k_r/\sqrt{d_h})}v_j.
+o_{i}=\sum_{j\in N(i)}\frac{\exp(q_{i}^{\top} k_{j}/\sqrt{d_{h}})}{\sum_{r\in N(i)}\exp(q_{i}^{\top} k_{r}/\sqrt{d_{h}})}v_{j}
 $$
 
-$q_i,k_j,v_j\in\mathbb{R}^{d_h}$ 分别是 query, key 和 value, $d_h$ 是单个 head 的维度. 稠密注意力取 $N(i)=\{1,\ldots,n\}$; 因果注意力还要求 $j\le i$; 宽度为 $w$ 的滑动窗口令 $N(i)$ 只覆盖最近 $w$ 个位置. 所有稀疏设计都可以先问三个问题: 谁构造 $N(i)$, 构造过程本身花多少代价, 未被选中的信息还能否经由多层传播到达 $i$.
+$q_{i},k_{j},v_{j}\in\mathbb{R}^{d_{h}}$ 分别是 query, key 和 value, $d_{h}$ 是单个 head 的维度. 稠密注意力取 $N(i)=\{1,\ldots,n\}$; 因果注意力还要求 $j\le i$; 宽度为 $w$ 的滑动窗口令 $N(i)$ 只覆盖最近 $w$ 个位置. 所有稀疏设计都可以先问三个问题: 谁构造 $N(i)$, 构造过程本身花多少代价, 未被选中的信息还能否经由多层传播到达 $i$.
 
 ## 1. 成本不是一个数字
 
@@ -70,7 +70,7 @@ $q_i,k_j,v_j\in\mathbb{R}^{d_h}$ 分别是 query, key 和 value, $d_h$ 是单个
 
 一个二值 mask 把大部分 logits 改成负无穷, 并不自动节省计算. 若实现仍先完成稠密的 $QK^\top$, 再应用 mask, FLOPs, 访存和临时张量几乎没有下降. 可兑现的稀疏需要块化, 规则化或索引结构, 使 kernel 跳过无效块. 块太小会让索引, 分支和调度开销吞掉节省; 块太大又会计算许多逻辑上无效的位置.
 
-算法复杂度与硬件可实现性需要分开计算. 论文中的边数决定渐近上限, 块大小, 数据布局, head 维度, batch, 序列长度和硬件决定墙钟时间. **「稀疏率 90%」只描述 mask, 不等于吞吐提高 10 倍. **
+算法复杂度与硬件可实现性需要分开计算. 论文中的边数决定渐近上限, 块大小, 数据布局, head 维度, batch, 序列长度和硬件决定墙钟时间. **「稀疏率 90%」只描述 mask, 不等于吞吐提高 10 倍.**
 
 ## 2. 拓扑决定信息怎样传播
 
@@ -86,7 +86,7 @@ $q_i,k_j,v_j\in\mathbb{R}^{d_h}$ 分别是 query, key 和 value, $d_h$ 是单个
 
 KV cache 压缩与 Sparse Attention 有交集, 但两者不相同. 淘汰方法改变「哪些历史状态还存在」, 查询稀疏方法改变「本步读取哪些仍存在的状态」. 已经删除的 KV 无法在后续 query 改变时恢复; 只是不读取的 KV 仍可在下一步被选中. 这个差别决定了方法能否处理延迟很长的引用.
 
-## 3. 怎样读这座知识库
+## 3. 从成本模型到统一检查路径
 
 ### 3.1. 从成本模型进入
 
@@ -112,7 +112,7 @@ KV cache 压缩与 Sparse Attention 有交集, 但两者不相同. 淘汰方法�
 
 复杂度离不开原始假设, 实验数字也离不开任务, 模型规模和上下文长度. 硬件吞吐还会随 kernel, 精度, batch 和设备改变. 脱离这些条件, 单个 benchmark 的提升无法回答另一种负载是否也会受益.
 
-「某模型使用 Sparse Attention」至少包含一组可检验问题: 哪几层稀疏, mask 是静态还是动态, 每个 query 访问多少块, 训练与 decode 是否采用同一拓扑, KV 是否保留, 路由错误能否恢复, 实际 kernel 是否跳过了无效工作. **邻接关系, 状态生命周期和执行路径共同决定这个标签对应的真实设计. **
+「某模型使用 Sparse Attention」至少包含一组可检验问题: 哪几层稀疏, mask 是静态还是动态, 每个 query 访问多少块, 训练与 decode 是否采用同一拓扑, KV 是否保留, 路由错误能否恢复, 实际 kernel 是否跳过了无效工作. **邻接关系, 状态生命周期和执行路径共同决定这个标签对应的真实设计.**
 
 逻辑 mask 而没有对应 kernel, 只能证明模型结构成立; kernel 吞吐而没有长依赖质量, 只能证明执行效率. 模型证据与系统证据同时成立, 才足以判断方法能否用于真实长上下文负载.
 
