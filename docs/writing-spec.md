@@ -438,7 +438,7 @@
    - 原因: KaTeX 解析 `\right \tag{1}` 会抛 `Got function '\gdef' with no arguments as argument to '\right'`; TAB/CR 转义丢失会直接渲染出乱码字母.
    - 修改: 恢复完整反斜杠命令; 清理 `$$` 末标点时正则必须带负向后顾 `(?<!\\right)(?<!\\left)`.
    - 正例: `\theta`, `QK^{\top}`, `\left\{ ... \right. \tag{28}`.
-   - 验证: 运行 `hygiene` 检查 NUL 与字面 TAB LaTeX 命令, 并用渲染器校验 `katexErrors === 0`.
+   - 验证: 运行 `hygiene` 检查 NUL、字面 Tab LaTeX 命令、`BROKEN_RIGHT` (`\right` 被换行/回车截断) 与 `GLUED_DD` (粘连 `$$` 围栏), 并用渲染器校验 `katexErrors === 0`.
 
 3. **KaTeX 语法与 Markdown 块解析冲突**
    - 反例: `\text{hidden_size}`(未转义下划线)、`\left{ ... \right.`(缺反斜杠花括号)、单行 `$$...\tag{1}$$`、`\begin{aligned}` 内含多个 `\tag`、数学模式内出现 `\$`、表格单元格内裸写 `|y_i|`、列表内开围栏带缩进而闭围栏顶格(`  $$` 配 `$$`).
