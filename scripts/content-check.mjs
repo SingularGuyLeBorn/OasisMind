@@ -158,7 +158,7 @@ function checkStructure(mdFiles) {
   const issues = [];
   for (const f of mdFiles) {
     const r = path.relative(CONTENT, f).replace(/\\/g, "/");
-    if (r.startsWith("model-library/") || r.endsWith("-bi.md")) continue;
+    if (!isPostFile(f) || r.startsWith("model-library/") || r.endsWith("-bi.md")) continue;
 
     const lines = stripCode(fs.readFileSync(f, "utf8")).split(/\r?\n/);
     const headings = [];
