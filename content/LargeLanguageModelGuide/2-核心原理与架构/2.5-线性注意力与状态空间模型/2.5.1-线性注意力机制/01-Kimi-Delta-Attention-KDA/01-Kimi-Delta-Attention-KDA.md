@@ -1,16 +1,16 @@
 ---
-title: "01 · Kimi Delta Attention:通道级遗忘的 delta 规则"
+title: "01 · Kimi Delta Attention, 通道级遗忘的 delta 规则"
 published: true
 tags: ["KDA", "Gated-DeltaNet", "linear-attention", "Kimi-Linear", "Kimi-K3"]
 excerpt: "线性注意力用固定大小的矩阵状态代替随长度增长的 KV cache, 但状态容量有限. KDA 在 Gated DeltaNet 的基础上把头级标量遗忘改成通道级对角遗忘, 并为这种结构设计了分块并行算法. Kimi Linear 以 3 层 KDA 配 1 层 MLA, 在 1.4T token 的同配方对比中超过全 MLA 基线."
 ---
-# 01 · Kimi Delta Attention: 通道级遗忘的 delta 规则
+# 01 · Kimi Delta Attention, 通道级遗忘的 delta 规则
 
 > 相关: [2.5.1 线性注意力机制](../2.5.1-线性注意力机制.md) · [2.2.2 多头注意力变体 (含 MLA)](../../../2.2-注意力机制/2.2.2-多头注意力变体/2.2.2-多头注意力变体.md) · [Kimi K3 模型条目](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md)
 
 材料是 Kimi Linear 论文(2025) 和 Kimi K3 报告(2026) 里关于 KDA 的部分. 问题是线性注意力的固定大小状态怎样记得更准, 以及这种层怎样和全注意力层混合.
 
-## 1. 有限状态替代 KV cache: 问题与已有做法
+## 1. 有限状态替代 KV cache, 问题与已有做法
 
 ### 1.1 KV cache 与有限状态
 
@@ -19,7 +19,7 @@ softmax 注意力在解码第 $t$ 步时要读入前 $t$ 个 token 的 K 和 V, 
 线性注意力去掉 softmax, 把注意力写成两个可结合的矩阵乘, 于是可以用一个矩阵状态递推:
 
 $$
-S_t=S_{t-1}+k_tv_t^\top, \qquad o_t=S_t^\top q_t, \tag{1}
+S_t=S_{t-1}+k_tv_t^\top, \qquad o_t=S_t^\top q_t \tag{1}
 $$
 
 $S_t\in\mathbb R^{d_k\times d_v}$. 无论序列多长, 每个头只保存这一个矩阵, 解码每步的计算和读取都是常数.
@@ -37,7 +37,7 @@ $S_t\in\mathbb R^{d_k\times d_v}$. 无论序列多长, 每个头只保存这一�
 **DeltaNet**. 目标换成重建误差 $\mathcal L_t(S)=\frac12\|S^\top k_t-v_t\|^2$, 学习率 $\beta_t$:
 
 $$
-S_t=S_{t-1}-\beta_t\nabla_S\mathcal L_t(S_{t-1})=(I-\beta_tk_tk_t^\top)S_{t-1}+\beta_tk_tv_t^\top. \tag{2}
+S_t=S_{t-1}-\beta_t\nabla_S\mathcal L_t(S_{t-1})=(I-\beta_tk_tk_t^\top)S_{t-1}+\beta_tk_tv_t^\top \tag{2}
 $$
 
 这是经典的 delta 规则. 先用 $S_{t-1}^\top k_t$ 读出当前 key 上已有的值, 按 $\beta_t$ 把它往 $v_t$ 拉. $k_t$ 归一化, $\beta_t=1$ 时, 写入后 $S_t^\top k_t=v_t$, 旧值被完全替换. $I-\beta_tk_tk_t^\top$ 是广义 Householder 变换, 一串这样的秩 1 更新可以打包, 支持分块并行.
@@ -45,7 +45,7 @@ $$
 **Gated DeltaNet**. DeltaNet 不会主动忘记与当前 key 无关的旧联想. GDN 加上标量门 $\alpha_t\in[0,1]$:
 
 $$
-S_t=\alpha_t(I-\beta_tk_tk_t^\top)S_{t-1}+\beta_tk_tv_t^\top. \tag{3}
+S_t=\alpha_t(I-\beta_tk_tk_t^\top)S_{t-1}+\beta_tk_tv_t^\top \tag{3}
 $$
 
 $\alpha_t$ 相当于对快权重做权重衰减, 控制记忆的寿命. 但它是每个头一个标量, 头内所有通道以同样的速度遗忘. Mamba2 也是头级标量衰减, 而且没有 delta 规则.
@@ -72,7 +72,7 @@ $\alpha_t$ 相当于对快权重做权重衰减, 控制记忆的寿命. 但它�
 论文式 (1):
 
 $$
-S_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_tk_tv_t^\top, \qquad o_t=S_t^\top q_t, \tag{4}
+S_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)S_{t-1}+\beta_tk_tv_t^\top, \qquad o_t=S_t^\top q_t \tag{4}
 $$
 
 $\alpha_t\in[0,1]^{d_k}$. $S_{t-1}$ 的第 $i$ 行对应 key 的第 $i$ 个通道, $\operatorname{Diag}(\alpha_t)$ 让每一行以自己的速度衰减, 然后再做 delta 规则的擦写.
@@ -80,7 +80,7 @@ $\alpha_t\in[0,1]^{d_k}$. $S_{t-1}$ 的第 $i$ 行对应 key 的第 $i$ 个通�
 为什么要通道级, 论文从位置编码的角度给了解释. 把注意力分数写成 $s_{t,i}=q_t^\top\big(\prod_{j=i+1}^tR_j\big)k_i$, RoPE 的 $R_j$ 是块对角旋转矩阵, 每两个维度一个频率. 展开式 (4) 可以得到
 
 $$
-o_t=\sum_{i=1}^t\Big(q_t^\top\Big(\prod_{j=i+1}^t\operatorname{Diag}(\alpha_j)(I-\beta_jk_jk_j^\top)\Big)k_i\Big)v_i, \tag{5}
+o_t=\sum_{i=1}^t\Big(q_t^\top\Big(\prod_{j=i+1}^t\operatorname{Diag}(\alpha_j)(I-\beta_jk_jk_j^\top)\Big)k_i\Big)v_i \tag{5}
 $$
 
 形式上与 RoPE 相同, 只是转移矩阵依赖数据, 也不要求正交. 论文据此把 GDN 看成一种数据相关的乘性位置编码. RoPE 的一个长处是不同维度对用不同的频率; GDN 的标量衰减在各维度上相同, 没有这种差异, 这是论文提出通道级门的动机之一. 在这个视角下, 位置信息全部由 KDA 层承担, 混合模型中的 MLA 层就可以不用 RoPE (见 2.6 节).
@@ -90,13 +90,13 @@ $$
 式 (4) 可以改写成
 
 $$
-S_t=\big(\operatorname{Diag}(\alpha_t)-\beta_tk_tk_t^\top\operatorname{Diag}(\alpha_t)\big)S_{t-1}+\beta_tk_tv_t^\top, \tag{6}
+S_t=\big(\operatorname{Diag}(\alpha_t)-\beta_tk_tk_t^\top\operatorname{Diag}(\alpha_t)\big)S_{t-1}+\beta_tk_tv_t^\top \tag{6}
 $$
 
 对应 DPLR 形式 $(D-a_tb_t^\top)S_{t-1}+k_tv_t^\top$ 中
 
 $$
-D=\operatorname{Diag}(\alpha_t), \qquad a_t=\beta_tk_t, \qquad b_t=k_t\odot\alpha_t. \tag{7}
+D=\operatorname{Diag}(\alpha_t), \qquad a_t=\beta_tk_t, \qquad b_t=k_t\odot\alpha_t \tag{7}
 $$
 
 两个低秩向量都由 $k_t$ 决定, 而且共享同一个 $\alpha_t$, 所以衰减可以像 GLA 一样整体提出来, 剩下的部分是 DeltaNet 那样的 Householder 型更新. 这个约束是 KDA 分块算法比通用 DPLR 快的原因.
@@ -108,28 +108,28 @@ $$
 把式 (4) 在块内展开 $r$ 步 (论文式 (2)):
 
 $$
-S^r_{[t]}=\underbrace{\prod_{i=1}^r\big(I-\beta^ik^ik^{i\top}\big)\operatorname{Diag}(\alpha^i)}_{P^r_{[t]}}S_{[t]}+\underbrace{\sum_{i=1}^r\Big(\prod_{j=i+1}^r\big(I-\beta^jk^jk^{j\top}\big)\operatorname{Diag}(\alpha^j)\Big)\beta^ik^iv^{i\top}}_{H^r_{[t]}}, \tag{8}
+S^r_{[t]}=\underbrace{\prod_{i=1}^r\big(I-\beta^ik^ik^{i\top}\big)\operatorname{Diag}(\alpha^i)}_{P^r_{[t]}}S_{[t]}+\underbrace{\sum_{i=1}^r\Big(\prod_{j=i+1}^r\big(I-\beta^jk^jk^{j\top}\big)\operatorname{Diag}(\alpha^j)\Big)\beta^ik^iv^{i\top}}_{H^r_{[t]}} \tag{8}
 $$
 
 省略了下标 $[t]$. $P^r$ 是 $r$ 个矩阵的连乘, 直接算代价太高. 论文按 Comba 的写法用 WY 表示把它压成「对角项减去一串秩 1 项」:
 
 $$
 P^r=\operatorname{Diag}(\gamma^r)-\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iw^{i\top}, \qquad
-H^r=\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iu^{i\top}, \tag{9}
+H^r=\sum_{i=1}^r\operatorname{Diag}(\gamma^{i\to r})k^iu^{i\top} \tag{9}
 $$
 
 辅助向量 $w^r,u^r$ 满足递推
 
 $$
 w^r=\beta^r\Big(\operatorname{Diag}(\gamma^r)k^r-\sum_{i=1}^{r-1}w^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big), \qquad
-u^r=\beta^r\Big(v^r-\sum_{i=1}^{r-1}u^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big). \tag{10}
+u^r=\beta^r\Big(v^r-\sum_{i=1}^{r-1}u^i\big(k^{i\top}\operatorname{Diag}(\gamma^{i\to r})k^r\big)\Big) \tag{10}
 $$
 
 这个递推本身还是逐个位置的. UT 变换把它写成一次下三角求逆, 减少非矩阵乘的运算:
 
 $$
 M_{[t]}=\Big(I+\operatorname{StrictTril}\big(\operatorname{Diag}(\beta)(\Gamma\odot K)(K/\Gamma)^\top\big)\Big)^{-1}\operatorname{Diag}(\beta), \qquad
-W=M(\Gamma\odot K), \quad U=MV. \tag{11}
+W=M(\Gamma\odot K), \quad U=MV \tag{11}
 $$
 
 $K/\Gamma$ 是逐元素除法, $(\Gamma\odot K)(K/\Gamma)^\top$ 的第 $(r,i)$ 个元素等于 $k^{r\top}\operatorname{Diag}(\gamma^r/\gamma^i)k^i$, 即 $k^i$ 衰减到位置 $r$ 之后与 $k^r$ 的内积. 下三角矩阵的逆用前代法逐行求出.
@@ -141,13 +141,13 @@ $K/\Gamma$ 是逐元素除法, $(\Gamma\odot K)(K/\Gamma)^\top$ 的第 $(r,i)$ �
 有了 $W,U$, 块间状态更新为 (论文式 (8)):
 
 $$
-S_{[t+1]}=\operatorname{Diag}(\gamma^C)S_{[t]}+\Big(\frac{\gamma^C}{\Gamma}\odot K\Big)^\top\big(U-WS_{[t]}\big), \tag{12}
+S_{[t+1]}=\operatorname{Diag}(\gamma^C)S_{[t]}+\Big(\frac{\gamma^C}{\Gamma}\odot K\Big)^\top\big(U-WS_{[t]}\big) \tag{12}
 $$
 
 $\gamma^C/\Gamma$ 的第 $r$ 行是 $\gamma^C/\gamma^r=\prod_{i=r+1}^C\alpha^i$, 即第 $r$ 个位置写入的内容到块末还要经历的衰减. 块内输出 (论文式 (9)):
 
 $$
-O_{[t]}=\underbrace{(\Gamma\odot Q)S_{[t]}}_{\text{块间}}+\underbrace{\operatorname{Tril}\big((\Gamma\odot Q)(K/\Gamma)^\top\big)}_{\text{块内}}\underbrace{\big(U-WS_{[t]}\big)}_{\text{伪 value}}. \tag{13}
+O_{[t]}=\underbrace{(\Gamma\odot Q)S_{[t]}}_{\text{块间}}+\underbrace{\operatorname{Tril}\big((\Gamma\odot Q)(K/\Gamma)^\top\big)}_{\text{块内}}\underbrace{\big(U-WS_{[t]}\big)}_{\text{伪 value}} \tag{13}
 $$
 
 第一项是从之前的块传进来的信息, 按块内衰减作用在 query 上. 第二项是块内的注意力, 形式与 GLA 相同, 作用对象不是 $V$ 而是 $U-WS_{[t]}$: delta 规则要求写入的是「新值减去旧状态在该 key 上的读数」, 这一项就是块内每个位置实际写进去的增量, 论文称为伪 value. 式 (11) 到 (13) 都是稠密矩阵乘, 可以用 Tensor Core.
@@ -166,7 +166,7 @@ $$
 
 $$
 \text{FLOPs}_{\text{KDA}}=6Td_h^2+3TCd_h+TC^2, \qquad
-\text{FLOPs}_{\text{Attn}}=2T^2d_h. \tag{14}
+\text{FLOPs}_{\text{Attn}}=2T^2d_h \tag{14}
 $$
 
 KDA 对 $T$ 线性, 注意力对 $T$ 二次. 取 $d_h=128$: KDA 每个 token 约 $6\times128^2+3\times64\times128+64^2=126{,}976$ 次运算, 注意力平均每个 token $2Td_h=256T$ 次. 两者在 $T\approx496$ 处相等, 更长的序列上 KDA 的注意力部分计算更少. 这里只比较了 token 混合本身, 线性投影和 MoE 的计算两种结构相同.
@@ -185,13 +185,13 @@ $$
 q_t, k_t=\operatorname{L2Norm}\big(\operatorname{Swish}(\operatorname{ShortConv}(W_{q/k}x_t))\big), \quad
 v_t=\operatorname{Swish}(\operatorname{ShortConv}(W_vx_t)), \quad
 \alpha_t=f(W_\alpha^\uparrow W_\alpha^\downarrow x_t), \quad
-\beta_t=\operatorname{Sigmoid}(W_\beta x_t). \tag{15}
+\beta_t=\operatorname{Sigmoid}(W_\beta x_t) \tag{15}
 $$
 
 $d_k=d_v=128$. $q,k,v$ 先过短卷积和 Swish;$q,k$ 再做 L2 归一化, 保证 $I-\beta_tk_tk_t^\top$ 的特征值稳定. 通道衰减 $\alpha_t$ 由低秩投影 (秩等于头维度) 加一个与 GDN, Mamba 类似的衰减函数 $f$ 得到. 输出先做逐头 RMSNorm, 再乘一个数据相关的门:
 
 $$
-o_t=W_o\Big(\operatorname{Sigmoid}(W_g^\uparrow W_g^\downarrow x_t)\odot\operatorname{RMSNorm}\big(\operatorname{KDA}(q_t, k_t, v_t, \alpha_t, \beta_t)\big)\Big). \tag{16}
+o_t=W_o\Big(\operatorname{Sigmoid}(W_g^\uparrow W_g^\downarrow x_t)\odot\operatorname{RMSNorm}\big(\operatorname{KDA}(q_t, k_t, v_t, \alpha_t, \beta_t)\big)\Big) \tag{16}
 $$
 
 输出门也用低秩参数化, 与全秩门性能相当, 参数量与对照模型保持一致.
@@ -331,44 +331,44 @@ batch 为 1 的 2.3 倍也可以和 4 倍上限对照. 解码每步都要读一�
 
 Kimi K3 总参数 2.78T, 激活 104.2B, 注意力层为 69 层 KDA 加 24 层 MLA, 即 3: 1 的混合, 在骨干末尾多加一层 MLA. 相对 Kimi Linear, KDA 有两处改动.
 
-**有下界的对数衰减. ** Kimi Linear 沿用 GDN 和 Mamba-2 的映射 $g=-e^{A}\operatorname{Softplus}(z)\in(-\infty,0)$, $\alpha=e^g$. $g$ 没有下界, 块内 $1/\Gamma$ 可能溢出, 所以 Kimi Linear 在对数域计算相对衰减, 并把每块再分成 16 token 的小块: 非对角小块可以直接用 Tensor Core 做稠密矩阵乘, 对角小块仍要逐位置对计算, 这是块内的主要瓶颈. K3 改为
+**有下界的对数衰减.**  Kimi Linear 沿用 GDN 和 Mamba-2 的映射 $g=-e^{A}\operatorname{Softplus}(z)\in(-\infty,0)$, $\alpha=e^g$. $g$ 没有下界, 块内 $1/\Gamma$ 可能溢出, 所以 Kimi Linear 在对数域计算相对衰减, 并把每块再分成 16 token 的小块: 非对角小块可以直接用 Tensor Core 做稠密矩阵乘, 对角小块仍要逐位置对计算, 这是块内的主要瓶颈. K3 改为
 
 $$
 g^h_t=g_{\min}\operatorname{Sigmoid}(e^{A_h}z^h_t)\in(g_{\min}, 0)^{d_k}, \qquad
-\alpha^h_t=\exp(g^h_t)\in(e^{g_{\min}}, 1)^{d_k}, \tag{17}
+\alpha^h_t=\exp(g^h_t)\in(e^{g_{\min}}, 1)^{d_k} \tag{17}
 $$
 
 $g_{\min}=-5$ 固定, $A_h$ 是逐头可学的对数尺度, 初始化为 0. 于是每一步的保留因子 $\alpha>e^{-5}\approx6.7\times10^{-3}$, 16 个 token 的累积对数衰减落在 $(-80,0)$, 倒数小于 $e^{80}$, 在 BF16 的动态范围之内. 对角小块因此也能用稠密矩阵乘, 逐位置对的计算路径被去掉.
 
-**全秩输出门. ** K3 把式 (16) 中的低秩门换成全秩:
+**全秩输出门.**  K3 把式 (16) 中的低秩门换成全秩:
 
 $$
-y_t=W_o\big[\operatorname{Sigmoid}(W_gx_t)\odot\operatorname{RMSNorm}(\tilde o_t)\big], \tag{18}
+y_t=W_o\big[\operatorname{Sigmoid}(W_gx_t)\odot\operatorname{RMSNorm}(\tilde o_t)\big] \tag{18}
 $$
 
 并给 MLA 也加了同样的全秩 Sigmoid 输出门, MLA 输出不做 RMSNorm.
 
-**跨设备并行. ** softmax 注意力做上下文并行时, 各卡之间要交换随序列长度增长的 KV 块; 线性注意力只需要传递固定大小的状态. 但 KDA 不能沿用普通线性注意力的做法 (各卡从零状态算出局部状态再求和), 因为式 (4) 中转移矩阵 $(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$ 作用在进入的状态上, 一段序列的效果依赖进入它的状态. K3 的 KDA Context Parallelism 把每一段的效果拆成两个可以本地计算的量: 作用在进入状态上的累积转移矩阵, 以及从零状态出发得到的局部状态. 进入状态为 $S_{in}$ 时, 离开的状态为
+**跨设备并行.**  softmax 注意力做上下文并行时, 各卡之间要交换随序列长度增长的 KV 块; 线性注意力只需要传递固定大小的状态. 但 KDA 不能沿用普通线性注意力的做法 (各卡从零状态算出局部状态再求和), 因为式 (4) 中转移矩阵 $(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$ 作用在进入的状态上, 一段序列的效果依赖进入它的状态. K3 的 KDA Context Parallelism 把每一段的效果拆成两个可以本地计算的量: 作用在进入状态上的累积转移矩阵, 以及从零状态出发得到的局部状态. 进入状态为 $S_{in}$ 时, 离开的状态为
 
 $$
-S_{out}=\Big(\prod_{t\in\text{段}}M_t\Big)S_{in}+\tilde S, \tag{19}
+S_{out}=\Big(\prod_{t\in\text{段}}M_t\Big)S_{in}+\tilde S \tag{19}
 $$
 
 $M_t=(I-\beta_tk_tk_t^\top)\operatorname{Diag}(\alpha_t)$, $\tilde S$ 是从零状态算出的段末状态. 这是一个仿射变换, 各段的仿射变换可以用前缀扫描组合, 通信量与序列长度无关. K3 还为 KDA 实现了感知状态的前缀缓存, 在请求之间复用固定大小的状态.
 
 ### 4.2 边界
 
-**状态容量固定. ** KDA 改进的是如何使用一个 $128\times128$ 的状态, 没有改变它的大小. 长程精确检索仍依赖混合进来的全注意力层, 论文的消融中全 KDA 的配置没有出现, 15: 1 的验证 PPL 已经明显变差.
+**状态容量固定.**  KDA 改进的是如何使用一个 $128\times128$ 的状态, 没有改变它的大小. 长程精确检索仍依赖混合进来的全注意力层, 论文的消融中全 KDA 的配置没有出现, 15: 1 的验证 PPL 已经明显变差.
 
-**混合比来自一组消融. ** 3: 1 是在 16 层的小模型上, 用验证 PPL 选出来的. 换模型规模, 换数据, 换目标长度, 最优比例可能不同. K3 沿用了 3: 1.
+**混合比来自一组消融.**  3: 1 是在 16 层的小模型上, 用验证 PPL 选出来的. 换模型规模, 换数据, 换目标长度, 最优比例可能不同. K3 沿用了 3: 1.
 
-**吞吐倍数要看条件. ** 6.3 倍来自 1M 上下文下 batch 可以放得更大; batch 为 1 时, 1M 上下文的解码加速约 2.3 倍; 4k 到 16k 的 prefill 与 MLA 相当. 短上下文场景的收益有限.
+**吞吐倍数要看条件.**  6.3 倍来自 1M 上下文下 batch 可以放得更大; batch 为 1 时, 1M 上下文的解码加速约 2.3 倍; 4k 到 16k 的 prefill 与 MLA 相当. 短上下文场景的收益有限.
 
-**数值范围. ** Kimi Linear 的衰减没有下界, 分块计算要靠对数域和二级分块控制 $1/\Gamma$ 的范围. K3 的有下界参数化解决了这一点, 代价是单步的遗忘不能强于 $e^{-5}$, 一步之内不能把一个通道完全清零.
+**数值范围.**  Kimi Linear 的衰减没有下界, 分块计算要靠对数域和二级分块控制 $1/\Gamma$ 的范围. K3 的有下界参数化解决了这一点, 代价是单步的遗忘不能强于 $e^{-5}$, 一步之内不能把一个通道完全清零.
 
-**对比的公平性. ** 1.4T 的主实验中三个模型的结构, 参数量和训练配置相同, 是同条件对比.5.7T 版本与 Moonlight 的比较中总参数不同, 不能单独归因于注意力结构.
+**对比的公平性.**  1.4T 的主实验中三个模型的结构, 参数量和训练配置相同, 是同条件对比.5.7T 版本与 Moonlight 的比较中总参数不同, 不能单独归因于注意力结构.
 
-**稀疏注意力是另一条路. ** 论文讨论部分指出, 稀疏注意力检索细粒度信息的能力更强, 但要保留完整的 KV cache 来做选择, 效率不如固定状态的线性注意力; 两者可以结合.
+**稀疏注意力是另一条路.**  论文讨论部分指出, 稀疏注意力检索细粒度信息的能力更强, 但要保留完整的 KV cache 来做选择, 效率不如固定状态的线性注意力; 两者可以结合.
 
 **参考文献**
 

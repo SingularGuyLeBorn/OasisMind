@@ -1,10 +1,10 @@
 ---
-title: "02 · Muon 新解: 重建损失视角下的矩阵优化器"
+title: "02 · Muon 新解, 重建损失视角下的矩阵优化器"
 published: true
 tags: ["Muon", "矩阵优化器", "正交化", "重建损失", "对比学习", "ARO", "Frank-Wolfe"]
 excerpt: "知乎文章「Muon新解」提出, 以 Muon 为代表的矩阵优化器隐式带着一个重建损失: 正交权重让转置成为逆. 从线性层的重建误差推到 ARO 的交替优化, 再对照 OPQ 量化和 Frank-Wolfe."
 ---
-# 02 · Muon 新解: 重建损失视角下的矩阵优化器
+# 02 · Muon 新解, 重建损失视角下的矩阵优化器
 
 ## 1. 已有的五种解释与各自的缺口
 
@@ -15,7 +15,7 @@ Muon 对二维参数的更新是动量矩阵的正交化: 记动量矩阵 $M = U
 第一种解释最常见: Muon 是谱范数约束下的最速下降 ([科学空间: Muon优化器赏析](https://kexue.fm/archives/10592); [Bernstein: Deriving Muon](https://jeremybernste.in/writing/deriving-muon)). 推导很短. 在梯度 $G$ 处, 一阶近似下损失的变化是 $\langle G, \Delta W\rangle = \mathrm{tr}(G^\top \Delta W)$, 要在 $\|\Delta W\|_2 \le \eta$ 的约束下让它最小. 把 $G$ 写成 $\sum_i \sigma_i u_i v_i^\top$, 有
 
 $$
-\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W v_i \ge -\eta \sum_i \sigma_i, \tag{1}
+\langle G, \Delta W\rangle = \sum_i \sigma_i\, u_i^\top \Delta W v_i \ge -\eta \sum_i \sigma_i \tag{1}
 $$
 
 因为谱范数不超过 $\eta$ 的矩阵对任意单位向量满足 $|u_i^\top \Delta W v_i| \le \eta$. 取 $\Delta W = -\eta UV^\top$ 时每一项都等于 $-\eta\sigma_i$, 下界取到. 所以谱范数球上的最速下降方向就是 $-UV^\top$, 和 Muon 一致.
@@ -37,14 +37,14 @@ Bernstein 的 Deriving Muon 试图补上这个判据. 他把线性层看成从�
 第五种解释来自 ARO ([Gong et al., 2026, arXiv:2602.09006](https://arxiv.org/abs/2602.09006)). 这篇论文把一族矩阵优化器统一写成「旋转的最速下降」
 
 $$
-\Delta W_t \propto -\eta\, R_t\, f_t(R_t^\top G_t), \tag{2}
+\Delta W_t \propto -\eta\, R_t\, f_t(R_t^\top G_t) \tag{2}
 $$
 
 $R_t$ 是一个正交的旋转, $f_t$ 是在旋转后坐标里使用的基础优化器. 取 $R_t$ 为 $G_tG_t^\top$ 的特征向量 (论文称特征旋转), $f_t$ 分别取 Adam, 符号函数和行归一化, 就得到 SOAP, SPlus 和 Muon (论文表 1). ARO 的做法是让 $R_t$ 由 $f_t$ 决定, 用 $R_t = \mathrm{QR}(G_t f_t(R_{t-1}^\top G_t)^\top)$ 更新, 基础优化器默认取 Sinkhorn 式的行列交替归一化. 论文第 6 节把这条更新式解释为对称性传送 (symmetry teleportation) 的一个变体, 利用的是 Transformer 残差流和 $Q$-$K$ 之间的旋转对称性. 论文报告在最大 8B 激活参数和 8 倍过训练的设置下, ARO 相对 AdamW 加速 1.3 到 1.35 倍, 相对 Muon 等正交化方法加速 1.1 到 1.15 倍.
 
 作者在合成数据集上复现出了 ARO 比 Muon 更好的结果, 认为对称性解释有实验支持. 他的保留意见是论证链条复杂, 从参数对称性到具体更新式之间要依赖好几个假设, 而且这条解释没有回答 Muon 自身为什么有效. 下一节的重建损失解释就是想给出一条更短的链条.
 
-## 2. 重建损失: 正交权重让转置成为逆
+## 2. 重建损失, 正交权重让转置成为逆
 
 ### 2.1 从对比学习的四种手段出发
 
@@ -59,24 +59,24 @@ $R_t$ 是一个正交的旋转, $f_t$ 是在旋转后坐标里使用的基础优
 
 作者的核心论点是这几类手段彼此相通: 鼓励信息可重建会改善表征分布, 约束表征分布也有利于重建信息, 实验里这些指标经常一起变好. 如果矩阵优化器隐式地带着第 3 类损失, 那么「Muon 为什么好」就可以归约到「重建损失为什么能改善表征」, 后者在表征学习里有大量现成的研究可以借用.
 
-### 2.2 推导: 线性层的转置重建误差
+### 2.2 推导, 线性层的转置重建误差
 
 考虑一个线性层 $y = Wx$, $W \in \mathbb{R}^{m \times n}$. 作者提出的重建方式是用转置把输出映回输入, $\hat{x} = W^\top y$. 重建误差为
 
 $$
-\|\hat{x} - x\|_2^2 = \|W^\top W x - x\|_2^2 = \|(W^\top W - I)x\|_2^2. \tag{3}
+\|\hat{x} - x\|_2^2 = \|W^\top W x - x\|_2^2 = \|(W^\top W - I)x\|_2^2 \tag{3}
 $$
 
 对输入分布取期望, 记 $\mathbb{E}[xx^\top] = \Sigma_x$, 有
 
 $$
-\mathbb{E}\, \|(W^\top W - I)x\|_2^2 = \mathrm{tr}\big((W^\top W - I)\, \Sigma_x\, (W^\top W - I)\big). \tag{4}
+\mathbb{E}\, \|(W^\top W - I)x\|_2^2 = \mathrm{tr}\big((W^\top W - I)\, \Sigma_x\, (W^\top W - I)\big) \tag{4}
 $$
 
 输入各向同性时 $\Sigma_x = I$, 式 (4) 化为 $\|W^\top W - I\|_F^2$. 把 $W$ 写成 SVD $W = U\Sigma V^\top$, $W^\top W - I = V(\Sigma^\top\Sigma - I)V^\top$, 所以
 
 $$
-\|W^\top W - I\|_F^2 = \sum_{i=1}^{n} (\sigma_i^2 - 1)^2, \tag{5}
+\|W^\top W - I\|_F^2 = \sum_{i=1}^{n} (\sigma_i^2 - 1)^2 \tag{5}
 $$
 
 其中 $m < n$ 时多出来的 $\sigma_i$ 记为 0. 当 $m \ge n$ 时, 式 (5) 等于 0 当且仅当所有奇异值都等于 1, 即 $W^\top W = I$, $W$ 的列正交. 这时转置就是左逆, 对任意 $x$ 都能精确重建. 当 $m < n$ 时 $W^\top W$ 的秩至多为 $m$, 误差至少是 $n - m$, 取到这个下界的是行正交的 $W$ ($WW^\top = I$).
@@ -92,19 +92,19 @@ $$
 作者强调, 这个重建损失约束的是**权重**, 不是更新量. Muon 每一步的更新 $UV^\top$ 是半正交的, 但权重本身并不正交; 优化器如何把「更新正交」转化为对权重重建误差的隐式约束, 第 3 节的交替优化推导和第 4.3 节的 Frank-Wolfe 视角各给了一部分回答. 另一个问题是粒度. 对一个两层 MLP, 忽略中间的非线性, 输入端的重建误差是
 
 $$
-\|(W_1^\top W_2^\top W_2 W_1 - I)x\|_2^2. \tag{6}
+\|(W_1^\top W_2^\top W_2 W_1 - I)x\|_2^2 \tag{6}
 $$
 
 $W_1$ 和 $W_2$ 各自列正交时, 乘积 $W_2W_1$ 也列正交, 式 (6) 为 0; 反过来乘积正交并不要求每个因子正交. Muon 逐个矩阵做正交化, 对应的是最细的粒度. 作者在 CIFAR-10 实验里统计的正是 MLP 级别的重建损失 (见 3.3 节).
 
-## 3. ARO 是输出端的重建: 交替优化的推导
+## 3. ARO 是输出端的重建, 交替优化的推导
 
 ### 3.1 多视图一致性损失
 
 式 (3) 是输入端的重建: 先过 $W$, 再用 $W^\top$ 回到输入. 论文认为 ARO 对应的是另一种形式, 输出端的重建, 或者说第 2.1 节里的多视图一致性. 设想同一个输入 $x$ 有两条路径到达输出: 一条是 $Wx$, 另一条先经过一个带结构约束的矩阵 $V$, 再经过一个正交旋转 $R$, 得到 $RVx$. 要求两条路径一致:
 
 $$
-\min_{R, \, V}\ \mathbb{E}\, \|RVx - Wx\|_2^2 \quad \text{s. t. }\ R^\top R = I, \ V \in \mathcal{S}. \tag{7}
+\min_{R, \, V}\ \mathbb{E}\, \|RVx - Wx\|_2^2 \quad \text{s. t. }\ R^\top R = I, \ V \in \mathcal{S} \tag{7}
 $$
 
 输入各向同性时目标化为 $\|RV - W\|_F^2$. 这里 $\mathcal{S}$ 是一个约束集合, 在 ARO-Sinkhorn 里对应行列都被归一化的矩阵. 式 (7) 的含义是把 $W$ 分解成「一个旋转」乘「一个结构规整的矩阵」, 分解越精确, 两个视图越一致.
@@ -116,19 +116,19 @@ $$
 式 (7) 有两组变量, 自然的解法是交替优化. 固定 $R$, 由于 $R$ 正交, $\|RV - W\|_F = \|V - R^\top W\|_F$, 问题变成把 $R^\top W$ 投影到集合 $\mathcal{S}$ 上:
 
 $$
-V = \mathrm{Proj}_{\mathcal{S}}(R^\top W) =: f(R^\top W). \tag{8}
+V = \mathrm{Proj}_{\mathcal{S}}(R^\top W) =: f(R^\top W) \tag{8}
 $$
 
 固定 $V$, 展开 $\|RV - W\|_F^2 = \|V\|_F^2 + \|W\|_F^2 - 2\,\mathrm{tr}(R^\top W V^\top)$, 问题变成在正交矩阵上最大化 $\mathrm{tr}(R^\top W V^\top)$, 这是正交 Procrustes 问题. 记 $WV^\top = P\Lambda Q^\top$, 最优解是
 
 $$
-R = PQ^\top = \mathrm{Polar}(WV^\top). \tag{9}
+R = PQ^\top = \mathrm{Polar}(WV^\top) \tag{9}
 $$
 
 两步合起来, 用当前权重的分解得到下一步的权重, 作者写出的迭代是
 
 $$
-W_{t+1} = R_t\, f(R_t^\top W_t), \qquad R_t = \mathrm{Polar}(W_t V_t^\top). \tag{10}
+W_{t+1} = R_t\, f(R_t^\top W_t), \qquad R_t = \mathrm{Polar}(W_t V_t^\top) \tag{10}
 $$
 
 式 (10) 和 ARO 更新式 (2) 的形状完全一致: 先旋转到 $R^\top$ 坐标, 在里面做投影 $f$, 再旋转回来. 作者最初把式 (9) 写成 $R = \mathrm{QR}(WV^\top)$, 和 ARO 论文的选择相同, 随后改正为 Polar, 因为 Procrustes 问题的精确解是极分解. 但他实测发现 Polar 版反而不如 QR 版. ARO 论文附录 C.2 「Failure of Polar projection scheme」讨论了同一现象: 在 MNIST 实验里, 用极分解求旋转在无噪声时表现良好, 换成小批量训练后效果大幅下降. 论文的解释是极分解版本精确地追随带噪声的梯度, 对齐分数 (更新与真实梯度的内积) 的方差变大, 训练时常在下降和上升之间来回摆动; 特征旋转和 ARO 旋转牺牲一部分对齐幅度, 换来更小的方差.
@@ -142,7 +142,7 @@ ARO 论文对自己的旋转更新给了另一种读法. 乘积 $G_t f_t(R_{t-1}
 如果把约束集合 $\mathcal{S}$ 也取成正交矩阵, 式 (8) 的投影就是 Polar. 对正交方阵 $R$ 和 $W = U\Sigma V_W^\top$, $R^\top W = (R^\top U)\Sigma V_W^\top$ 仍是一个 SVD, 因为 $R^\top U$ 的列仍然正交. 所以 $\mathrm{Polar}(R^\top W) = R^\top U V_W^\top = R^\top \mathrm{Polar}(W)$, 代入式 (10):
 
 $$
-R\, \mathrm{Polar}(R^\top W) = RR^\top\, \mathrm{Polar}(W) = \mathrm{Polar}(W). \tag{11}
+R\, \mathrm{Polar}(R^\top W) = RR^\top\, \mathrm{Polar}(W) = \mathrm{Polar}(W) \tag{11}
 $$
 
 旋转完全抵消, 剩下的就是对矩阵做正交化, 也就是 Muon 对动量矩阵做的那一步. 在这个框架里, Muon 是 ARO 在 $f = \mathrm{Polar}$ 时的特例, 旋转选什么都无所谓. ARO 论文的表 1 给出的是另一种对应: Muon 等于特征旋转加行归一化. 作者不同意后一种写法, 他的理由是式 (11) 说明 Muon 本身与旋转无关, 把它写成依赖特征旋转的形式掩盖了这一点.
@@ -151,12 +151,12 @@ $$
 
 ## 4. 和量化, Frank-Wolfe 的对照
 
-### 4.1 OPQ: 向量量化里的同一套交替
+### 4.1 OPQ, 向量量化里的同一套交替
 
 式 (7) 到式 (10) 的交替优化在近邻搜索里早有先例. OPQ ([Ge, He, Ke & Sun, CVPR 2013](https://people.csail.mit.edu/kaiming/publications/cvpr13opq.pdf)) 在乘积量化之前先对数据做一个正交旋转 $R$, 目标是让旋转后的数据量化误差最小:
 
 $$
-\min_{R, \, C}\ \sum_x \|Rx - c(Rx)\|_2^2 \quad \text{s. t. }\ R^\top R = I, \tag{12}
+\min_{R, \, C}\ \sum_x \|Rx - c(Rx)\|_2^2 \quad \text{s. t. }\ R^\top R = I \tag{12}
 $$
 
 $c(\cdot)$ 把向量映到码本里最近的码字. OPQ 的非参数解法同样是交替: 固定 $R$, 在各子空间上做 k-means 更新码本; 固定码字, 求解一个正交 Procrustes 问题更新 $R$, 解由 SVD 给出.
@@ -171,12 +171,12 @@ $c(\cdot)$ 把向量映到码本里最近的码字. OPQ 的非参数解法同样
 
 另一个尝试是作者称为 URV 的优化器: 把更新写成 $\tilde{W} = URV^\top$, 其中 $U, V$ 来自 SVD, 中间的 $R$ 要求满足 $R_1^\top \Sigma R_2$ 为对角且各对角元均衡, 意图是在正交化之外再控制奇异值的分配. 作者报告的结果不确定, 没有给出明确优于 Muon 或 ARO 的结论.
 
-### 4.3 Frank-Wolfe: 极点牵引还是球内轨迹
+### 4.3 Frank-Wolfe, 极点牵引还是球内轨迹
 
 作者还有一组补充, 从约束优化的角度看 Muon. Frank-Wolfe 方法在一个凸集 $\mathcal{C}$ 上优化, 每步先解线性最小化子问题 $S_t = \arg\min_{S \in \mathcal{C}} \langle G_t, S\rangle$, 再在当前点和 $S_t$ 之间插值, $W_{t+1} = (1-\gamma)W_t + \gamma S_t$. 取 $\mathcal{C}$ 为半径 $1/\lambda$ 的谱范数球, 由式 (1) 的推导, $S_t = -\frac{1}{\lambda}UV^\top$. 令 $\gamma = \eta\lambda$, 插值式展开为
 
 $$
-W_{t+1} = (1 - \eta\lambda) W_t - \eta\, UV^\top, \tag{13}
+W_{t+1} = (1 - \eta\lambda) W_t - \eta\, UV^\top \tag{13}
 $$
 
 正好是带解耦权重衰减的 Muon. 谱范数球的极点是所有奇异值都等于半径的矩阵, 也就是缩放后的 (半) 正交矩阵, 所以每一步都在向一个正交极点插值. 同样的推导用在 $\ell_\infty$ 球上, 立方体的极点是符号向量, 得到带权重衰减的 SignSGD. [Lions and Muons (Sfyraki & Wang, 2025, arXiv:2506.04192)](https://arxiv.org/abs/2506.04192) 把带权重衰减的 Lion 和 Muon 都写成随机 Frank-Wolfe 的实例, 并给出了收敛到约束问题 KKT 点的保证. 他们的收敛度量是 Frank-Wolfe 间隙, 即 $\max_{S\in\mathcal{C}}\langle G_t, W_t - S\rangle$, 它是非凸 Frank-Wolfe 方法常用的平稳性指标; 论文还针对梯度噪声的重尾分布给出两个鲁棒变体, 不需要大批量就有理论保证, 由此得到 Lion 和 Muon 的新版本.

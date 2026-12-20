@@ -1,22 +1,22 @@
 ---
-title: "01 · Muon 优化器:Newton-Schulz 迭代,矩阵符号函数与分布式训练挑战"
+title: "01 · Muon 优化器, Newton-Schulz 迭代,矩阵符号函数与分布式训练挑战"
 published: true
 tags: ["Muon", "优化器", "Newton-Schulz", "Matrix Sign Function", "分布式训练", "Shampoo"]
 excerpt: "Muon 把二维层的动量矩阵换成离它最近的半正交矩阵, 用只含矩阵乘法的 Newton-Schulz 迭代来逼近. 从矩阵符号函数推到迭代的二次收敛, 附 2×2 手算, PyTorch 实现和分布式训练里的通信约束."
 ---
-# · Muon 优化器: Newton-Schulz 迭代, 矩阵符号函数与分布式训练挑战
+# · Muon 优化器, Newton-Schulz 迭代, 矩阵符号函数与分布式训练挑战
 
-## 背景: AdamW 的边界与 Muon 的采用
+## 背景, AdamW 的边界与 Muon 的采用
 
 模型结构定了之后, 同样的算力能把损失降到哪里, 很大程度取决于优化器. 从 2014 年的 Adam, 到 2019 年成为 Transformer 训练默认选择的 AdamW, 再到 2023 年尝试引入轻量二阶信息的 Sophia, 优化器的演进一直在「计算代价」和「更新质量」之间找更好的折中.
 
 2024–2025 年的训练实践里, AdamW 的一个结构性限制开始显得突出: 它把每个参数当成独立的标量处理. 下面先讲这个限制从哪来, 再讲二阶方法为什么没能在大模型上替代它, 最终讲 Muon 选的那条中间路线.
 
-### 家谱定位: Adam/W 解决了什么, 又在哪里失效了
+### 家谱定位, Adam/W 解决了什么, 又在哪里失效了
 
 Adam(Adaptive Moment Estimation)的里程碑意义在于, 它首次将"动量惯性"与"自适应学习率"无缝地融合到了一个统一的更新框架中. 它维护一阶矩估计 $m_t$(梯度的指数移动平均)和二阶矩估计 $v_t$(梯度平方的指数移动平均), 使得每个参数都能获得"定制化的步长". 对于稀疏梯度或曲率变化剧烈的参数维度, Adam 的自适应机制能够自动压低学习率, 防止震荡; 对于长期保持同一方向的参数维度, 动量机制则能够加速收敛. AdamW 在此基础上更进一步, 将权重衰减(Weight Decay)从梯度计算中解耦出来, 避免了 L2 正则化与自适应学习率之间的有害耦合.
 
-**但 Adam/W 有一个根深蒂固的假设: 参数是一个扁平的向量. **
+**但 Adam/W 有一个根深蒂固的假设: 参数是一个扁平的向量.**
 
 在 Adam 的更新规则中, 每一步的更新量是这样计算的:
 
@@ -51,7 +51,7 @@ Shampoo 和 K-FAC 在中小规模模型上展示了比 Adam 更快的收敛速�
 
 Adam 的问题在于它**没有结构感知**--把矩阵当向量处理. Shampoo 和 K-FAC 的问题在于它们**精确计算结构信息的代价太高**--显式矩阵幂运算不可行.
 
-Muon 优化的核心洞察正是卡在这个夹缝之中: **是否能以接近一阶方法的计算代价, 获得接近二阶方法的更新质量? **
+Muon 优化的核心洞察正是卡在这个夹缝之中: **是否能以接近一阶方法的计算代价, 获得接近二阶方法的更新质量?**
 
 具体而言, Muon 的做法有三点:
 - 不为每个参数元素维护独立的二阶统计量(Adam 的做法);
@@ -191,7 +191,7 @@ $$
 $$
  \text{msign}(\mathbf{G}) = \mathbf{U} \mathbf{V}^T \tag{12}
 $$
-**这是 Muon 更新规则的核心表达式. **
+**这是 Muon 更新规则的核心表达式.**
 
 **为什么矩阵符号函数给出谱归一化更新方向**
 
@@ -950,7 +950,7 @@ Muon 继承了 Shampoo 利用矩阵结构的思路, 又用 Newton-Schulz 迭代�
 
 Polar Express 的论文在 GPT-2 Large (774M 参数, FineWeb 1B token) 上报告的验证损失是 3.340, Jordan 五次式 3.398; 在 GPT-2 Small 上, Polar Express 3.588, Jordan 五次式 3.639, AdamW 4.197. 精度上, 论文给每步多项式加了 1.01 的安全因子防止舍入把奇异值推出设计区间, 但这不等于 bf16 一定安全: Step-3.5-Flash 用 Polar Express 固定 6 步时仍在 bf16 下遇到不可恢复的 loss spike, 把这一段转到 float16 才解决 (3.5.3 节). 完整的多项式构造和实验在 [04 篇](../04-MuonClip与PolarExpress/04-MuonClip与PolarExpress.md).
 
-### MuonClip 与 QK-Clip: 注意力 logit 的上界
+### MuonClip 与 QK-Clip, 注意力 logit 的上界
 
 Muon 放大到万亿参数后的另一个问题出在注意力上. Kimi K2 报告观察到, 用 vanilla Muon 训练中等规模模型时最大注意力 logit 很快超过 1000, 随之出现 loss spike 甚至发散, 而这一问题在 AdamW 下较少出现. 现成的 logit soft-cap 卡的是送进 softmax 的值, 点积在 cap 之前仍可以继续增长; QK-Norm 需要物化完整的 Key, 不适用于 MLA.
 

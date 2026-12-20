@@ -1,10 +1,10 @@
 ---
-title: "03 · MoE 专家计算: Grouped GEMM, SonicMoE 与系统优化分类"
+title: "03 · MoE 专家计算, Grouped GEMM, SonicMoE 与系统优化分类"
 published: true
 tags: ["MoE", "Grouped-GEMM", "DeepGEMM", "MegaBlocks", "ScatterMoE", "SonicMoE", "token-rounding"]
 excerpt: "token 送到专家所在的卡以后, 剩下的问题是怎么把一堆长度不一的小矩阵乘喂给 Tensor Core. 本篇从单卡上的一次 MoE 前向出发, 推 grouped GEMM 的填充上界, 比较 Contiguous / Masked 布局与 MegaBlocks, ScatterMoE 两种不填数据的做法, 再按 SonicMoE 的算术强度与激活显存推导看细粒度专家的代价, 最终按瓶颈给 MoE 系统工作分类."
 ---
-# 03 MoE 专家计算: Grouped GEMM, SonicMoE 与系统优化分类
+# 03 MoE 专家计算, Grouped GEMM, SonicMoE 与系统优化分类
 
 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 讲 token 怎样经 All-to-All 到达专家所在的卡, [02](../02-MoE推理部署/02-MoE推理部署.md) 讲推理时 EP 的规模与负载. token 到了以后, 每张卡上有若干个专家, 每个专家这一步分到的 token 数不同, 而且只有路由跑完才知道. 专家计算要解决的就是这件事: 把一组 N, K 维相同, M 维长度不一的矩阵乘, 尽量少浪费地交给 Tensor Core.
 
@@ -39,7 +39,7 @@ excerpt: "token 送到专家所在的卡以后, 剩下的问题是怎么把一�
 专家 $i$ 收到 $n_i$ 个 token, 实际计算的行数是 $b_M\lceil n_i/b_M\rceil$, 一张卡的填充行数
 
 $$
-P=\sum_{i}\Bigl(b_M\Bigl\lceil\frac{n_i}{b_M}\Bigr\rceil-n_i\Bigr)<E_{\mathrm{local}}\, b_M, \tag{1}
+P=\sum_{i}\Bigl(b_M\Bigl\lceil\frac{n_i}{b_M}\Bigr\rceil-n_i\Bigr)<E_{\mathrm{local}}\, b_M \tag{1}
 $$
 
 $E_{\mathrm{local}}$ 是本卡专家数. 上界与 token 总数无关, 只与本卡专家数有关. 以 V3 训练为例, 每卡 4 个专家, $b_M=128$, 填充少于 512 行; 若每卡每个 micro-batch 有 4096 个 token, $K=8$, 均匀路由下每卡收到约 32768 行, 填充不到 1.6%. 换成每个专家只有 100 个 token 的情形, 单个专家补 28 行, 占 28%. 专家越细, $n_i$ 越小, 同样的上界占有效计算的比例就越大.
@@ -73,7 +73,7 @@ Masked 用于开启 CUDA Graph 的 decode: CPU 不知道每个专家收到多少
 
 DeepGEMM 后来又加了 Mega MoE: 把 EP dispatch, 第一个线性层, SwiGLU, 第二个线性层和 EP combine 融成一个 kernel, 让 NVLink 通信和 Tensor Core 计算在 kernel 内部重叠, 要求多进程启动并使用对称显存. 这一步把 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 第 4.3 节 Comet, Flux 的细粒度重叠思路推到了整层, 第 1.1 节的第 2 至 4 步不再是分开的 kernel.
 
-### 2.3 不填数据的两种做法: MegaBlocks 与 ScatterMoE
+### 2.3 不填数据的两种做法, MegaBlocks 与 ScatterMoE
 
 MegaBlocks ([Gale et al., 2022](https://arxiv.org/abs/2211.15841)) 把 MoE 层写成块稀疏矩阵乘. 上投影是 SDD (稀疏输出 = 稠密 × 稠密), 下投影是 DSD (稠密输出 = 稀疏 × 稠密), 块大小 128×128, 每个专家的 token 数只补齐到块大小, 不再按全局容量填空槽, 所以从不丢 token. 稀疏矩阵用 blocked-CSR 与 COO 混合的格式存, 并额外存一份转置下标, 反向需要按列访问时不必真的转置矩阵. 论文报告端到端训练相对 Tutel 最多快 40%, 相对 Megatron-LM 训练的稠密 Transformer 快 2.4 倍. Mixtral 开源时接入 vLLM 的就是 MegaBlocks 的 kernel ([Jiang et al., 2024](https://arxiv.org/abs/2401.04088)).
 
@@ -81,21 +81,21 @@ ScatterMoE ([Tan et al., 2024](https://arxiv.org/abs/2403.08245)) 指出 MegaBlo
 
 三种做法的区别在于填充落在哪里. DeepGEMM 的 contiguous 布局把填充落在 HBM 里的数据上, 由 dispatch 一侧负责对齐, kernel 本身最简单; MegaBlocks 把填充落在块稀疏矩阵的块上, 数据仍要复制成排好序的连续块; ScatterMoE 只把填充落在下标上, 数据保持原位, 代价是 kernel 读 tile 时要做间接寻址. 三者算的有效 FLOPs 相同, 省下的是填充的显存和复制的带宽. 在 EP 下, dispatch 本来就要把 token 搬一次, 顺手按专家排好并对齐几乎不多花钱, 这也是大规模 EP 训练栈多用 contiguous 布局的原因; 单卡或节点内不做 EP 时, 没有这一次搬运可以搭车, ScatterMoE 一类省复制的做法收益更明显.
 
-## 3. SonicMoE: 细粒度专家的 IO 与显存
+## 3. SonicMoE, 细粒度专家的 IO 与显存
 
 ### 3.1 算术强度随粒度下降
 
 SonicMoE ([Guo et al., 2025](https://arxiv.org/abs/2512.14080)) 先算一个专家的算术强度. 专家是 SwiGLU, 上投影把 $T_e\times d$ 的输入乘 $d\times2n$ 的权重, 计算 $4T_end$ FLOPs, BF16 下读写 $2T_ed+4nd+2T_en$ 字节 (输入, 权重, 激活后的输出); 下投影计算 $2T_end$ FLOPs, 读写 $2T_en+2nd+2T_ed$ 字节. 两者相加, FLOPs 为 $6T_end$, 字节为 $4T_ed+6nd+4T_en$, 分子分母同除 $2T_end$:
 
 $$
-I=\frac{3}{\dfrac{2}{d}+\dfrac{2}{n}+\dfrac{3}{T_e}}=\frac{3}{\dfrac{2+2G}{d}+\dfrac{3}{T\rho}}, \tag{2}
+I=\frac{3}{\dfrac{2}{d}+\dfrac{2}{n}+\dfrac{3}{T_e}}=\frac{3}{\dfrac{2+2G}{d}+\dfrac{3}{T\rho}} \tag{2}
 $$
 
 右边代入了 $G=d/n$ (粒度) 和 $T_e=T\rho$, $\rho=K/E$ (均匀路由下的激活比例). 式 (2) 说明两件事: 粒度 $G$ 越大, 分母第一项越大; 越稀疏 ($\rho$ 越小), 第二项越大. 两者都压低算术强度. [02](../02-MoE推理部署/02-MoE推理部署.md) 式 (2) 只算权重, 相当于这里 $T_e$ 很小时第三项占主导的近似.
 
 代入 V3 的形状 $d=7168$, $n=2048$, $K=8$, $E=256$, $\rho=1/32$, 一张卡一步 8192 个 token 时均匀路由下 $T_e=8192/32=256$. 此时 $I\approx231$ FLOPs/字节, 低于 H100 BF16 的平衡点约 295; $T_e=32$ 时只剩约 31.6; 即使 $T_e$ 趋于无穷, 上限也只有 $3/(2/7168+2/2048)\approx2389$. 若把中间维再切细到 $n=512$, $T_e=256$ 时降到约 189. 粒度和稀疏度每往前走一步, 专家 GEMM 就更靠近带宽受限的一侧, 访存与计算重叠的价值就更大.
 
-### 3.2 激活显存: 为什么不能缓存 $O(TKd)$ 的张量
+### 3.2 激活显存, 为什么不能缓存 $O(TKd)$ 的张量
 
 SonicMoE 的第二个推导是反向的激活显存. 每个 token 进 $K$ 个专家, 每个专家按第 3.1 节算 $6nd$ FLOPs, 一层 MoE 前向合计 $6TnKd$; 反向要同时算激活梯度和权重梯度, 各与前向同量级, 为 $12TnKd$, 合计 $18TnKd$. 细粒度设计通常保持 $nK$ 不变 (把一个大专家切成几个小专家, 同时多激活几个), 所以 FLOPs 不随粒度变. 但常规实现会缓存 gather 后的输入 $X_e$ 与专家输出 $Y$, 两者都是 $TK\times d$ 的张量, 大小 $O(TKd)$; $nK$ 不变时 $K$ 每翻一倍, 这部分显存就翻一倍.
 

@@ -1,10 +1,10 @@
 ---
-title: "04 · MuonClip 与 Polar Express: 注意力 logit 裁剪与极分解多项式"
+title: "04 · MuonClip 与 Polar Express, 注意力 logit 裁剪与极分解多项式"
 published: true
 tags: ["Muon", "MuonClip", "QK-Clip", "Polar Express", "Newton-Schulz", "Kimi K2", "优化器"]
 excerpt: "Muon 放大到万亿参数 MoE 时有两处要补: 注意力 logit 会随 $W_q, W_k$ 的谱范数一起涨, 极分解的多项式迭代在少步数下要么慢要么不收敛. Kimi K2 的 QK-Clip 在每步更新后按头缩放 $W_q, W_k$; Polar Express 在每一步选一个极小化极大意义下最优的奇多项式."
 ---
-# 04 · MuonClip 与 Polar Express: 注意力 logit 裁剪与极分解多项式
+# 04 · MuonClip 与 Polar Express, 注意力 logit 裁剪与极分解多项式
 
 Muon 对二维权重的动量矩阵做极分解, 把奇异值全部换成 1, 再拿这个半正交矩阵当更新方向. 它为什么是谱范数下的最速下降, Newton–Schulz 迭代怎样只用矩阵乘法逼近极分解, 推导在 [01 篇](../01-Muon优化器专题/01-Muon优化器专题.md); 最速下降的范数视角在 [03 篇](../03-Muon优化器-从最速下降的本质出发/03-Muon优化器-从最速下降的本质出发.md). 这里接着往下写: Muon 从 GPT-2 规模的实验走到万亿参数 MoE 预训练时, 训练报告里补上的两件事.
 
@@ -19,7 +19,7 @@ Muon 对二维权重的动量矩阵做极分解, 把奇异值全部换成 1, 再
 记二维权重 $W_t\in\mathbb{R}^{n\times m}$, 随机梯度 $G_t$. Polar Express 论文 §1.1 把 Muon 写成
 
 $$
-M_t=\beta M_{t-1}+(1-\beta)G_t, \qquad W_{t+1}=W_t-\lambda\, \mathrm{polar}(M_t), \tag{1}
+M_t=\beta M_{t-1}+(1-\beta)G_t, \qquad W_{t+1}=W_t-\lambda\, \mathrm{polar}(M_t) \tag{1}
 $$
 
 其中 $\beta$ 是动量系数 (默认 0.9), $\lambda$ 是学习率, $\mathrm{polar}(M):=UV^\top$, $M=U\Sigma V^\top$ 是奇异值分解. K2 报告的 Algorithm 1 写成 $M_t=\mu M_{t-1}+G_t$, 不乘 $(1-\beta)$. 两种写法在 $\beta=\mu$ 时只差一个常数倍 $(1-\beta)$, 而 $\mathrm{polar}(cM)=\mathrm{polar}(M)$ 对任意 $c>0$ 成立, 所以给出的更新方向完全一样. 普通动量 SGD 沿 $-M_t$ 走, Muon 沿 $-\mathrm{polar}(M_t)$ 走: 左右奇异向量保留, 奇异值全部换成 1.
@@ -31,7 +31,7 @@ $$
 K2 把上面三样东西和 QK-Clip 合成一个优化器, 叫 MuonClip (K2 §2.1). Algorithm 1 的 Muon 部分是
 
 $$
-O_t=\mathrm{NewtonSchulz}(M_t)\cdot\sqrt{\max(n, m)}\cdot 0.2, \qquad W_t=W_{t-1}-\eta\, (O_t+\lambda W_{t-1}), \tag{2}
+O_t=\mathrm{NewtonSchulz}(M_t)\cdot\sqrt{\max(n, m)}\cdot 0.2, \qquad W_t=W_{t-1}-\eta\, (O_t+\lambda W_{t-1}) \tag{2}
 $$
 
 $\eta$ 是学习率, $\lambda$ 是权重衰减系数, 第一式行尾的注释是「Match Adam RMS」. 这一步对每个二维权重独立做完以后, 再对每个注意力头执行 QK-Clip. MuonClip 等于 Muon, 权重衰减, RMS 对齐, QK-Clip 四者合在一起; 只拿其中一部分, 就和 K2 报告里的优化器对不上.
@@ -44,7 +44,7 @@ $\eta$ 是学习率, $\lambda$ 是权重衰减系数, 第一式行尾的注释�
 
 ## 2. 注意力 logit 爆炸与 QK-Clip
 
-### 2.1. 现象: 中等规模 MoE 上最大 logit 超过 1000
+### 2.1. 现象, 中等规模 MoE 上最大 logit 超过 1000
 
 K2 报告 §2.1 用一个激活 9B, 总参 53B 的 MoE 模型做原版 Muon 训练, 观察每个注意力头送进 softmax 的最大值. Figure 2 左图里, 这个最大 logit 很快越过 1000. 报告写到, 这个量级的 logit 通常伴随训练不稳定, 包括明显的 loss spike 和偶发的发散. 报告同时写到, 这种 logit 爆炸在他们的实验里 Muon 上更常见, AdamW 上较少.
 
@@ -55,7 +55,7 @@ K2 报告 §2.1 用一个激活 9B, 总参 53B 的 MoE 模型做原版 Muon 训�
 K2 附录 E 给了一个解释. 最大 logit 写成 $S_{\max}=\max_{i,j}q_i\cdot k_j$, 由 Cauchy–Schwarz 不等式和算子范数的定义,
 
 $$
-|q_i\cdot k_j|\le\|q_i\|\, \|k_j\|\le\|x_i\|\, \|x_j\|\, \|W_q\|\, \|W_k\|, \tag{3}
+|q_i\cdot k_j|\le\|q_i\|\, \|k_j\|\le\|x_i\|\, \|x_j\|\, \|W_q\|\, \|W_k\| \tag{3}
 $$
 
 $x_i, x_j$ 是注意力层的输入, 范数取谱范数. RMSNorm 让 $\|x_i\|\|x_j\|$ 有界, 所以 $S_{\max}$ 的增长主要来自 $W_q$ 或 $W_k$ 谱范数的增长. 式 (3) 右边是 $\|W_q\|$ 和 $\|W_k\|$ 的乘积, 两个矩阵的最大奇异值各涨一点, 乘起来就涨得更多; 附录 E 的说法是乘积 $W_qW_k^\top$ 把谱范数平方了.
@@ -67,7 +67,7 @@ $x_i, x_j$ 是注意力层的输入, 范数取谱范数. RMSNorm 让 $\|x_i\|\|x
 对第 $h$ 个头, $Q^h=XW_q^h$, $K^h=XW_k^h$, 注意力输出是 $\mathrm{softmax}\big(\tfrac{1}{\sqrt d}Q^hK^{h\top}\big)V^h$. K2 定义每个头一个标量, 即这一批 $B$ 里 softmax 输入的最大值:
 
 $$
-S_{\max}^h=\frac{1}{\sqrt d}\max_{X\in B}\max_{i, j}Q_i^hK_j^{h\top}, \tag{4}
+S_{\max}^h=\frac{1}{\sqrt d}\max_{X\in B}\max_{i, j}Q_i^hK_j^{h\top} \tag{4}
 $$
 
 $i,j$ 是同一个训练样本里不同 token 的下标. $S_{\max}^h$ 超过阈值 $\tau$ 时缩放 $W_q, W_k$. 朴素版本对所有头用同一个系数: 令 $S_{\max}=\max_hS_{\max}^h$, $\gamma=\min(1,\tau/S_{\max})$, 再按
@@ -107,14 +107,14 @@ Kimi K3 沿用了 K2 的权重裁剪机制, 同时把注意力投影的 Muon 改
 
 DeepSeek-V4 走了另一条路. 它的注意力结构允许直接对 Query 和 KV 条目做 RMSNorm, 报告写明因此不用 QK-Clip (§2.4). Step-3.5-Flash 在 MoE 专家投影上用了一种相近的权重裁剪: 若专家投影矩阵 $W$ 的最大激活范数 $\max_x\|Wx\|$ 超过阈值 $\tau$, 就把 $W$ 乘 $\tau/\max_x\|Wx\|$; 报告说这类似注意力里的 MuonClip, 区别是在 checkpoint 上离线做, 不在训练中逐步做 ([Step-3.5-Flash 技术报告](https://arxiv.org/abs/2602.10604), 本库译稿见 [Step 3.5 Flash](../../../../../model-library/03-模型家族/04-stepfun/step3-5-flash/step3-5-flash-bi.md)). 同一份报告的 Figure 4 显示, 专家上的权重裁剪只推迟了末几层的范数爆炸, 激活裁剪才把最大范数压住. 三份报告放在一起看, 约束 logit 或激活范数的手段跟着架构走: 能做 QK 归一化就做归一化, 做不了才在权重上裁剪.
 
-## 4. Polar Express: 每一步选一个极小化极大最优的多项式
+## 4. Polar Express, 每一步选一个极小化极大最优的多项式
 
-### 4.1. 动机: Newton–Schulz 系数的两难
+### 4.1. 动机, Newton–Schulz 系数的两难
 
 只用矩阵乘法逼近 $\mathrm{polar}(M)$ 的办法, 是对奇异值反复套一个奇多项式. 对奇数次单项式有 $M^{2q+1}:=U\Sigma^{2q+1}V^\top=M(M^\top M)^q$, 所以奇多项式 $p(x)=a_0x+a_1x^3+\cdots$ 作用在矩阵上就是 $a_0M+a_1M(M^\top M)+\cdots$, 等价于对每个奇异值算 $p(\sigma_i)$. 只能用奇多项式, 原因是矩形矩阵不先做 SVD 就算不出奇异值的偶次幂 (Polar Express §2 脚注). 经典三次 Newton–Schulz 先归一化 $X_0=M/\|M\|_F$, 再迭代
 
 $$
-X_{t+1}=\tfrac32X_t-\tfrac12X_tX_t^\top X_t, \tag{6}
+X_{t+1}=\tfrac32X_t-\tfrac12X_tX_t^\top X_t \tag{6}
 $$
 
 对每个奇异值相当于 $p(x)=\tfrac32x-\tfrac12x^3$. 只要 $|x_0|\le1$, 标量迭代收敛到 $\mathrm{sign}(x_0)$, 矩阵迭代收敛到 $UV^\top$. 五次版本 $p(x)=(15x-10x^3+3x^5)/8$ 收敛更快. 这一族多项式由「在 $x=\pm1$ 处与 $\mathrm{sign}$ 函数的值和前几阶导数相等」决定, $2q+1$ 次的成员收敛阶是 $q+1$ (Polar Express 附录 B). 它们在 $X_t$ 已经接近 $\mathrm{polar}(M)$ 时收敛极快, 离得远时前几步几乎不动 (§1.2).
@@ -126,7 +126,7 @@ $$
 Polar Express 的出发点来自数值分析里的 Zolo-pd 一类方法 (Nakatsukasa & Freund, 2016): 不在 $x=1$ 附近逼近 $\mathrm{sign}$, 而在包含所有奇异值的整个区间 $[\ell,u]$ 上做最优逼近, 每步之后区间变了, 下一步就换一个多项式. Zolo-pd 用有理函数, 需要矩阵求逆或 QR 分解, 不适合 GPU 和低精度; Polar Express 把同样的思路限制在奇多项式上, 只用矩阵乘法. 给定奇异值的上下界 $\ell, u$, 奇数次数 $d$ 和迭代步数 $T$, 论文要找的是使最坏情况谱范数误差最小的多项式组合 (式 (5)), 由谱范数的酉不变性, 它等价于
 
 $$
-p^\star=\mathop{\arg\min}_{\substack{p=p_T\circ\cdots\circ p_1\\ p_t\in\mathbb{P}_d^{\mathrm{odd}}}}\ \max_{x\in[\ell, u]}|1-p(x)|, \tag{7}
+p^\star=\mathop{\arg\min}_{\substack{p=p_T\circ\cdots\circ p_1\\ p_t\in\mathbb{P}_d^{\mathrm{odd}}}}\ \max_{x\in[\ell, u]}|1-p(x)| \tag{7}
 $$
 
 即在区间 $[\ell,u]$ 上用若干个奇多项式的复合去一致逼近常数 1. $\mathbb{P}_d^{\mathrm{odd}}$ 指次数不超过 $d$, 只含奇次项的多项式.
@@ -144,7 +144,7 @@ $$
 贪心最优意味着同次数下 Polar Express 至少和 Newton–Schulz 一样快. 论文 Theorem 3.3 由此给出收敛界: 若 $M$ 归一化后 $\sigma(M)\subset[\ell,1]$, $d=2q+1$, 则
 
 $$
-\|\mathrm{polar}(M)-X_T\|_2\le|1-\ell^2|^{(q+1)^T}, \tag{9}
+\|\mathrm{polar}(M)-X_T\|_2\le|1-\ell^2|^{(q+1)^T} \tag{9}
 $$
 
 $d=3$ 时二次收敛, $d=5$ 时三次收敛. 正文还写到, 即使真实的最小奇异值小于 $\ell$, 方法也严格快于 Newton–Schulz; 当 $\sigma_{\min}=\ell$ 时大约快一倍. 区间收缩到 1 附近后, 最优多项式会趋向 Padé 型的 Newton–Schulz 多项式, 渐近收敛阶也就接了回来. 论文公开的 $d=5$ 系数表最终一项是 $(1.875,-1.25,0.375)$, 正好是五次 Newton–Schulz 的 $(15/8,-10/8,3/8)$.

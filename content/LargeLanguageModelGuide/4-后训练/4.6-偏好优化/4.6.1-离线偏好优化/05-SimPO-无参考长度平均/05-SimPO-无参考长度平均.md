@@ -1,10 +1,10 @@
 ---
-title: "05 · SimPO: 无参考模型的长度平均奖励"
+title: "05 · SimPO, 无参考模型的长度平均奖励"
 published: true
 tags: ["SimPO", "DPO", "偏好优化", "长度归一", "无参考模型"]
 excerpt: "SimPO (Simple Preference Optimization) 把 DPO 的隐式奖励从「相对参考模型的对数比」换成「当前策略自己的长度平均对数概率」, 再在 Bradley-Terry 里加一个目标间隔 γ."
 ---
-# SimPO: 无参考模型的长度平均奖励
+# SimPO, 无参考模型的长度平均奖励
 
 Meng, Xia, Chen 的 *SimPO: Simple Preference Optimization with a Reference-Free Reward* ([arXiv:2405.14734](https://arxiv.org/abs/2405.14734), NeurIPS 2024) 处理的问题是: DPO 训练时要对参考模型做前向, 而且训练优化的奖励和生成时起作用的平均对数似然不一致, 能否换一种不需要参考模型的隐式奖励. 公式和数字以 [arXiv HTML](https://arxiv.org/html/2405.14734) 为准, 代码在 [princeton-nlp/SimPO](https://github.com/princeton-nlp/SimPO), DPO 的推导见 [01-DPO](../01-DPO/01-DPO.md).
 
@@ -266,7 +266,7 @@ Open LLM Leaderboard 上 (Table 9), SimPO 并非各项第一. Mistral-Base 上�
 **RRHF** 的奖励形式最接近, 也是 $(1/|y|)\log\pi_\theta$, 区别在损失. RRHF 用 hinge 损失再加 chosen 的 NLL:
 
 $$
-\max\bigl(0, \; -\tfrac{1}{|y_w|}\log\pi_\theta(y_w\mid x)+\tfrac{1}{|y_l|}\log\pi_\theta(y_l\mid x)\bigr)-\lambda\log\pi_\theta(y_w\mid x).
+\max\bigl(0, \; -\tfrac{1}{|y_w|}\log\pi_\theta(y_w\mid x)+\tfrac{1}{|y_l|}\log\pi_\theta(y_l\mid x)\bigr)-\lambda\log\pi_\theta(y_w\mid x)
 $$
 
 它没有 $\gamma$, 也没有 Bradley-Terry 的 $\log\sigma$.
@@ -314,21 +314,21 @@ Instruct 设定只保留 5 条采样里得分最高和最低的两条, 分差小
 
 ### 失效模式
 
-**去掉长度归一. ** Base 设定下低于 DPO, 短的胜者学不进去 (第 2.4 节).
+**去掉长度归一.**  Base 设定下低于 DPO, 短的胜者学不进去 (第 2.4 节).
 
-**$\gamma$ 过大. ** 奖励准确率还在涨, chosen 的似然已经下降, 生成变差 (第 3.3 节). 监控 chosen 回答的平均对数似然是否持续下降, 比只看奖励准确率更能发现这个问题.
+**$\gamma$ 过大.**  奖励准确率还在涨, chosen 的似然已经下降, 生成变差 (第 3.3 节). 监控 chosen 回答的平均对数似然是否持续下降, 比只看奖励准确率更能发现这个问题.
 
-**大学习率从强 Instruct 模型续训. ** Llama-3-8B-Instruct 上, $1\times10^{-6}$ 让 GSM 从 78.5 掉到 57.4.
+**大学习率从强 Instruct 模型续训.**  Llama-3-8B-Instruct 上, $1\times10^{-6}$ 让 GSM 从 78.5 掉到 57.4.
 
-**没有参考模型约束. ** 稳定性依赖小学习率和数据多样性, 没有理论保证.
+**没有参考模型约束.**  稳定性依赖小学习率和数据多样性, 没有理论保证.
 
-**需要成对数据. ** 式 (6) 要一对回答, 只有二值反馈时用 KTO. 论文把偏好对拆成二值跑 KTO 的结果明显低于 SimPO, 但那是在成对数据上比较, 不代表 KTO 在真正的二值数据上表现差.
+**需要成对数据.**  式 (6) 要一对回答, 只有二值反馈时用 KTO. 论文把偏好对拆成二值跑 KTO 的结果明显低于 SimPO, 但那是在成对数据上比较, 不代表 KTO 在真正的二值数据上表现差.
 
-**离线, 无探索. ** 需要在线采样的任务更适合 [GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md) 一类方法. 论文也把与 PPO 的比较留给后续工作.
+**离线, 无探索.**  需要在线采样的任务更适合 [GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md) 一类方法. 论文也把与 PPO 的比较留给后续工作.
 
-**推理密集任务掉点. ** 没有 SFT 项, GSM8K 下降幅度大于 ORPO, CPO. 加 SFT 项能缓解, 但聊天指标下降.
+**推理密集任务掉点.**  没有 SFT 项, GSM8K 下降幅度大于 ORPO, CPO. 加 SFT 项能缓解, 但聊天指标下降.
 
-**榜单依赖. ** Arena-Hard 没有长度惩罚, 生成更长的 CPO 可能更高; MT-Bench 区分度弱. 结论应以 AlpacaEval 2 LC 和 Arena-Hard 两者结合判断.
+**榜单依赖.**  Arena-Hard 没有长度惩罚, 生成更长的 CPO 可能更高; MT-Bench 区分度弱. 结论应以 AlpacaEval 2 LC 和 Arena-Hard 两者结合判断.
 
 **参考文献**
 

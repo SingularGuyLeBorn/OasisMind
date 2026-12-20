@@ -1,10 +1,10 @@
 ---
-title: "11 · ReOPD: 多轮 OPD 与 Prefix Replay"
+title: "11 · ReOPD, 多轮 OPD 与 Prefix Replay"
 published: true
 tags: ["OPD", "ReOPD", "Prefix Replay", "多轮 Agent", "蒸馏", "Qwen3"]
 excerpt: "ReOPD 把教师 RL 训练时留下的多轮轨迹当作前缀回放, 学生只在被监督的那一步自己出动作, 教师给逐 token 目标, 训练期不调用任何工具. 前缀按 κ^t 衰减采样, κ=0.6. Qwen3-4B 学生在数学工具环境上平均分高于在线 OPD, 搜索环境上与 OPD 持平."
 ---
-# 11 ReOPD: 多轮 OPD 与 Prefix Replay
+# 11 ReOPD, 多轮 OPD 与 Prefix Replay
 
 材料是 Liao, Dong 等 (Microsoft Research 与阿姆斯特丹大学) 的 *Multi-Turn On-Policy Distillation with Prefix Replay* ([arXiv:2607.04763](https://arxiv.org/abs/2607.04763)), 代码在 [BaohaoLiao/ReOPD](https://github.com/BaohaoLiao/ReOPD). 问题是: Agent 要和环境交互多轮, 在线做 OPD 时每次更新都得让学生重新跑一遍环境, 能不能改成回放教师已经跑过的轨迹, 只在被监督的那一步让学生自己出动作. 论文的回答分两半. 理论上, 前缀越接近学生自己会走到的历史, 训练越相关, 但教师在这些历史上的目标也越不可靠, 两者此消彼长; 工程上, 用一个按步数几何衰减的采样分布 $\kappa^t$ 处理这对矛盾, 学生训练期不发起任何工具调用.
 
@@ -64,7 +64,7 @@ $$
 
 证明只有两步. 固定 $x,t$, 记 $f_t=\ell(\pi_\theta,q^\star_t)$, $g_t=\ell(\pi_\theta,\pi_T)$, 在 $\mathbb{E}_{d}[f_t]-\mathbb{E}_{\rho}[g_t]$ 中加减 $\mathbb{E}_\rho[f_t]$. 前一半 $\mathbb{E}_d[f_t]-\mathbb{E}_\rho[f_t]$ 的绝对值不超过 $\|f_t\|_\infty\sum_h|d(h)-\rho(h)|\le2B\,\mathrm{TV}$; 后一半 $\mathbb{E}_\rho[f_t-g_t]$ 由 Jensen 不等式不超过 $\mathbb{E}_\rho[\epsilon^\theta_{T,t}]$. 三角不等式合并, 乘 $\alpha_t$ 求和, 再对 $x$ 取期望, 得到式 (4).
 
-式 (4) 的两项指向相反的方向. 完全学生 on-policy ($\rho_t=d^t_{\theta_{\mathrm{old}}}$) 让第一项归零, 第二项却可能变大: 学生的动作会把环境带进教师自己很少访问的历史, 后面的步尤其如此. 完全教师强制 ($\rho_t=d^t_T$) 正好相反, 教师在自己的占用附近可靠, 但学生推理阶段真正会走到的历史并不在这里. 论文把这个两难叫作前缀陷阱 (prefix trap), 并区分两层: 时间层是前缀里的错误跨步累积, 问题仍然是序列性的; 分布层是上面这对双侧偏移. **多轮 OPD 因此不等于「把蒸馏做成 on-policy」, 而是要为每一步选一个介于学生占用和教师占用之间的前缀分布. **
+式 (4) 的两项指向相反的方向. 完全学生 on-policy ($\rho_t=d^t_{\theta_{\mathrm{old}}}$) 让第一项归零, 第二项却可能变大: 学生的动作会把环境带进教师自己很少访问的历史, 后面的步尤其如此. 完全教师强制 ($\rho_t=d^t_T$) 正好相反, 教师在自己的占用附近可靠, 但学生推理阶段真正会走到的历史并不在这里. 论文把这个两难叫作前缀陷阱 (prefix trap), 并区分两层: 时间层是前缀里的错误跨步累积, 问题仍然是序列性的; 分布层是上面这对双侧偏移. **多轮 OPD 因此不等于「把蒸馏做成 on-policy」, 而是要为每一步选一个介于学生占用和教师占用之间的前缀分布.**
 
 ### 2.3. 几何桥与两种 regime
 
@@ -162,7 +162,7 @@ Table 6 让一个 Qwen3-4B 学生同时学数学和搜索两个环境, 两个环
 
 拿不到教师 RL 轨迹时 (例如教师是现成的开源强模型, 没资源再对它做 RL), 可以让教师对所有 prompt 一次性采一遍轨迹当前缀池. Table 7 说明这种平稳池和 RL 池效果相近 (见 4.4 节). 论文 Figure 8 把教师重采样的时间也算进去, ReOPD 仍比 OPD 快 2 倍以上, 而且环境只在教师采样时在线.
 
-### 4.4. 消融: 衰减, 前缀来源, 池的平稳性
+### 4.4. 消融, 衰减, 前缀来源, 池的平稳性
 
 Figure 5 检验步数衰减本身是否有用, 两个面板都用采样实现. 5(a) 按块抽位置: 从早期块抽得越多, 学生越好, 把质量推向后期块会变差. 5(b) 用 $\kappa^t$ 作采样概率: 适度的衰减好于均匀采样 ($\kappa=1$), 趋势与 5(a) 一致. 两种调法结论相同, 论文据此认为增益来自偏向早期低偏移步的前缀选择, 与数据量无关. 论文正文没有列出这两张图的具体数值.
 

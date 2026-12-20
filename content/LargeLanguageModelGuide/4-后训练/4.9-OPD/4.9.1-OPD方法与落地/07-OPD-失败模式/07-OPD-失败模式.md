@@ -1,16 +1,16 @@
 ---
-title: "07 · OPD 失败模式: 三篇诊断论文"
+title: "07 · OPD 失败模式, 三篇诊断论文"
 published: true
 tags: ["OPD", "On-Policy Distillation", "Failure Analysis", "Stable-OPD", "Local Support Matching"]
 excerpt: "三篇 2026 年的诊断论文分别从估计器, 长度和教师选择拆解 OPD 为何失败: sampled-token 信号失衡且在漂移前缀上失真 (Fu 等), rollout 在约 30 步内突然被重复与截断占满 (Luo 等), 教师思维模式不兼容或没有新知识时 OPD 不涨分甚至倒退 (Li 等). 对应的修复是教师 top-K 局部支持匹配, Stable-OPD, 以及 off-policy 冷启动与教师对齐的 prompt."
 ---
-# OPD 失败模式: 三篇诊断论文
+# OPD 失败模式, 三篇诊断论文
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [06 SCOPE](../06-SCOPE-选择性反馈/06-SCOPE-选择性反馈.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md) · [4.9.2 OPD 综述](../../4.9.2-OPD综述/4.9.2-OPD综述.md)
 
 本文的材料是 2026 年的三篇诊断论文: Fu 等 *Revisiting On-Policy Distillation* (arXiv: 2603.25562) 从梯度估计器和 sampled-token 信号入手, Luo 等 *Demystifying OPD* (arXiv: 2604.08527) 研究训练中途的长度膨胀, Li 等 *Rethinking On-Policy Distillation* (arXiv: 2604.13016) 研究什么样的教师能教会学生. 三篇共同的问题是: OPD 在哪些条件下不涨分, 甚至让学生变差.
 
-## 估计器: 序列级与逐 token
+## 估计器, 序列级与逐 token
 
 ### 两种梯度
 
@@ -250,7 +250,7 @@ JustRL-1.5B 由 R1-Distill-1.5B 做 RL 得到. 把方向反过来: 以 JustRL-1.
 
 结果 (Figure 5): 两次蒸馏都把学生拉回大约 RL 前的水平, RL 学到的增益全部被抹掉, 两条训练曲线几乎重合. 由于 OPD 在学生访问的状态上最小化 reverse KL, 这说明两个尺寸的教师在这些状态上给出几乎相同的局部目标分布. 论文从中得出三点: OPD 学的是教师的思维模式并覆盖学生自己的; 教师的 benchmark 分数不能预测 OPD 的结果, 甚至可能方向相反; 同家族里大模型的高分可能只是对同样数据拟合程度不同, 不代表新能力.
 
-### 机制: 高概率 token 上的逐步对齐
+### 机制, 高概率 token 上的逐步对齐
 
 学生 R1-Distill-1.5B, 教师 JustRL-1.5B (成功) 对 R1-Distill-7B (失败), 两个教师数学能力相当, 后者略强. 成功的一组最终恢复了超过 80% 的师生差距, 失败的一组没有任何提升 (Figure 6). 成功时重合率稳步上升, 重合 token 优势向 0 靠近, 熵差收窄; 失败时三个指标从一开始就停滞. 整个训练中重合 token 都占两个模型 97%-99% 的概率质量 (附录 B.1).
 

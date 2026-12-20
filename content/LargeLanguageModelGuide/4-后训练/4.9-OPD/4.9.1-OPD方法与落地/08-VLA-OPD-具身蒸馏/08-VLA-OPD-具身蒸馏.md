@@ -1,10 +1,10 @@
 ---
-title: "08 · VLA-OPD: 把 OPD 搬到机器人策略上"
+title: "08 · VLA-OPD, 把 OPD 搬到机器人策略上"
 published: true
 tags: ["OPD", "VLA", "具身智能", "Reverse KL", "OpenVLA-OFT", "SimpleVLA-RL"]
 excerpt: "VLA-OPD 让学生 VLA 在仿真里自己执行, 由冻结的 SimpleVLA-RL 教师在每个访问到的状态上给 action token 打分, 奖励取负的采样 token log-ratio, 不做组内归一化. LIBERO 上 1 条演示 SFT 的学生从 48.9% 升到 87.4%, 接 GRPO 后 93.4%; RoboTwin2.0 四个双臂任务从 45.2% 升到 71.1%."
 ---
-# VLA-OPD: 把 OPD 搬到机器人策略上
+# VLA-OPD, 把 OPD 搬到机器人策略上
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [03 SDFT](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md)
 
@@ -12,7 +12,7 @@ excerpt: "VLA-OPD 让学生 VLA 在仿真里自己执行, 由冻结的 SimpleVLA
 
 ## VLA 后训练的两条路
 
-### SFT: 稠密但 off-policy
+### SFT, 稠密但 off-policy
 
 VLA (Vision-Language-Action) 模型把视觉编码器, 语言模型和动作输出放进同一个 Transformer. 预训练后的 VLA 在具体下游任务上执行精度不够, 需要后训练. 最常见的做法是行为克隆式的 SFT, 在专家演示 $\mathcal D_{\mathrm{demo}}$ 上最大化专家动作的似然:
 
@@ -90,9 +90,9 @@ VLA-OPD 的学生和教师都是这种 token 化的 OpenVLA-OFT. 于是每个动
 论文 Algorithm 1 的循环如下. 学生 $\pi_\theta$ 从 1 条演示的 SFT 初始化, 教师 $\pi_{\mathrm{tea}}$ 冻结.
 
 1. **学生采样**. 对 batch 里每个任务指令, 用当前学生在环境中执行出 $G$ 条轨迹. 状态按学生诱导的分布 $d^{\pi_{\theta_k}}$ 产生:
-   $$
+$$
    \mathcal D_k=\{\tau=(s_0, a_0, s_1, a_1, \dots, s_T)\}, \quad a_t\sim\pi_{\theta_k}(\cdot\mid s_t), \ s_{t+1}\sim\mathcal P(\cdot\mid s_t, a_t) \tag{3}
-   $$
+$$
    初始化的学生只看过一条演示, 很快就会偏离专家路径, 这些偏离后的状态正是要采集的.
 2. **教师打标**. 对学生访问过的每个状态, 查询教师的动作 logits, $q_t(a)=\pi_{\mathrm{tea}}(a\mid s_t)$. 教师只打分, 不在环境里执行.
 3. **学生更新**. 按下面的奖励做策略梯度.

@@ -1,10 +1,10 @@
 ---
-title: "03 · MLA: 低秩潜变量与解耦 RoPE"
+title: "03 · MLA, 低秩潜变量与解耦 RoPE"
 published: true
 tags: ["MLA", "Multi-head Latent Attention", "DeepSeek-V2", "KV-Cache", "RoPE", "低秩压缩"]
 excerpt: "MLA 把每个 token 的 Key 和 Value 联合压缩成一个 $d_c$ 维潜变量, 缓存只存潜变量和一个 $d_h^R$ 维的共享 RoPE Key. DeepSeek-V2 配置下每 token 每层缓存 576 个元素, MHA 同头数要 32768 个. 位置编码通过解耦出的一小段维度携带, 内容部分保持与位置无关, 这样上投影矩阵才能在推理时被吸收."
 ---
-# MLA: 低秩潜变量与解耦 RoPE
+# MLA, 低秩潜变量与解耦 RoPE
 
 MLA (Multi-head Latent Attention) 是 [DeepSeek-V2](https://arxiv.org/abs/2405.04434) 提出的注意力结构, DeepSeek-V3 沿用. 它要解决的问题和 [02 MQA 与 GQA](../02-MQA与GQA-共享KeyValue头/02-MQA与GQA-共享KeyValue头.md) 相同: Decode 每步都要从显存读整份 KV Cache. MQA 和 GQA 减少的是缓存的份数, 每份仍是完整的 $d_h$ 维; MLA 保留每个头各自的 Key 和 Value, 但它们都由同一个低维潜变量线性生成, 缓存只存这个潜变量.
 
@@ -290,7 +290,7 @@ DeepSeek-V3 的 MLA 维度与 V2 相同 ($n_h=128$, $d_h=128$, $d_c=512$, $d_c'=
 
 如果 V2 也按 2 字节算, 比值是 $69120/389120=17.8\%$, 减少约 82%. 所以 93.3% 里包含了 KV 量化的贡献, 其中 MLA 结构本身的贡献对应元素数之比 $34560/194560=17.8\%$. 同理, 论文报告的生成吞吐 5.76 倍 (单节点 8 卡 H800, 超过 50K token/s) 是 MLA, MoE, FP8 权重和 KV 量化共同作用的结果, 论文没有拆分各自的贡献. 论文对吞吐提升的解释是: 部署后的 DeepSeek-V2 所需 KV Cache 远小于 DeepSeek 67B, 因此能用大得多的 batch. 吞吐测试按 DeepSeek 67B 线上服务的真实输入输出长度分布进行, 同一节点上的 prompt 输入吞吐超过 100K token/s. 训练成本降低 42.5% (每 T token 172.8K 对 300.6K GPU 小时) 主要来自 MoE 激活参数少, 与 MLA 的缓存无关.
 
-### Table 9: MLA 与 MHA 的直接对比
+### Table 9, MLA 与 MHA 的直接对比
 
 附录 D.2 在 MoE 模型上把注意力换成 MHA 和 MLA, 其余架构相同:
 
@@ -326,7 +326,7 @@ DeepSeek-V2 训练用 16 路流水线并行, 8 路专家并行和 ZeRO-1 数据�
 
 ---
 
-### 实现: 不吸收的前向
+### 实现, 不吸收的前向
 
 下面是不做吸收时的单层前向, 对应训练和 Prefill 的写法. 缓存只保存 `c_kv` 和 `k_rope`, 每个头的 Key 和 Value 用到时才上投影出来. 吸收版本的 Decode 写法见 04 篇.
 

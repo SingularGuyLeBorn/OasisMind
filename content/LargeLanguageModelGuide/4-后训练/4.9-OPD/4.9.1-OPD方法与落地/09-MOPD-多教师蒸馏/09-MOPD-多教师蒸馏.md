@@ -1,11 +1,11 @@
 ---
-title: "09 · MOPD: 多教师在线蒸馏"
+title: "09 · MOPD, 多教师在线蒸馏"
 category: "后训练"
 published: true
 tags: ["MOPD", "OPD", "多教师", "On-Policy Distillation", "DeepSeek-V4", "Kimi K3", "MiMo-V2-Flash"]
 excerpt: "分域 RL 训出一排专家, 再让学生在自己的 rollout 上按题目找对应教师做 reverse KL, 把多份专家并进一份权重. DeepSeek-V4 用全词表 logit, Kimi K3 与 MiMo-V2-Flash 用 sampled-token 的对数比当优势. Ma 等在 Qwen3-30B-A3B 上的对照里, MOPD 归一化分 0.937, 高于 Mix-RL 的 0.882 与参数平均的 0.328."
 ---
-# MOPD: 多教师在线蒸馏
+# MOPD, 多教师在线蒸馏
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [10 OPD 报告落地对照](../10-OPD-报告落地对照/10-OPD-报告落地对照.md)
 
@@ -72,7 +72,7 @@ $$
 
 报告 §5.1.2 没有给「蒸馏前学生 / 教师 / 蒸馏后学生」的对照表, 系列评测里的分数不能当作 OPD 的消融结果.
 
-## Kimi K3: 九个专家, 裁剪过的对数比
+## Kimi K3, 九个专家, 裁剪过的对数比
 
 ### 九个专家怎么来
 
@@ -102,7 +102,7 @@ $R_{\max}>0$ 是裁剪阈值, 用来约束极端的优势信号. 式中学生的
 
 报告还写了一句消融结论: 试过更细的 top-$k$ 蒸馏目标, 在他们的设定下收敛速度和最终表现都没有明显优势. K3 没有给出「MOPD 前 / 教师 / MOPD 后」的数字表.
 
-## MiMo-V2-Flash: 裁剪训推比, 叠加结果奖励
+## MiMo-V2-Flash, 裁剪训推比, 叠加结果奖励
 
 ### 三段流程
 
@@ -247,7 +247,7 @@ $$
 
 第二轮只重训了数学与 IF 两个教师, SWE 教师原样不动, 这种做法依赖论文 §5 强调的一点: MOPD 把「产出能力」(分域 RL) 和「整合能力」(蒸馏) 拆开. 各域教师互相独立, 各团队可以同时迭代自己的奖励, 沙箱和数据, 不必排先后; 每个域可以自选 RL 算法, rollout 方式, 奖励函数和超参; RL 调参常需要重启, 联合多域 RL 重启意味着整条训练回到起点, 并行开发教师时重启只影响出问题的那个域.
 
-### 后续: MiMo-V2.6 的 MOPD2
+### 后续, MiMo-V2.6 的 MOPD2
 
 Xiaomi 在 MiMo-V2.6 报告 §5.6 把这条路线扩展为 MOPD2 (Multi-Prefix Multi-Teacher On-Policy Distillation), 放在混合 RL 之后, 目的是把难以验证的任务也并进来. 教师分两类: 可验证任务上用 MixRL 训出的 RL 教师, 开放域任务上用高质量合成演示训出的 SFT 教师. 有合适 RL 教师的域保留原来的做法 (Standard MOPD), 由学生自主生成完整 rollout. 另加一种前缀条件的单轮 rollout: 前缀取自教师 rollout (Teacher-Prefix OPD) 或 SFT 数据 (SFT-Prefix OPD). 一条有 $k$ 个 assistant 轮的轨迹给出 $k$ 个完整的历史前缀, 学生从每个前缀只采样新的一轮, 不重新生成之前的交互, 预先指定的教师在同一历史和学生已生成的 token 上给逐 token 监督.
 

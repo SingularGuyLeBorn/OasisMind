@@ -1,10 +1,10 @@
 ---
-title: "07 · RRHF: 排序响应对齐"
+title: "07 · RRHF, 排序响应对齐"
 published: true
 tags: ["RRHF", "hinge", "ranking", "SFT", "RLHF", "PPO", "best-of-n"]
 excerpt: "RRHF 用当前模型的长度归一对数概率给每条回答打分, 用无间隔的 hinge 让分数顺序贴合奖励顺序, 再对奖励最高的回答做 SFT. 训练只需 1 到 2 个模型, HH 上 Alpaca-RRHF 奖励 -0.96, PPO 是 -1.03."
 ---
-# RRHF: 排序响应对齐
+# RRHF, 排序响应对齐
 
 > 相关阅读: [4.6.2 在线偏好与自对弈](../../4.6.2-在线偏好与自对弈/4.6.2-在线偏好与自对弈.md) · [06 SLiC](../06-SLiC-序列似然校准/06-SLiC-序列似然校准.md) · [08 PRO](../08-PRO-偏好排序优化/08-PRO-偏好排序优化.md) · [04 PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) · [04 RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) · [01 DPO](../01-DPO/01-DPO.md) · [01 Best-of-N](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/01-Best-of-N-奖励模型过优化/01-Best-of-N-奖励模型过优化.md)
 

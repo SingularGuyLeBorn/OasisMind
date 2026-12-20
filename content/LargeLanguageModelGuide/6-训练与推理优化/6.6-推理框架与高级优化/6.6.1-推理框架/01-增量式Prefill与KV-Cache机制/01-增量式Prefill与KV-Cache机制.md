@@ -1,10 +1,10 @@
 ---
-title: "01 · 增量式 Prefill 与 KV Cache 机制:动态检索增强推理的技术基石"
+title: "01 · 增量式 Prefill 与 KV Cache 机制, 动态检索增强推理的技术基石"
 published: true
 tags: ["Prefill", "KV Cache", "增量计算", "Search-R1", "动态RAG", "推理优化"]
 excerpt: "Search-R1 的核心工作流程:不重新执行生成, 而是暂停当前生成,执行搜索,将搜索结果作为上下文追加, 然后继续生成."
 ---
-# 增量式 Prefill 与 KV Cache 机制: 动态检索增强推理的技术基石
+# 增量式 Prefill 与 KV Cache 机制, 动态检索增强推理的技术基石
 
 > 本文深入解析 Search-R1 等交互式检索增强推理系统的底层机制: KV Cache 的动态增长, 增量式 Prefill, 以及为什么不缓存 Q 和 QK^T.
 
@@ -52,7 +52,7 @@ Search-R1 的核心工作流程: **不重新执行生成, 而是暂停当前生�
 
 ## 2. 增量计算新增的检索信息上下文
 
-### 2.1 核心概念: KV Cache
+### 2.1 核心概念, KV Cache
 
 **Attention 计算**: LLM 的注意力机制在计算某个位置的输出时, 需要查看序列中所有之前的 token. 对于每个 token, 模型会计算其 Key(K)和 Value(V)向量.
 
@@ -103,7 +103,7 @@ Cache 的结构通常是一个大小为 `[num_layers, 2, batch_size, num_heads, 
 
 ## 4. 为什么不缓存 K, V 之外的中间计算结果?
 
-**4.1 为什么不缓存 Q(Query)? **
+**4.1 为什么不缓存 Q(Query)?**
 
 Query 是**当前正在生成的 token** 独有的. 在 Decode 阶段, 每次只生成一个新 token, 它的 Q 向量只使用一次(用于与所有历史 K 计算注意力), 然后就被丢弃了. 缓存 Q 没有价值, 因为下一个 token 会有全新的 Q.
 

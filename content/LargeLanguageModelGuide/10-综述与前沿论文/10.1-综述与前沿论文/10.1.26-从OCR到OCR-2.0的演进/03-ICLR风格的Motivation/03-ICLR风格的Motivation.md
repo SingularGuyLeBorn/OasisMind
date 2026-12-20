@@ -1,9 +1,9 @@
 ---
 title: "03 · ICLR风格的Motivation"
 published: true
-excerpt: "当前的光学字符识别 (OCR) 研究, 在很大程度上被“字符级准确率” (Character-level Accuracy, CA) 这一指标所主导. 尽管现有模型在此指标上已接近饱和 (例如, 超过96%), 我们认为这掩盖了一个更深层次的表征学习问题. 现有模型学习到的文本表征, 从机制看是一种局…"
+excerpt: "当前的光学字符识别 (OCR) 研究, 在很大程度上被「字符级准确率」 (Character-level Accuracy, CA) 这一指标所主导. 尽管现有模型在此指标上已接近饱和 (例如, 超过96%), 我们认为这掩盖了一个更深层次的表征学习问题. 现有模型学习到的文本表征, 从机制看是一种局…"
 ---
-# Motivation: 超越离散符号, 探索语义保真度的文本识别新范式
+# Motivation, 超越离散符号, 探索语义保真度的文本识别新范式
 
 **当前表征范式的根本局限**
 
@@ -39,7 +39,7 @@ $w_i = \frac{\exp(\alpha \cdot I_i)}{\sum_{j=1}^N \exp(\alpha \cdot I_j)}
 
 **English Version**
 
-## Motivation: Beyond Discrete Symbols, Towards a New Paradigm of Semantic Fidelity in Text Recognition
+## Motivation, Beyond Discrete Symbols, Towards a New Paradigm of Semantic Fidelity in Text Recognition
 
 ### The Fundamental Limitation of the Current Representation Paradigm
 

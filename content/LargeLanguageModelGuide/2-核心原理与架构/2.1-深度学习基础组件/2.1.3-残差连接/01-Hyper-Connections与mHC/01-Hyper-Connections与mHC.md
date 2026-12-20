@@ -4,7 +4,7 @@ published: true
 tags: ["Hyper-Connections", "mHC", "residual", "Sinkhorn", "Birkhoff"]
 excerpt: "HC 把单流残差扩成 n 条可学习混合的流, 在 27B MoE 上因混合矩阵沿深度连乘而失稳; mHC 把混合矩阵投到双随机集合上, n=4 时复合增益从约 3000 降到约 1.6, 额外训练时间 6.7%."
 ---
-# Hyper-Connections 与 mHC: 多流残差和双随机约束
+# Hyper-Connections 与 mHC, 多流残差和双随机约束
 
 > 相关阅读: [2.1.3 残差连接](../2.1.3-残差连接.md) · [02 xHC](../02-xHC-Expanded-Hyper-Connections/02-xHC-Expanded-Hyper-Connections.md) · [03 Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · 相关模型: [GLM-5.3-Flash](../../../../../model-library/03-模型家族/13-glm/glm-5-3-flash/glm-5-3-flash-bi.md)
 
@@ -49,7 +49,7 @@ $$
 
 HC 论文在 OLMo-1B 上直接比较过其中两种 (HC Table 4): AltUp $\times 2$ 和 ResiDual 的训练 loss 最终都被基线反超, 下游平均分分别为 62.4 和 62.0, 基线 62.5. 同表 DHC $\times 2$ 和 $\times 4$ 是 63.0 和 63.8.
 
-## HC: 超连接矩阵
+## HC, 超连接矩阵
 
 ### 静态形式
 
@@ -158,7 +158,7 @@ FLOPs 几乎不变, 墙钟时间却会变. 残差状态从 $C$ 扩到 $nC$ 后, 
 
 代入 $n=4$: 读 $21C+24$, 写 $13C+24$, 合计约 $34C$, 是标准残差 $3C$ 的 11 倍多. 激活显存也按 $n$ 倍增长, 流水线并行时每个 stage 之间要多传 $n$ 倍的激活, 气泡随之变大. HC 论文的开销对比只报告了 FLOPs.
 
-## mHC: 双随机约束与工程实现
+## mHC, 双随机约束与工程实现
 
 ### 约束集合
 

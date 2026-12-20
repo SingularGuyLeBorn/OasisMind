@@ -1,11 +1,11 @@
 ---
-title: "05 · DFlash2:局部卷积与候选路径选择"
+title: "05 · DFlash2, 局部卷积与候选路径选择"
 category: "推理加速"
 published: true
 excerpt: "逐项解释 DFlash2 如何利用候选选择空间,缓解块尾衰减,并分析实现,分布保持,消融结果和运行时约束."
 tags: ["DFlash2", "DFlash", "Dynamic Convolution", "Candidate Selector", "Speculative Decoding"]
 ---
-# · DFlash2: 局部卷积与候选路径选择
+# · DFlash2, 局部卷积与候选路径选择
 
 如[上文结尾](../04-DFlash原理解析/04-DFlash原理解析.md#9-一次并行前向留下的两个误差来源)所述, DFlash 用一次块前向消除了草稿主干的逐 token 计算链, 但仍留下两类相互独立的问题: 块尾表示退化会让正确 token 掉出候选集; 逐位置独立 top-1 又可能错过已经在候选集中的正确 token. 用上文的记号表示, 前者限制候选召回 $r_t(K)$, 后者限制候选选择 $s_t(K)$.
 
@@ -147,14 +147,14 @@ $$
 
 $$
 q_t(v)\min\! \left(1, \frac{p_t(v)}{q_t(v)}\right)
-=\min(p_t(v), q_t(v)),
+=\min(p_t(v), q_t(v))
 $$
 
 拒绝概率为
 
 $$
 1-\sum_z\min(p_t(z), q_t(z))
-=\sum_z[p_t(z)-q_t(z)]_+.
+=\sum_z[p_t(z)-q_t(z)]_+
 $$
 
 把拒绝概率乘以式(7), 得到 $[p_t(v)-q_t(v)]_+$; 与接受贡献相加恰为 $p_t(v)$. 该单步结论在每个已接受条件前缀上重复应用, 因此最终序列分布与目标模型一致.

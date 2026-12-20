@@ -1,10 +1,10 @@
 ---
-title: "04 · SDPO: 自蒸馏策略优化"
+title: "04 · SDPO, 自蒸馏策略优化"
 published: true
 tags: ["SDPO", "Self-Distillation", "RLVR", "RLRF", "Rich Feedback", "OPD", "后训练", "强化学习"]
 excerpt: "SDPO 让同一个模型在看到环境反馈后充当自己的教师, 对已生成的回答重算逐 token 概率, 用师生对数概率差替换 GRPO 的标量优势. 在 LiveCodeBench v6 上 Qwen3-8B 从 GRPO 的 41.2 提到 48.8, 回答长度约为 GRPO 的三分之一."
 ---
-# · SDPO: 自蒸馏策略优化
+# · SDPO, 自蒸馏策略优化
 
 ## 问题与方法
 
@@ -13,7 +13,7 @@ excerpt: "SDPO 让同一个模型在看到环境反馈后充当自己的教师, 
 GRPO 对题目 $x$ 采 $G$ 条回答 $y_1,\dots,y_G$, 由验证器给出奖励 $r_i$. 论文的基线用不做标准差归一化的版本:
 
 $$
-A_{i, t}^{\mathrm{GRPO}}=r_i-\mathrm{mean}\{r_j\}_{j=1}^{G}, \tag{1}
+A_{i, t}^{\mathrm{GRPO}}=r_i-\mathrm{mean}\{r_j\}_{j=1}^{G} \tag{1}
 $$
 
 只作用在实际采到的 token $y_{i,t}$ 上, 在一条回答内对 $t$ 是常数. 这带来两个问题. 一是信用分配: 回答中哪一步出了错, 优势里没有信息, 整条回答的每个 token 一起被加强或削弱. 二是组内奖励相同时式 (1) 全为 0, 对二元奖励来说, 模型在一道题上第一次答对之前, 这道题完全不产生梯度.
@@ -38,7 +38,7 @@ Last Executed Input [[26,30,2],[11,23,1]]
 记 $f$ 为反馈. 自教师就是当前策略在额外上下文下的分布 $\pi_\theta(\cdot\mid x,f,y_{<t})$. SDPO 的损失是逐位置的 KL:
 
 $$
-\mathcal{L}_{\mathrm{SDPO}}(\theta)=\sum_t\mathrm{KL}\bigl(\pi_\theta(\cdot\mid x, y_{<t})\, \big\|\, \mathrm{stopgrad}(\pi_\theta(\cdot\mid x, f, y_{<t}))\bigr), \tag{2}
+\mathcal{L}_{\mathrm{SDPO}}(\theta)=\sum_t\mathrm{KL}\bigl(\pi_\theta(\cdot\mid x, y_{<t})\, \big\|\, \mathrm{stopgrad}(\pi_\theta(\cdot\mid x, f, y_{<t}))\bigr) \tag{2}
 $$
 
 其中 $\mathrm{KL}(p\|q)=\sum_i p(i)\log(p(i)/q(i))$, 学生在前, 教师在后. stopgrad 阻止梯度流过教师, 否则教师会向学生回退, 不再利用 $f$.
@@ -50,13 +50,13 @@ Algorithm 1 的一步: 采题 $x$, 采 $G$ 条回答, 从环境取得每条的�
 命题 2.1 给出式 (2) 的梯度:
 
 $$
-\nabla\mathcal{L}_{\mathrm{SDPO}}=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\Bigl[\sum_{t=1}^{|y|}\mathbb{E}_{\hat y_t\sim\pi_\theta(\cdot\mid x, y_{<t})}\Bigl[\log\frac{\pi_\theta(\hat y_t\mid x, y_{<t})}{\pi_\theta(\hat y_t\mid x, f, y_{<t})}\nabla_\theta\log\pi_\theta(\hat y_t\mid x, y_{<t})\Bigr]\Bigr].
+\nabla\mathcal{L}_{\mathrm{SDPO}}=\mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\Bigl[\sum_{t=1}^{|y|}\mathbb{E}_{\hat y_t\sim\pi_\theta(\cdot\mid x, y_{<t})}\Bigl[\log\frac{\pi_\theta(\hat y_t\mid x, y_{<t})}{\pi_\theta(\hat y_t\mid x, f, y_{<t})}\nabla_\theta\log\pi_\theta(\hat y_t\mid x, y_{<t})\Bigr]\Bigr]
 $$
 
 这是一个取负号的 logit 级策略梯度, 对应的优势为
 
 $$
-A_{i, t}^{\mathrm{SDPO}}(\hat y_{i, t})=\log\frac{\pi_\theta(\hat y_{i, t}\mid x, f_i, y_{i, <t})}{\pi_\theta(\hat y_{i, t}\mid x, y_{i, <t})}. \tag{3}
+A_{i, t}^{\mathrm{SDPO}}(\hat y_{i, t})=\log\frac{\pi_\theta(\hat y_{i, t}\mid x, f_i, y_{i, <t})}{\pi_\theta(\hat y_{i, t}\mid x, y_{i, <t})} \tag{3}
 $$
 
 与式 (1) 比较有两处差别. 第一, 式 (3) 对每个位置的每个候选 token $\hat y$ 都有一个值, 教师更支持的为正, 更反对的为负, 只有师生完全一致时为 0. 第二, 反馈从 1 bit 扩展为任意 token 序列. 因此现有 RLVR 实现只需替换优势的计算即可接入 SDPO, 论文实验用 verl 实现.
@@ -76,7 +76,7 @@ Table 2 给出教师的提示模板. User 侧依次放: 原题; 若同组已有�
 完整计算 KL 需要同时保留师生两份整词表 logits. SDPO 只取学生的 top-$K$ 个 logit 与教师在这些位置上的 logit, 再加一项尾部概率 (附录 A.3). 记 $\mathcal{K}_t=\mathrm{top}_K(\pi_\theta(\cdot\mid x,y_{<t}))$, $S_t^{\pi}=\sum_{\hat y\in\mathcal{K}_t}\pi_\theta(\hat y\mid x,y_{<t})$, $S_t^{q}=\sum_{\hat y\in\mathcal{K}_t}q_\theta(\hat y\mid x,f,y_{<t})$, 其中 $q_\theta$ 是自教师, 近似式为
 
 $$
-\mathcal{L}_{\mathrm{SDPO}}\approx\sum_{t}\Bigl[\sum_{\hat y\in\mathcal{K}_t}\pi_\theta(\hat y\mid x, y_{<t})\log\frac{\pi_\theta(\hat y\mid x, y_{<t})}{\mathrm{stopgrad}(q_\theta(\hat y\mid x, f, y_{<t}))}+(1-S_t^{\pi})\log\frac{1-S_t^{\pi}}{\mathrm{stopgrad}(1-S_t^{q})}\Bigr]. \tag{4}
+\mathcal{L}_{\mathrm{SDPO}}\approx\sum_{t}\Bigl[\sum_{\hat y\in\mathcal{K}_t}\pi_\theta(\hat y\mid x, y_{<t})\log\frac{\pi_\theta(\hat y\mid x, y_{<t})}{\mathrm{stopgrad}(q_\theta(\hat y\mid x, f, y_{<t}))}+(1-S_t^{\pi})\log\frac{1-S_t^{\pi}}{\mathrm{stopgrad}(1-S_t^{q})}\Bigr] \tag{4}
 $$
 
 第二项把 top-$K$ 之外的全部概率合成一个尾部桶. top-$K$ 按学生取, 作者的理由是某一位置上词表中多数 token 不携带信息. $K=100$ 时几乎没有额外显存, 成绩也没有明显下降.
@@ -86,7 +86,7 @@ $$
 论文发现两处修改显著提升稳定性. 一是正则化教师, 二选一: 用学生参数的 EMA $\theta'\leftarrow(1-\alpha)\theta'+\alpha\theta$ 作教师; 或者在初始教师与当前教师之间插值,
 
 $$
-q(\cdot)\propto\exp\bigl((1-\alpha)\log q_{\mathrm{ref}}(\cdot)+\alpha\log q_\theta(\cdot)\bigr), \tag{5}
+q(\cdot)\propto\exp\bigl((1-\alpha)\log q_{\mathrm{ref}}(\cdot)+\alpha\log q_\theta(\cdot)\bigr) \tag{5}
 $$
 
 附录 A.2 的出发点是给教师加信赖域约束 $\sum_t\mathrm{KL}(q\,\|\,q_{\mathrm{ref}})\le\epsilon$, 式 (5) 是满足约束且离 $q_\theta$ 最近的教师, $\alpha\in(0,1)$ 是拉格朗日乘子的倒数, 推导见附录 B.2. 两种实现的代价不同: EMA 要多存一份参数 $\theta'$, 不增加运行时间; 信赖域要多算一次 $q_{\mathrm{ref}}$ 的对数概率, 若训练本来就用 $\theta_{\mathrm{ref}}$ 做 KL 正则, 则不增加显存.
@@ -96,7 +96,7 @@ $$
 附录 A.4 把梯度推广到 PPO 风格的 off-policy 训练. 基线 GRPO 的 token 级损失结合了 PPO 裁剪, 截断重要性采样 (TIS), clip-higher 与固定长度归一化:
 
 $$
-\mathcal{L}_{\mathrm{token}}=-\frac{1}{\sum_i|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\min(w_{i, t}^{\mathrm{TIS}}, \rho)\min\bigl(w_{i, t}A_{i, t}, \, \mathrm{clip}(w_{i, t}, 1-\varepsilon_{\text{low}}, 1+\varepsilon_{\text{high}})A_{i, t}\bigr), \tag{6}
+\mathcal{L}_{\mathrm{token}}=-\frac{1}{\sum_i|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\min(w_{i, t}^{\mathrm{TIS}}, \rho)\min\bigl(w_{i, t}A_{i, t}, \, \mathrm{clip}(w_{i, t}, 1-\varepsilon_{\text{low}}, 1+\varepsilon_{\text{high}})A_{i, t}\bigr) \tag{6}
 $$
 
 其中 $w_{i,t}=\pi_\theta(y_{i,t}\mid\cdot)/\pi_{\theta_{\mathrm{old}}}(y_{i,t}\mid\cdot)$, $w_{i,t}^{\mathrm{TIS}}=\pi_{\theta_{\mathrm{old}}}(y_{i,t}\mid\cdot)/\pi_{\theta_{\mathrm{old}}}^{\mathrm{rollout}}(y_{i,t}\mid\cdot)$ 修正推理引擎与训练引擎的数值差异. logit 级版本把对采样 token 的求和换成对每个位置所有候选 (或 top-$K$) 的求和, 每个候选用自己的优势 $A_{i,t}(\hat y)$, TIS 权重也改为直接乘候选在 $\pi_{\theta_{\mathrm{old}}}$ 下的概率并截断在 $\rho\,\pi_{\theta_{\mathrm{old}}}^{\mathrm{rollout}}$, 不再用蒙特卡洛估计下一 token 的期望. 正文实验全部是严格 on-policy, 每批生成只做一步梯度.
@@ -167,7 +167,7 @@ Table 9 在第 80 步对比更多 RLVR 基线 (3 个种子的标准差):
 
 三种方法的留出平均都低于基座, SDPO 掉得最少, 训练任务成绩最高. 在自教师样本上做 SFT 的训练任务成绩接近 GRPO, 但 ArenaHard creative 从 13.7 掉到 8.9, 遗忘最重. 这与 [03 SDFT](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) 中 on-policy 方法遗忘少的结论一致.
 
-**规模. ** 图 8 在 Qwen3 不同规模上比较第 80 步成绩: 模型越大, SDPO 相对 GRPO 的优势越大, 小模型上只略好. 为了看更弱的模型, 附录图 17 补做 Qwen2.5-Instruct: 7B 上 SDPO 优于 GRPO, 1.5B 上 SDPO 低于 GRPO. 作者把自教师准确回看反馈的能力视为随规模出现的能力, 依据是上下文学习能力随模型增大而增强.
+**规模.**  图 8 在 Qwen3 不同规模上比较第 80 步成绩: 模型越大, SDPO 相对 GRPO 的优势越大, 小模型上只略好. 为了看更弱的模型, 附录图 17 补做 Qwen2.5-Instruct: 7B 上 SDPO 优于 GRPO, 1.5B 上 SDPO 低于 GRPO. 作者把自教师准确回看反馈的能力视为随规模出现的能力, 依据是上下文学习能力随模型增大而增强.
 
 **信用分配粒度**
 
@@ -208,7 +208,7 @@ Table 6 比较教师上下文里放什么 (训练到第 60 步, 3 个种子的�
 GRPO 的优势是蒙特卡洛估计, 对期望奖励 $J(\theta)=\mathbb{E}_{y\sim\pi_\theta}[r(y\mid x)]$ 无偏; SDPO 的优势来自反馈与自教师, 对 $J(\theta)$ 有偏, 但方差通常更低. 这对应 RL 中蒙特卡洛优势与自举优势的区别. 于是论文试了把两种优势加权:
 
 $$
-A_{i, t}=\lambda A_{i, t}^{\mathrm{GRPO}}+(1-\lambda)A_{i, t}^{\mathrm{SDPO}}, \tag{7}
+A_{i, t}=\lambda A_{i, t}^{\mathrm{GRPO}}+(1-\lambda)A_{i, t}^{\mathrm{SDPO}} \tag{7}
 $$
 
 取 $\lambda=0.9$. 图 11 显示, Qwen3-0.6B 上混合显著优于纯 SDPO, 因为弱模型的自教师优势不可靠, 加入 GRPO 的标量信号能稳住训练; Qwen3-8B 上混合略差于纯 SDPO, 作者认为对强初始模型来说只由标量奖励决定的 GRPO 信号反而有害.
@@ -220,7 +220,7 @@ $$
 第 4 节考虑另一种用法: 只有一道难题和它的环境, 目标是尽快找到一个解. 论文定义
 
 $$
-\mathrm{discovery@}k=\mathbb{P}\bigl(r(y_1\mid x)=1\ \text{或}\ \dots\ \text{或}\ r(y_k\mid x)=1\bigr), \tag{8}
+\mathrm{discovery@}k=\mathbb{P}\bigl(r(y_1\mid x)=1\ \text{或}\ \dots\ \text{或}\ r(y_k\mid x)=1\bigr) \tag{8}
 $$
 
 即算法前 $k$ 次尝试中至少一次成功的概率. 对从固定模型独立采样的 best-of-$k$, 它就是 pass@$k$; 对逐次改变的算法, 它是 pass@$k$ 的推广.

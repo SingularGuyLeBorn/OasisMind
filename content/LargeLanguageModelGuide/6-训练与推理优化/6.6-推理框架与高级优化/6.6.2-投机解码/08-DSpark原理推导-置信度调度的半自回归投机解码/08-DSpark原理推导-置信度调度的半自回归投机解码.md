@@ -1,11 +1,11 @@
 ---
-title: "08 · DeepSeek DSpark 原理推导：置信度调度的半自回归投机解码"
+title: "08 · DeepSeek DSpark 原理推导, 置信度调度的半自回归投机解码"
 category: "推理加速"
 published: true
 excerpt: "DeepSeek DSpark（arXiv:2607.05147）是置信度调度的半自回归投机解码框架：并行主干+轻量顺序修正提升接受率，置信度头+硬件感知调度器动态决定验证长度，让 V4 系列推理提速 60-85% 且无损、不重训。本文从投机解码数学原理出发，完整推导接受率、期望接受长度、加速比上限与调度目标函数。"
 tags: ["DSpark", "DeepSeek", "投机解码", "Speculative Decoding", "推理加速", "半自回归", "原理推导"]
 ---
-# DeepSeek DSpark 原理推导: 置信度调度的半自回归投机解码
+# DeepSeek DSpark 原理推导, 置信度调度的半自回归投机解码
 
 > **论文**: *DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation*(DeepSeek-AI + 北京大学, arXiv: 2607.05147, 2026-07)
 > **开源**: 训练框架 DeepSpec(MIT 协议, 预设支持 Qwen3 / Gemma4, 不绑定 DeepSeek 自家模型)
@@ -14,7 +14,7 @@ tags: ["DSpark", "DeepSeek", "投机解码", "Speculative Decoding", "推理加�
 
 ---
 
-## 背景: 自回归解码为什么慢?
+## 背景, 自回归解码为什么慢?
 
 LLM 生成文本是自回归的: 给定前缀 $x_{1:t}$, 一次只预测一个 token,
 
@@ -32,7 +32,7 @@ $$
 
 ---
 
-### 投机解码: 数学原理与无损性
+### 投机解码, 数学原理与无损性
 
 **机制**
 
@@ -88,7 +88,7 @@ $$
 
 ---
 
-## 草稿生成的两难: 自回归 vs 并行
+## 草稿生成的两难, 自回归 vs 并行
 
 ### 自回归 drafter(如 EAGLE-3)
 
@@ -124,7 +124,7 @@ $$
 
 ---
 
-## DSpark 核心一: 半自回归(Semi-Autoregressive)草稿
+## DSpark 核心一, 半自回归(Semi-Autoregressive)草稿
 
 DSpark 的做法是**两头都要**:
 
@@ -145,7 +145,7 @@ $$
 
 其中 $\phi$ 是 token 嵌入(与主干共享),$f$ 是一个极轻量的映射(如单层 MLP),$W_o$ 是共享的语言模型头.
 
-**为什么几乎免费? **
+**为什么几乎免费?**
 
 因为并行主干已经捕获了大范围上下文, 顺序模块**不需要在每个位置都是完整 Transformer**, 只需消费「前一个预测 token」做局部修正. 实测修正模块给整体延迟只带来 **0.6%–1.3%** 的增量, 却基本消灭了 suffix decay:
 
@@ -230,13 +230,13 @@ $$
 
 ---
 
-## 总结: 三个数学要点的再提炼
+## 总结, 三个数学要点的再提炼
 
 1. **无损性**: 投机解码的接受/修正机制保证输出分布与自回归一致($p_{\mathrm{SD}} = p_{\mathrm{AR}}$), 加速不损质量;
 2. **质量杠杆**: 半自回归架构在并行主干上叠一个几乎免费的顺序修正模块, 把接受率 $\alpha_t$ 从「随位置衰减」拉回「近常数」,$\mathbb{E}[\tau]$ 显著提升;
 3. **效率杠杆**: 置信度调度把「验证多长」从静态超参变成逐请求, 逐时刻的吞吐优化问题, 用置信度 $c_t$ 与硬件容量 $\mathrm{SPS}(\cdot)$ 精确求解, 避免把算力浪费在注定被拒的后缀上.
 
-**Draft Better. Verify Smarter. ** —— 这就是 DSpark 的全部哲学.
+**Draft Better. Verify Smarter.**  —— 这就是 DSpark 的全部哲学.
 
 ---
 

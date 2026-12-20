@@ -1,11 +1,11 @@
 ---
-title: "04 · DFlash:块扩散并行草稿"
+title: "04 · DFlash, 块扩散并行草稿"
 category: "推理加速"
 published: true
 excerpt: "从掩码块,目标特征 KV 注入,随机锚点训练和严格验证出发,系统解释 DFlash 的一次前向并行草稿."
 tags: ["DFlash", "Block Diffusion", "Speculative Decoding", "并行草稿", "投机解码"]
 ---
-# · DFlash: 块扩散并行草稿
+# · DFlash, 块扩散并行草稿
 
 DFlash 用一个已验证 token 作为锚点, 在其后放置多个 mask, 并通过一次轻量草稿前向同时预测未来 token. 冻结目标模型的多层上下文特征会持续注入草稿网络, 以提高非自回归草稿的候选质量; 目标模型随后用一次前向验证整组候选.
 
@@ -73,7 +73,7 @@ $$
 
 $$
 \operatorname{Attn}(Q, K, V; M)
-=\operatorname{softmax}\! \left(\frac{QK^\top}{\sqrt{d_h}}+M\right)V.
+=\operatorname{softmax}\! \left(\frac{QK^\top}{\sqrt{d_h}}+M\right)V
 $$
 
 推理时只有当前草稿块参与这部分非因果交互; 训练时可以把多个随机锚点块拼到同一序列中, 但不同块之间必须由 $M$ 隔离. 目标模型特征走式(3)的额外 KV 路径, 并且每个草稿块只能读取截至自身锚点的目标上下文. 这样既能批量训练多个块, 也不会把对应标签或更晚位置的目标隐藏状态泄漏给当前块.
@@ -82,7 +82,7 @@ $$
 
 这一区别解释了 DFlash 的并行性. 块内注意力建立的是隐藏状态依赖, 标准自回归草稿建立的是已选 token 依赖; DFlash 的 unary logits 因而能够并行产生, 但不会随实际选出的草稿路径逐位置更新.
 
-### 训练: 随机锚点与稀疏块掩码
+### 训练, 随机锚点与稀疏块掩码
 
 训练数据包含 prompt 与目标模型生成的 response. 目标模型对干净序列提取上下文特征并保持冻结. 每个 epoch 从 response 中随机选择若干锚点; 第 $j$ 个锚点及其后 $B-1$ 个目标 token 形成
 
@@ -166,7 +166,7 @@ DFlash 论文的 Transformers 主实验使用 H200; SGLang 服务表使用单张
 DFlash 把连续 $B-1$ 次草稿前向缩减为一次块前向, 解决了草稿主干逐 token 等待的问题. 连续接受长度却不只取决于前向次数. 对 DFlash2 技术说明采用的贪心诊断, 令 $y_t^*$ 表示目标模型在正确前缀上的贪心 token; 位置 $t$ 要通过两道条件:$y_t^*$ 先进入 DFlash 的候选集, 随后再从候选集中被选中. 以下概率对评测样本及其前缀分布取值,$\hat y_t$ 表示验证前的草稿 proposal. 令
 
 $$
-\mathcal C_t=\operatorname{TopK}(U_t, K),
+\mathcal C_t=\operatorname{TopK}(U_t, K)
 $$
 
 并定义条件候选召回率与条件选择率

@@ -3,7 +3,7 @@ title: "04 · ICML风格的Motivation"
 published: true
 excerpt: "在机器学习中, 一个鲁棒的评估指标不仅应提供一个点估计值 (point estimate), 更应具备进行统计推断的能力, 例如计算置信区间和进行假设检验. 当前OCR领域广泛使用的字符准确率 (CA) 等指标, 往往被当作一个确定性的、无方差的黄金标准来使用. 这种做法忽视了评估过程中的采样不确定…"
 ---
-# Motivation: 将OCR评估指标从确定性分数提升为可信赖的统计估计量
+# Motivation, 将OCR评估指标从确定性分数提升为可信赖的统计估计量
 
 **传统评估指标的统计学盲点**
 
@@ -39,7 +39,7 @@ $\widehat{\text{Var}}\left(\widehat{\text{SRD}}\right) \approx \nabla f(\mu, \Si
 
 **English Version**
 
-## Motivation: Elevating OCR Evaluation Metrics from Deterministic Scores to Reliable Statistical Estimators
+## Motivation, Elevating OCR Evaluation Metrics from Deterministic Scores to Reliable Statistical Estimators
 
 ### The Statistical Blind Spot of Traditional Metrics
 

@@ -1,10 +1,10 @@
 ---
-title: "05 · G-OPD: 散度光谱"
+title: "05 · G-OPD, 散度光谱"
 published: true
 tags: ["OPD", "G-OPD", "ExOPD", "Reward Extrapolation", "f-Divergence", "Reverse KL", "后训练"]
 excerpt: "G-OPD 把 OPD 改写成奖励与 KL 正则权重相等的稠密 KL 约束 RL, 再引入奖励缩放系数 λ 和可选参考模型. λ=1.25 的 ExOPD 在 Qwen3-4B 多教师合并中让学生在全部 7 个基准上超过两个领域教师."
 ---
-# · G-OPD: 散度光谱
+# · G-OPD, 散度光谱
 
 ## 三种训练目标与 OPD 的 RL 视角
 
@@ -13,7 +13,7 @@ excerpt: "G-OPD 把 OPD 改写成奖励与 KL 正则权重相等的稠密 KL 约
 记输入分布为 $D$, 学生为 $\pi_\theta$, 教师为 $\pi^*$. 知识蒸馏的一般形式是在教师生成的轨迹上最小化前向 KL:
 
 $$
-\mathcal{J}_{\mathrm{KD}}(\theta)=\min_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi^*(\cdot\mid x)}\bigl[\mathrm{KL}(\pi^*(y\mid x)\, \|\, \pi_\theta(y\mid x))\bigr]. \tag{1}
+\mathcal{J}_{\mathrm{KD}}(\theta)=\min_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi^*(\cdot\mid x)}\bigl[\mathrm{KL}(\pi^*(y\mid x)\, \|\, \pi_\theta(y\mid x))\bigr] \tag{1}
 $$
 
 拿到教师完整分布代价高, 实践中常退化为在教师轨迹上做 SFT. 它是 off-policy 的: 学生模仿教师的行为, 而没有从自己动作引出的奖励中学习.
@@ -21,7 +21,7 @@ $$
 KL 约束的 on-policy RL 目标为
 
 $$
-\mathcal{J}_{\mathrm{RL}}(\theta)=\max_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\bigl[r(x, y)-\beta\, \mathrm{KL}(\pi_\theta\, \|\, \pi_{\mathrm{ref}})\bigr]. \tag{2}
+\mathcal{J}_{\mathrm{RL}}(\theta)=\max_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\bigl[r(x, y)-\beta\, \mathrm{KL}(\pi_\theta\, \|\, \pi_{\mathrm{ref}})\bigr] \tag{2}
 $$
 
 奖励 $r$ 可以是在偏好数据上训练的奖励模型, 也可以是推理任务中的规则验证器. RL 的奖励通常只在最终一个 token 给出, 其余位置为 0, 优化效率低.
@@ -29,19 +29,19 @@ $$
 OPD 让学生自己生成轨迹, 在这些轨迹上最小化学生到教师的反向 KL:
 
 $$
-\mathcal{J}_{\mathrm{OPD}}(\theta)=\min_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\bigl[\mathrm{KL}(\pi_\theta(y\mid x)\, \|\, \pi^*(y\mid x))\bigr]. \tag{3}
+\mathcal{J}_{\mathrm{OPD}}(\theta)=\min_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\bigl[\mathrm{KL}(\pi_\theta(y\mid x)\, \|\, \pi^*(y\mid x))\bigr] \tag{3}
 $$
 
 附录 A 推出式 (3) 的精确梯度含 $\sum_{t'\ge t}$ 的未来项. 推导分两步. 第一步对 $\sum_y\pi_\theta(\log\pi_\theta-\log\pi^*)$ 求导, 乘积法则多出的一项是 $\sum_y\pi_\theta\nabla_\theta\log\pi_\theta=\nabla_\theta\sum_y\pi_\theta=\nabla_\theta1=0$, 剩下 $\mathbb{E}_{y\sim\pi_\theta}[(\log\pi_\theta-\log\pi^*)\nabla_\theta\log\pi_\theta]$. 第二步把序列对数概率拆成逐 token 之和, 记 $\Delta_{t'}=\log\pi_\theta(y_{t'}\mid x,y_{<t'})-\log\pi^*(y_{t'}\mid x,y_{<t'})$. 对 $t'<t$ 的交叉项, $\Delta_{t'}$ 在给定 $y_{<t}$ 时是常数, 对 $y_t$ 取期望后 $\mathbb{E}_{y_t}[\nabla_\theta\log\pi_\theta(y_t\mid\cdot)]=0$, 这些项全部消失. 精确梯度于是是
 
 $$
-\nabla_\theta\mathcal{J}_{\mathrm{OPD}}=\mathbb{E}\Bigl[\sum_{t=1}^{T}\Bigl(\sum_{t'=t}^{T}\Delta_{t'}\Bigr)\nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr],
+\nabla_\theta\mathcal{J}_{\mathrm{OPD}}=\mathbb{E}\Bigl[\sum_{t=1}^{T}\Bigl(\sum_{t'=t}^{T}\Delta_{t'}\Bigr)\nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr]
 $$
 
 位置 $t$ 的系数是从 $t$ 到结尾的 $\Delta$ 之和, 与 RL 里不打折扣的回报同形. 折扣取 0 就是只留下 $t'=t$ 这一项: 方差小了很多, 但它已经不是式 (3) 的无偏梯度. 某个 token 本身与教师一致, 却把后续前缀带进教师概率很低的区域, 这种代价在近似梯度里不会记到该 token 上. Thinking Machines 的博客与 MiMo-V2-Flash 技术报告 (Xiao 等) 都把折扣因子取 0, 只优化下一 token, 得到近似梯度
 
 $$
-\nabla_\theta\mathcal{J}_{\mathrm{OPD}}\approx\mathbb{E}\Bigl[\sum_{t=1}^{T}\bigl(\log\pi_\theta(y_t\mid x, y_{<t})-\log\pi^*(y_t\mid x, y_{<t})\bigr)\nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr]. \tag{4}
+\nabla_\theta\mathcal{J}_{\mathrm{OPD}}\approx\mathbb{E}\Bigl[\sum_{t=1}^{T}\bigl(\log\pi_\theta(y_t\mid x, y_{<t})-\log\pi^*(y_t\mid x, y_{<t})\bigr)\nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr] \tag{4}
 $$
 
 与 RL 的策略梯度对比, $-(\log\pi_\theta-\log\pi^*)$ 相当于 token 级优势, 每个位置都有信用分配. 这些基本形式在 [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) 中有更完整的推导.
@@ -66,7 +66,7 @@ $$
 **稠密奖励**. 普通 RL 中 $r_t$ 只在 $t=T$ 非零. OPD 的每个 token 都有奖励
 
 $$
-r_t^{\mathrm{OPD}}=\log\frac{\pi^*(y_t\mid x, y_{<t})}{\pi_{\mathrm{ref}}(y_t\mid x, y_{<t})}, \qquad t=1, \dots, T. \tag{6}
+r_t^{\mathrm{OPD}}=\log\frac{\pi^*(y_t\mid x, y_{<t})}{\pi_{\mathrm{ref}}(y_t\mid x, y_{<t})}, \qquad t=1, \dots, T \tag{6}
 $$
 
 它与 DPO 的隐式奖励同形. 式 (2) 的闭式解给出 $r(x,y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}+\beta\log Z(x)$, $\log Z(x)$ 只依赖 $x$, 所以对数概率比可以当作真实奖励的代理, PRIME 等工作就用它给 RL 提供稠密监督. 区别在于, OPD 的隐式奖励并没有要求 $\pi^*$ 由 $\pi_{\mathrm{ref}}$ 经过 RL 得到, 两者甚至可以是不同尺寸的模型. 它仍然刻画了从参考分布到教师分布的对数概率偏移, 所以仍能作为有效的训练信号.
@@ -84,7 +84,7 @@ $$
 G-OPD 在奖励项前加一个奖励缩放系数 $\lambda$:
 
 $$
-\mathcal{J}_{\mathrm{G\text{-}OPD}}(\theta)=\max_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\Bigl[\lambda\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\mathrm{KL}\bigl(\pi_\theta(y\mid x)\, \|\, \pi_{\mathrm{ref}}(y\mid x)\bigr)\Bigr]. \tag{7}
+\mathcal{J}_{\mathrm{G\text{-}OPD}}(\theta)=\max_\theta\ \mathbb{E}_{x\sim D, \, y\sim\pi_\theta(\cdot\mid x)}\Bigl[\lambda\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\mathrm{KL}\bigl(\pi_\theta(y\mid x)\, \|\, \pi_{\mathrm{ref}}(y\mid x)\bigr)\Bigr] \tag{7}
 $$
 
 $\lambda$ 相当于式 (2) 中的 $1/\beta$. 相对 RL, G-OPD 保留稠密信用分配与参考模型的自由; 相对 OPD, 它多了奖励权重这一维. $\lambda=1$ 时回到 OPD, $\lambda=0$ 时最优解就是参考模型本身.
@@ -94,7 +94,7 @@ $\lambda$ 相当于式 (2) 中的 $1/\beta$. 相对 RL, G-OPD 保留稠密信用
 式 (7) 的最优解满足
 
 $$
-\log\pi_\theta(y\mid x)=\lambda\log\pi^*(y\mid x)+(1-\lambda)\log\pi_{\mathrm{ref}}(y\mid x)=\log\pi^*(y\mid x)+(\lambda-1)\bigl(\log\pi^*(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)\bigr), \tag{8}
+\log\pi_\theta(y\mid x)=\lambda\log\pi^*(y\mid x)+(1-\lambda)\log\pi_{\mathrm{ref}}(y\mid x)=\log\pi^*(y\mid x)+(\lambda-1)\bigl(\log\pi^*(y\mid x)-\log\pi_{\mathrm{ref}}(y\mid x)\bigr) \tag{8}
 $$
 
 两边相差一个只依赖 $x$ 的归一化常数, 论文省略未写. 式 (8) 是序列级的结论, 由式 (7) 套用 KL 约束 RL 的闭式解得到, 此时 $\beta=1/\lambda$, 最优策略 $\propto\pi_{\mathrm{ref}}\exp(\lambda\log(\pi^*/\pi_{\mathrm{ref}}))=(\pi^*)^\lambda\pi_{\mathrm{ref}}^{1-\lambda}$. 实际训练用的是式 (9) 那种只看下一 token 的近似梯度, 学生最终是否收敛到式 (8) 的序列级目标, 论文没有分析.
@@ -108,11 +108,11 @@ $$
 沿用折扣因子为 0 的近似, G-OPD 的梯度为
 
 $$
-\nabla_\theta\mathcal{J}_{\mathrm{G\text{-}OPD}}\approx\mathbb{E}\Bigl[\sum_{t=1}^{T}A_t^{\mathrm{G\text{-}OPD}}\, \nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr], \tag{9}
+\nabla_\theta\mathcal{J}_{\mathrm{G\text{-}OPD}}\approx\mathbb{E}\Bigl[\sum_{t=1}^{T}A_t^{\mathrm{G\text{-}OPD}}\, \nabla_\theta\log\pi_\theta(y_t\mid x, y_{<t})\Bigr] \tag{9}
 $$
 
 $$
-A_t^{\mathrm{G\text{-}OPD}}=\bigl(\log\pi_\theta(y_t\mid\cdot)-\log\pi^*(y_t\mid\cdot)\bigr)+(\lambda-1)\bigl(\log\pi_{\mathrm{ref}}(y_t\mid\cdot)-\log\pi^*(y_t\mid\cdot)\bigr). \tag{10}
+A_t^{\mathrm{G\text{-}OPD}}=\bigl(\log\pi_\theta(y_t\mid\cdot)-\log\pi^*(y_t\mid\cdot)\bigr)+(\lambda-1)\bigl(\log\pi_{\mathrm{ref}}(y_t\mid\cdot)-\log\pi^*(y_t\mid\cdot)\bigr) \tag{10}
 $$
 
 第一项是 OPD 原有的优势 (按式 (4) 的符号约定), 第二项是外推带来的修正, $\lambda=1$ 时为 0. 实现上只需在 OPD 的基础上多算一次参考模型在采样 token 上的对数概率. 这也是 $\lambda\neq1$ 的额外开销.
@@ -126,7 +126,7 @@ $\lambda=1$ 时参考模型不影响目标; $\lambda\neq1$ 时, 不同的 $\pi_{
 **强到弱蒸馏**. 把大教师蒸馏到小学生. $\pi_{\mathrm{ref}}$ 有两种选择: 学生的基座 $\pi_{\mathrm{base}}^{\mathrm{student}}$, 这是只拥有教师与学生基座时的默认设置; 或者教师 RL 之前的基座 $\pi_{\mathrm{base}}^{\mathrm{teacher}}$, 前提是它可得. 把式 (7) 改写成等价形式:
 
 $$
-\mathcal{J}_{\mathrm{G\text{-}OPD}}=\max_\theta\ \mathbb{E}\Bigl[(\lambda-1)\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\mathrm{KL}\bigl(\pi_\theta(y\mid x)\, \|\, \pi^*(y\mid x)\bigr)\Bigr]. \tag{11}
+\mathcal{J}_{\mathrm{G\text{-}OPD}}=\max_\theta\ \mathbb{E}\Bigl[(\lambda-1)\log\frac{\pi^*(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}-\mathrm{KL}\bigl(\pi_\theta(y\mid x)\, \|\, \pi^*(y\mid x)\bigr)\Bigr] \tag{11}
 $$
 
 KL 正则强度相同的前提下, 取 $\pi_{\mathrm{ref}}=\pi_{\mathrm{base}}^{\mathrm{teacher}}$ 更合理: $\log(\pi^*/\pi_{\mathrm{base}}^{\mathrm{teacher}})$ 对应教师自身 RL 后训练诱导的隐式奖励, 按式 (6) 前后的讨论是良定义的. $\log(\pi^*/\pi_{\mathrm{base}}^{\mathrm{student}})$ 则混入了大小两个基座在知识和容量上的差距, 噪声更大. 在默认奖励上加一项 $\log(\pi_{\mathrm{base}}^{\mathrm{student}}/\pi_{\mathrm{base}}^{\mathrm{teacher}})$ 即可得到前者, 论文称之为奖励校正.
@@ -171,7 +171,7 @@ $\lambda$ 从 0 到 1, 目标从参考模型移到教师; 中点 $\lambda=0.5$ �
 
 GRPO 与 G-OPD 的最大 prompt 长度都是 2048, 采样温度和 top-p 都是 1.0; SFT 按整条序列 32768 截断, 另有 5% 的 warmup. G-OPD 在同尺寸实验中训练 50 步, 强到弱实验中 100 步. 作者发现在 「prompt 数 × 每题回答数」 固定时, prompt 数更大收敛更平滑; 继续增加蒸馏步数会因过拟合损害泛化. SFT 基线使用的教师轨迹数与 OPD 中学生生成的轨迹数相同.
 
-### 同尺寸单教师: $\lambda$ 的影响
+### 同尺寸单教师, $\lambda$ 的影响
 
 把数学或代码教师各自蒸馏回 Qwen3-4B-Non-Thinking, 结果见论文图 2 至图 4, 结论有三条.
 
@@ -195,7 +195,7 @@ GRPO 与 G-OPD 的最大 prompt 长度都是 2048, 采样温度和 top-p 都是 
 
 ## 多教师合并与强到弱蒸馏
 
-### 多教师合并: 设置与结果
+### 多教师合并, 设置与结果
 
 把数学与代码两个 RL 教师合并回 Qwen3-4B-Non-Thinking. 根据第 3.2 节的结果, 后续所有实验固定 $\lambda=1.25$, 不再单独调参. 为了公平, OPD 与 ExOPD 中把数学数据下采样到与代码数据同量. 基线除 OPD 外还有两种: 在教师轨迹上做交叉熵的 SFT; 权重外推方法 ExPO, 先平均所有领域教师的权重, 再相对学生做外推, 外推系数在 $\{0.25, 0.5\}$ 中选.
 
@@ -217,7 +217,7 @@ SFT 得到的学生次优; OPD 的上限基本被教师框住, 多教师 OPD 在
 
 单教师与多教师 ExOPD 相比, 合并两个领域只损失很少: 数学平均 48.0 对 47.7, 代码平均 62.1 对 62.0, 其中 HMMT 2 月 (34.4 对 33.9) 和 LCB (29.0 对 28.6) 多教师反而更高. 多教师 OPD 与单教师 OPD 也接近 (数学 46.4 对 46.5, 代码 60.6 对 60.8). 这说明在同一基座派生的教师之间, 合并本身代价不大, ExOPD 的增益主要来自外推.
 
-**训练动态. ** 论文图 5 比较多教师设置下 OPD 与 ExOPD 的训练曲线 (系数 0.5 的 EMA 平滑): ExOPD 的训练奖励更高, 回答更长, 与图 4 的评测趋势一致; ExOPD 学生的回答熵也更高, 作者归因于回答更长带来更多样的输出.
+**训练动态.**  论文图 5 比较多教师设置下 OPD 与 ExOPD 的训练曲线 (系数 0.5 的 EMA 平滑): ExOPD 的训练奖励更高, 回答更长, 与图 4 的评测趋势一致; ExOPD 学生的回答熵也更高, 作者归因于回答更长带来更多样的输出.
 
 **强到弱蒸馏: 默认设置与奖励校正**
 
@@ -239,7 +239,7 @@ ExOPD 相对 OPD 平均提升 2.3 (1.7B) 与 2.7 (4B), 八个单项全部提升.
 
 论文标题里的 「超越教师」 只在同尺寸设置中出现. 强到弱设置中, 4B ExOPD 的平均 45.3 离教师的 59.7 还差 14.4, 1.7B 差得更多; 外推缩小了师生差距, 没有让小学生追上大教师. 这与式 (8) 的含义一致: 外推方向由 $\log(\pi^*/\pi_{\mathrm{ref}})$ 决定, 学生容量不足时, 沿这个方向能走多远受学生自身限制.
 
-**奖励校正. ** Qwen3-30B-A3B-Instruct-2507 的 RL 前版本拿不到, 论文改用自己训练的 Qwen3-4B-Non-Thinking-RL-Math/Code 作教师, 以 Qwen3-4B-Non-Thinking 作为教师 RL 前的版本, 学生为 Qwen3-1.7B-Non-Thinking. 图 6 显示, 在数学 (四项平均) 与代码 (三项平均) 上, 奖励校正都进一步提升了 ExOPD. 论文正文只给出图, 没有对应的数值表.
+**奖励校正.**  Qwen3-30B-A3B-Instruct-2507 的 RL 前版本拿不到, 论文改用自己训练的 Qwen3-4B-Non-Thinking-RL-Math/Code 作教师, 以 Qwen3-4B-Non-Thinking 作为教师 RL 前的版本, 学生为 Qwen3-1.7B-Non-Thinking. 图 6 显示, 在数学 (四项平均) 与代码 (三项平均) 上, 奖励校正都进一步提升了 ExOPD. 论文正文只给出图, 没有对应的数值表.
 
 **训练更充分的教师**
 
@@ -264,7 +264,7 @@ G-OPD 只改了奖励与正则的权重和参考模型, 散度始终是反向 KL
 给定凸函数 $f$ 且 $f(1)=0$, f-散度定义为
 
 $$
-D_f(P\, \|\, Q)=\sum_x Q(x)\, f\Bigl(\frac{P(x)}{Q(x)}\Bigr). \tag{12}
+D_f(P\, \|\, Q)=\sum_x Q(x)\, f\Bigl(\frac{P(x)}{Q(x)}\Bigr) \tag{12}
 $$
 
 由 Jensen 不等式 $D_f\ge0$, 等号当且仅当 $P=Q$. 取 $f(u)=u\log u$ 得 $\mathrm{KL}(P\|Q)$; 取 $f(u)=-\log u$ 得 $\mathrm{KL}(Q\|P)$. 设 $P$ 为教师, $Q$ 为学生, 前者是前向 KL, 倾向覆盖教师的全部概率质量; 后者是反向 KL, 倾向集中到教师的高概率模式上, OPD 与 G-OPD 用的是它. 取 $f(u)=\tfrac12|u-1|$ 得总变差 $\tfrac12\sum_x|P(x)-Q(x)|$, 取值在 $[0,1]$. Jensen-Shannon 散度 $\tfrac12\mathrm{KL}(P\|M)+\tfrac12\mathrm{KL}(Q\|M)$, $M=\tfrac12(P+Q)$, 也是 f-散度, 上界为 $\log2$. α-散度族 $f(u)=\frac{u^\alpha-\alpha(u-1)-1}{\alpha(\alpha-1)}$ 在 $\alpha\to1$ 时趋于前向 KL, $\alpha\to0$ 时趋于反向 KL, $\alpha=0.5$ 时与 Hellinger 距离的平方成正比.

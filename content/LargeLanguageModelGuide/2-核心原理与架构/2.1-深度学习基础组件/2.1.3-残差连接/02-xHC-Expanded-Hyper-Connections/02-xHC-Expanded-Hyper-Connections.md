@@ -1,16 +1,16 @@
 ---
-title: "02 · xHC: Expanded Hyper-Connections"
+title: "02 · xHC, Expanded Hyper-Connections"
 published: true
 tags: ["xHC", "mHC", "Hyper-Connections", "residual", "Sinkhorn"]
 excerpt: "mHC 把残差流从 4 条加到 16 条时收益很小, 成本却按 N 的三次方涨. xHC 用 MLP 后的因果卷积加厚写回, 每层只更新 16 条里的 4 条但读全部, 18B 平均下游比 mHC 高 4.0, 额外训练 FLOPs 4.1%."
 ---
-# xHC: 残差流从 4 条扩到 16 条
+# xHC, 残差流从 4 条扩到 16 条
 
 > 相关阅读: [01 Hyper-Connections 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [03 Gated Residual](../03-Gated-Residual/03-Gated-Residual.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [CSA/HCA](../../../2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md)
 
 xHC 出自 Zhang 等人 2026 的 *xHC: Expanded Hyper-Connections* (arXiv: 2607.14530), 作者来自上海交大与小红书 Dots Studio 等. 它建立在 mHC 之上, 处理的问题是残差流数 $N$ 能不能从 mHC 的 4 条继续加到 16 条.
 
-## 1. 问题: mHC 停在 $N=4$
+## 1. 问题, mHC 停在 $N=4$
 
 ### 1.1 多流残差回顾
 
@@ -34,7 +34,7 @@ HC 论文的结果显示, $N$ 从 1 到 4 收益很大, FLOPs 增加不到 2%. �
 
 xHC 论文 §3.2 在 2.5B MoE 上把 mHC 扫到 $N\in\{2,4,8,16,32\}$, 训练配方相同 (Figure 1). $N$ 超过 4 后收益迅速饱和: 从 4 到 16, loss 只降 0.006, 训练 FLOPs 却多 32%. 同一区间 xHC 的 loss 降 0.012, FLOPs 只多 4%.
 
-### 1.3 瓶颈一: 写回信息不足
+### 1.3 瓶颈一, 写回信息不足
 
 第 $l$ 层写回第 $i$ 条流时, mHC 的形式是 (xHC 论文式 (3)):
 
@@ -48,7 +48,7 @@ $$
 
 直接给每条流各算一份 $\mathcal{F}$ 能把秩提到 $N$, 但层 FLOPs 会乘 $N$.
 
-### 1.4 瓶颈二: 混合矩阵的生成成本
+### 1.4 瓶颈二, 混合矩阵的生成成本
 
 mHC 从 $NC$ 维展平状态预测 $N^2$ 个混合系数, 投影代价是 $O(N^3C)$. xHC 附录 C 给出每层参数量的闭式, mHC 为:
 
@@ -60,7 +60,7 @@ $$
 
 收益被写回瓶颈限制, 成本由三次方项主导, 两者叠加, 就是 $N$ 加不上去的原因.
 
-## 2. xHC: 加厚写回, 稀疏更新
+## 2. xHC, 加厚写回, 稀疏更新
 
 ### 2.1 时间维增强写回
 
@@ -191,7 +191,7 @@ Table 2 在 10B MoE 上拆解, 指标是 Pile 测试集验证 loss, 括号内是
 
 后六行是在 (5) 上逐项拆件. (6)(7)(8): 稠密读和固定流同时去掉, loss 退到 1.997, 接近不加时间增强的 mHC $N=16$; 在有固定流的前提下只去掉稠密读, loss 从 1.983 升到 1.985; 只去掉固定流升到 1.986. 固定流给稀疏写提供了每层都保证存在的写入目标. (9)(10): $k=2$ 更新的流不够 (1.991); $k=8$ 只再降 0.001, 成本更高, 主设定取 $k=4$. (11): softmax 路由 1.988, 差于 sigmoid.
 
-## 3. xHC-Flash: 访存
+## 3. xHC-Flash, 访存
 
 ### 3.1 每子层读写量
 

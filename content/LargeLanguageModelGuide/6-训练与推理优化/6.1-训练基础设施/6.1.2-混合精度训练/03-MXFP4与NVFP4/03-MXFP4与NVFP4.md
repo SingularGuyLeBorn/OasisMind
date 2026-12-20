@@ -1,5 +1,5 @@
 ---
-title: "03 · MXFP4 与 NVFP4:E2M1 元素,块缩放与 Blackwell 上的两种 4-bit"
+title: "03 · MXFP4 与 NVFP4, E2M1 元素,块缩放与 Blackwell 上的两种 4-bit"
 published: true
 tags: ["MXFP4", "NVFP4", "E2M1", "E8M0", "Blackwell", "混合精度"]
 excerpt: "4-bit 元素几乎没有尾数.单独一个 E2M1 只能表示大约 [-6,6] 上的十几个点.工业界能拿它做 GEMM,靠的不是「4-bit 忽然变准」,而是 一块元素共享一个更高比特的 scale."
@@ -13,7 +13,7 @@ excerpt: "4-bit 元素几乎没有尾数.单独一个 E2M1 只能表示大约 [-
 ![MXFP4 每 32 个 E2M1 共享 E8M0;NVFP4 每 16 个共享 E4M3 再乘张量级 FP32](../images/fig-mxfp4-nvfp4-block-scale.png)
 
 
-## 1. 问题: 4-bit 浮点自己站不住
+## 1. 问题, 4-bit 浮点自己站不住
 
 IEEE 风格写成
 
@@ -40,7 +40,7 @@ $$
 
 权重, 激活的真实动态范围远大于 6. 没有块 scale, 整个张量只能被压进这 15 个点(含 0). 这就是「裸 FP4」一行: Blackwell 表把它标成 **software scaling**, 硬件不帮你乘 scale.
 
-## 2. MX 块: 共享 scale 之后, 解码是乘法不是 IEEE 单点
+## 2. MX 块, 共享 scale 之后, 解码是乘法不是 IEEE 单点
 
 OCP MX v1.0 §5.1: 一个 MX 块由三件事定死--**scale 类型**, **元素类型**, **块长 $k$**.$k$ 个元素同宽, **一个** scale 共用. 物理内存布局规格不规定; 重复的 scale 可以压掉.
 
@@ -54,7 +54,7 @@ E8M0(§5.4.1): **无符号**, 等价于 Float32 的偏置指数; bias **127**, �
 - 否则每个元素先按 §5.3 解成实数 $X_i\in[-6,6]$, 再
 
 $$
-v_i = X_i \cdot 2^{e}, \qquad e = E_{\mathrm{E8M0}} - 127.
+v_i = X_i \cdot 2^{e}, \qquad e = E_{\mathrm{E8M0}} - 127
 $$
 
 $|v_i|$ 超过 Float32 最大有限值时行为 implementation-defined. 规格 **不规定** 怎么从一块 FP32 算出 $e$(§4「Not in scope」). 训练代码里常见的是按块 $\mathrm{amax}$ 取 $\lceil\log_2\rceil$, 那是实现, 不是 OCP 强制.
@@ -63,7 +63,7 @@ E8M0 的好处: 反量化是 **移位**, 不必真做 FP8 乘法. NVIDIA 博文�
 
 点积(§6.1)最小语义是: 两块 MX 向量做 $\sum_i v_i^{(a)} v_i^{(b)}$. 硬件可以在 Tensor Core 里融合「先还原再乘加」, 软件仿真则显式乘 $2^{e}$.
 
-## 3. NVFP4: 块改成 16, scale 改成 E4M3, 外面再加 FP32
+## 3. NVFP4, 块改成 16, scale 改成 E4M3, 外面再加 FP32
 
 NVIDIA 博文 Table 1 把 Blackwell 上三种 4-bit 并排:
 
@@ -82,7 +82,7 @@ NVFP4 仍用同一张 E2M1 点集. 差在两级:
 还原(博文给出的结构, 第二级省略时就是微块乘法):
 
 $$
-\hat x_i = X_i^{\mathrm{E2M1}} \cdot s_{\mathrm{E4M3}}^{(b(i))} \cdot s_{\mathrm{FP32}}.
+\hat x_i = X_i^{\mathrm{E2M1}} \cdot s_{\mathrm{E4M3}}^{(b(i))} \cdot s_{\mathrm{FP32}}
 $$
 
 存储: 4-bit 元素 + 每 16 个一枚 FP8 scale = **4.5 bit/值**, 外加每个张量一个 FP32. 相对 FP16 大约 **3.5×** 小, 相对 FP8 大约 **1.8×** 小(NVIDIA 文中的 footprint 口径).

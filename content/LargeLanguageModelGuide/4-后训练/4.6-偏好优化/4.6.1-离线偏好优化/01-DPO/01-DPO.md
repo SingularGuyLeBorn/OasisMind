@@ -1,10 +1,10 @@
 ---
-title: "01 · DPO: 隐式奖励直接优化"
+title: "01 · DPO, 隐式奖励直接优化"
 published: true
 tags: ["DPO", "RLHF", "Bradley-Terry", "隐式奖励", "偏好优化"]
 excerpt: "DPO (Direct Preference Optimization) 从带 KL 约束的 RLHF 目标推出最优策略的闭式解, 反解出隐式奖励, 再把成对偏好写成一条二元分类损失."
 ---
-# DPO: 隐式奖励直接优化
+# DPO, 隐式奖励直接优化
 
 Rafailov, Sharma, Mitchell, Ermon, Manning, Finn 的 *Direct Preference Optimization: Your Language Model is Secretly a Reward Model* ([arXiv:2305.18290](https://arxiv.org/abs/2305.18290)) 处理的问题是: RLHF 要先训一个独立奖励模型, 再用 PPO 在线优化, 能否跳过这两步, 直接在偏好数据上训练策略. 公式和数字以 [arXiv HTML](https://arxiv.org/html/2305.18290) 为准; 同目录的 [SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md), [KTO](../03-KTO-前景理论对齐/03-KTO-前景理论对齐.md), [ORPO](../04-ORPO/04-ORPO.md) 都从 DPO 改出来, 区别集中在 6.1 节的表里.
 
@@ -87,7 +87,7 @@ $$
 第二行是把整个式子除以 $-\beta$, 最大化变成最小化. 第三行在分母里乘了 $1/Z(x)$, 再在外面减掉 $\log Z(x)$ 补回来. 只要 $Z(x)$ 选成
 
 $$
-Z(x)=\sum_y \pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y)\Bigr),
+Z(x)=\sum_y \pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y)\Bigr)
 $$
 
 分母就是一个合法的概率分布, 记作 $\pi^*$. 这时目标变成 $\mathbb{D}_{\mathrm{KL}}(\pi\Vert\pi^*)-\log Z(x)$. $Z(x)$ 与正在优化的 $\pi$ 无关, KL 散度非负, 且只在两个分布相等时取 0 (Gibbs 不等式). 所以最优解是
@@ -154,7 +154,7 @@ $$
 训练时用可训的 $\pi_\theta$ 代替未知的 $\pi^*$, 隐式奖励定义为
 
 $$
-\hat r_\theta(x, y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)},
+\hat r_\theta(x, y)=\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
 $$
 
 其中没有 $Z(x)$. 去掉 $Z(x)$ 为什么合法, 论文 §5.1 用等价类说明. 若 $r'(x,y)=r(x,y)+f(x)$, 则两者诱导的 Bradley-Terry 偏好分布相同 (Lemma 1), 在式 (3) 下的最优策略也相同 (Lemma 2). Theorem 1 进一步证明: 在 $\pi_{\mathrm{ref}}(y\mid x)>0$, $\beta>0$ 的条件下, 与 Plackett-Luce (含 Bradley-Terry) 模型相容的每个奖励等价类, 都能用 $r(x,y)=\beta\log\frac{\pi(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}$ 表示, 其中 $\pi$ 是某个合法分布.
@@ -162,12 +162,12 @@ $$
 证明的构造是投影
 
 $$
-f(r; \pi_{\mathrm{ref}}, \beta)(x, y)=r(x, y)-\beta\log\sum_{y'}\pi_{\mathrm{ref}}(y'\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y')\Bigr),
+f(r; \pi_{\mathrm{ref}}, \beta)(x, y)=r(x, y)-\beta\log\sum_{y'}\pi_{\mathrm{ref}}(y'\mid x)\exp\Bigl(\frac{1}{\beta}r(x, y')\Bigr)
 $$
 
 也就是把 $\beta\log Z(x)$ 从奖励里减掉. 减掉之后, $\pi_{\mathrm{ref}}\exp(f/\beta)$ 对 $y$ 的和恰好是 1. 论文的 Proposition 1 补充了唯一性: 每个等价类里只有一个奖励能写成这种对数比形式. 所以 DPO 并没有损失表达能力, 它只是在每个等价类里挑出满足「对应策略是合法分布」的那一个代表.
 
-### 手算: 常数从未进入 $\sigma$
+### 手算, 常数从未进入 $\sigma$
 
 设某条 $x$ 下, $\beta\log(\pi/\pi_{\mathrm{ref}})$ 在 $y_w$ 上是 $1.5$, 在 $y_l$ 上是 $0.4$, $\beta\log Z(x)=0.3$. 完整奖励分别是 $1.8$ 和 $0.7$, 差是 $1.1$. 只用对数比相减, 差还是 $1.1$. $\sigma(1.1)\approx0.75$, 两种算法得到的偏好概率相同.
 
@@ -183,7 +183,7 @@ $$
 
 ## 损失与梯度
 
-### 损失: 偏好似然直接写在策略上
+### 损失, 偏好似然直接写在策略上
 
 式 (6) 已经是「人更喜欢 $y_w$」的概率, 参数只在 $\pi_\theta$ 和冻结的 $\pi_{\mathrm{ref}}$ 上. 对它做最大似然, 取负对数:
 
@@ -244,14 +244,14 @@ $$
 论文 §5.2 把同样的分析用在 PPO 上. 从 control as inference 的角度, RL 阶段相当于最小化 $\mathbb{D}_{\mathrm{KL}}[\pi_\theta\Vert\pi^*]$, 展开后目标里会出现
 
 $$
-r_\phi(x, y)-\beta\log\sum_y\pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r_\phi(x, y)\Bigr)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}.
+r_\phi(x, y)-\beta\log\sum_y\pi_{\mathrm{ref}}(y\mid x)\exp\Bigl(\frac{1}{\beta}r_\phi(x, y)\Bigr)-\beta\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)}
 $$
 
 中间那一项是参考策略在奖励 $r_\phi$ 下的 soft value. 它不改变最优解, 但去掉它, 策略梯度的方差会变大. 以往的做法是学一个价值函数, 或者用人类回答的奖励当单样本基线, 去近似这一项. DPO 选出的奖励表示已经满足配分函数为 1, 所以不需要额外的基线.
 
 ## 实验数字
 
-### IMDb 情感: 奖励与 KL 的前沿
+### IMDb 情感, 奖励与 KL 的前沿
 
 论文的实验回答两个问题: 在可控任务上, DPO 在「奖励」和「离参考的 KL」之间的权衡是否优于 PPO; 在更大的模型和更难的任务上 DPO 表现如何. 所有实验的模型都不超过 6B. 摘要和对话任务用 GPT-4 (`gpt-4-0314`) 当裁判算胜率.
 
@@ -364,19 +364,19 @@ PPO 和组相对的 GRPO 都需要在线采样, 见 [04-PPO](../../../4.4-强化
 
 ### 失效模式
 
-**离线数据与策略的分布偏移. ** 式 (7) 只在 $\mathcal{D}$ 上算, 而 $\mathcal{D}$ 一般来自别的模型. 训练推进后, 当前策略生成的回答越来越偏离数据分布, 损失在这部分区域没有约束. 用 chosen 做 SFT 来构造参考模型只能缓解, 不能消除. 在线变体 (OAIF, Self-Rewarding) 针对的就是这个问题.
+**离线数据与策略的分布偏移.**  式 (7) 只在 $\mathcal{D}$ 上算, 而 $\mathcal{D}$ 一般来自别的模型. 训练推进后, 当前策略生成的回答越来越偏离数据分布, 损失在这部分区域没有约束. 用 chosen 做 SFT 来构造参考模型只能缓解, 不能消除. 在线变体 (OAIF, Self-Rewarding) 针对的就是这个问题.
 
-**小 $\beta$ 下的过度优化. ** 第 5.3 节的计算表明, 要把损失压低, 对数比的差需要不断拉大. 偏好数据中输赢接近确定时, 损失的最优解会把 $\pi_\theta(y_l)$ 压向 0, KL 约束的作用变弱. 论文在讨论中提到 Figure 3 右侧训练后期胜率略有下降, 是否属于过度优化留作未来工作.
+**小 $\beta$ 下的过度优化.**  第 5.3 节的计算表明, 要把损失压低, 对数比的差需要不断拉大. 偏好数据中输赢接近确定时, 损失的最优解会把 $\pi_\theta(y_l)$ 压向 0, KL 约束的作用变弱. 论文在讨论中提到 Figure 3 右侧训练后期胜率略有下降, 是否属于过度优化留作未来工作.
 
-**标签噪声. ** Bradley-Terry 假设偏好由潜在奖励差决定. 标签反了, 式 (7) 照样学, 而且排错的样本权重最大. 两条回答质量相近的偏好对, 标签本身随机性很强, 对训练的贡献主要是噪声.
+**标签噪声.**  Bradley-Terry 假设偏好由潜在奖励差决定. 标签反了, 式 (7) 照样学, 而且排错的样本权重最大. 两条回答质量相近的偏好对, 标签本身随机性很强, 对训练的贡献主要是噪声.
 
-**生成长度变化. ** DPO 的隐式奖励是整条序列对数概率之差, 没有对长度做归一化. 后续工作报告过 DPO 训练后回答变长的现象, SimPO 在 UltraFeedback 上量化了隐式奖励排序和平均对数似然排序之间的错位, 数字见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
+**生成长度变化.**  DPO 的隐式奖励是整条序列对数概率之差, 没有对长度做归一化. 后续工作报告过 DPO 训练后回答变长的现象, SimPO 在 UltraFeedback 上量化了隐式奖励排序和平均对数似然排序之间的错位, 数字见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
 
-**评测代理的偏差. ** GPT-4 胜率随提示词变化, (S) 和 (C) 两套提示得到的胜率相差 7 个百分点 (DPO 列 47 对 54). 第 4.5 节的 7 加 2 例子说明裁判也会判错事实.
+**评测代理的偏差.**  GPT-4 胜率随提示词变化, (S) 和 (C) 两套提示得到的胜率相差 7 个百分点 (DPO 列 47 对 54). 第 4.5 节的 7 加 2 例子说明裁判也会判错事实.
 
-**没有在线探索. ** 训练中不采样, 需要试错才能学到的能力 (多步推理, 可验证奖励的任务) 更适合 PPO 或 GRPO 一类在线方法.
+**没有在线探索.**  训练中不采样, 需要试错才能学到的能力 (多步推理, 可验证奖励的任务) 更适合 PPO 或 GRPO 一类在线方法.
 
-**实验规模. ** 论文实验最大到 6B (GPT-J 与 Pythia), 作者在结论里把扩展到更大模型列为未来工作.
+**实验规模.**  论文实验最大到 6B (GPT-J 与 Pythia), 作者在结论里把扩展到更大模型列为未来工作.
 
 **参考文献**
 

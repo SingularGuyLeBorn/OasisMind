@@ -1,22 +1,22 @@
 ---
-title: "06 · SCOPE: 按对错分流的双路径 OPD"
+title: "06 · SCOPE, 按对错分流的双路径 OPD"
 published: true
 tags: ["OPD", "SCOPE", "On-Policy Distillation", "Dual-Path Adaptive Weighting", "Reasoning"]
 excerpt: "SCOPE 先用验证器把学生的在线轨迹分成对错两组: 错的走教师困惑度加权的 OPD, 对的走学生困惑度加权的 MLE, 两组各自在同一提示内做 softmax 归一化. 1.5B 学生上六项数学平均 Avg@32 从 OPD 的 52.3 到 55.2, Pass@32 从 73.1 到 75.0."
 ---
-# SCOPE: 按对错分流的双路径 OPD
+# SCOPE, 按对错分流的双路径 OPD
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [04 SDPO](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md)
 
 本文的材料是 Zheng, Ma 等 (美团 LongCat 团队) 的 *SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting* (arXiv: 2604.10688), 名字 SCOPE 取自标题前半的 Signal-Calibrated On-Policy Distillation Enhancement. 它要回答的问题是: OPD 对学生的每条 rollout 施加同样强度的教师 KL, 做对的轨迹和做错的轨迹是否都该这样对待.
 
-## 问题: 均匀监督忽略了信号质量
+## 问题, 均匀监督忽略了信号质量
 
 论文的出发点是 RLVR 的信用分配. GRPO 这类算法只在长推理轨迹的最终一步给一个标量结果奖励, 中间几千个 token 谁对谁错无从区分, 收敛要很多轮迭代; 论文 §5.1 还指出小模型表示能力有限, 自行传播信用的余地更小. 过程奖励模型 (PRM) 能给逐步反馈, 但要昂贵的人工标注, 跨领域泛化也差. 于是转向从更强的教师那里取 token 级的稠密监督.
 
 OPD 在学生自己采样的轨迹上查询教师, 用逐 token 的 log-ratio 作稠密奖励 (见 [01](../01-OPD基础原理/01-OPD基础原理.md)). 相比离线 KD, 它训练的状态来自学生自己的分布, 避开了 exposure bias. 这里默认教师在每条 rollout 上给出的信号同样可靠. SCOPE 论文 §1 指出这条默认在两类轨迹上各有问题, 并用 §2 的两个预实验给出证据.
 
-### 正确轨迹: Pass@k 悖论
+### 正确轨迹, Pass@k 悖论
 
 同一提示下的正确解有两种: 一种走学生已经熟练的主导路径, 采样概率高; 另一种走概率低的少见路径, 也到达了正确答案. 均匀地强化所有正确轨迹, 主导路径因为被采到得多, 累积的梯度也多, 少见路径的份额被进一步压低.
 
@@ -24,7 +24,7 @@ OPD 在学生自己采样的轨迹上查询教师, 用逐 token 的 log-ratio �
 
 结论是, 正确组需要一个权重, 把学习量从已经掌握的解挪到「做对了但学生自己把握不大」的解上.
 
-### 错误轨迹: 坏前缀陷阱
+### 错误轨迹, 坏前缀陷阱
 
 错误轨迹本身没有监督目标, 只能靠教师纠错. 但在 on-policy 设定下, 教师是条件在学生写出的前缀上打分的. 前缀若已经逻辑错乱, 教师的分布也会被带乱, 给出的 token 级信号接近噪声.
 

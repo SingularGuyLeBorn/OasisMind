@@ -1,30 +1,30 @@
 ---
-title: "02 · MoE 推理部署: Prefill, Decode 与动态负载"
+title: "02 · MoE 推理部署, Prefill, Decode 与动态负载"
 published: true
 tags: ["MoE", "推理部署", "专家并行", "冗余专家", "Tutel", "SmartMoE", "CUDA-Graph"]
 excerpt: "同一个 MoE 层, prefill 时每个专家分到上千个 token, decode 时只剩几十个. 本篇按两个阶段分别算通信量与算术强度, 整理 DeepSeek-V3 的 prefill 与 decode 部署, 冗余专家, Tutel 与 SmartMoE 的运行时适配, CUDA Graph 下的 dispatch, 以及显存不够时的专家卸载."
 ---
-# 02 MoE 推理部署: Prefill, Decode 与动态负载
+# 02 MoE 推理部署, Prefill, Decode 与动态负载
 
 训练时 EP 的规模和每个 micro-batch 的大小都由框架决定, 推理时这两样由请求决定. prefill 一次处理整段 prompt, 每个专家分到的 token 多, 形状接近训练; decode 每步每条序列只出一个 token, 每个专家只分到几十个, 计算量小到跑不满 Tensor Core, 读专家权重的时间反而成了主项. 线上请求的分布也和训练数据不同, 训练时均衡的专家, 部署时会有一部分持续过热.
 
 本篇用的记号和通信量公式来自 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md): $T$ 是本卡一步的 token 数, $K$ 是每 token 激活的路由专家数, $E$ 是一层的路由专家数, $d$ 是模型宽度, $b$ 是每元素字节数. 专家 GEMM 的 kernel 与 Contiguous / Masked 两种布局在 [03](../03-MoE专家计算/03-MoE专家计算.md).
 
-## 1. Prefill 与 Decode: 同一层, 两种形状
+## 1. Prefill 与 Decode, 同一层, 两种形状
 
 ### 1.1 token 数决定通信形状
 
 把 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 式 (1) 的 $(R-1)/R$ 取 1 作上界, 一层 dispatch 与 combine 来回的字节数约为
 
 $$
-V_{\mathrm{A2A}}\approx2\, T\, K\, d\, b. \tag{1}
+V_{\mathrm{A2A}}\approx2\, T\, K\, d\, b \tag{1}
 $$
 
 取 prefill 的 batch 8, 长度 4096, $T=32768$, 再取 $K=2$, $d=4096$, BF16 ($b=2$), 一层来回 $2\times32768\times2\times4096\times2=2^{30}$ 字节, 即 1 GiB. 换成 decode 的 batch 8, $T=8$, 同一公式只剩 256 KiB. 字节数降了 4096 倍, 每次 All-to-All 的启动延迟和跨节点的往返延迟却不变. prefill 的通信是带宽问题, 可以和大块计算重叠; decode 的通信是延迟问题, 消息小, 次数一样多. 这是 decode 的 EP 要么收在节点内, 要么像第 2.2 节那样换成直接点对点并用 IBGDA 去掉 CPU 参与的原因.
 
 EP 度的选择还要看一张卡放不放得下 $E/R$ 份专家. Mixtral 8x7B 每层 8 个专家, Top-2, $d=4096$, 专家中间维 14336, 32 层 ([Jiang et al., 2024](https://arxiv.org/abs/2401.04088)). 一个专家 $3\times4096\times14336\approx1.76\times10^8$ 个参数, BF16 约 352 MB, 一层 8 个约 2.8 GB, 32 层约 90 GB. EP 取 8 时每卡每层一个专家, 专家权重约 11 GB, dispatch 的目的卡几乎等于专家编号, 跨卡流量最多; EP 取 2 时每卡每层四个专家, 约 45 GB, All-to-All 只在两张卡之间, 其余在本卡 grouped GEMM 里完成. 细粒度到 $E=256$, $K=8$ 时, 每卡一个专家要 256 张卡两两通信, 所以 V3 先用节点受限路由把目的地收到 4 个节点, 再谈部署.
 
-### 1.2 算术强度: decode 为什么受带宽限制
+### 1.2 算术强度, decode 为什么受带宽限制
 
 decode 的瓶颈可以用算术强度核对. 专家的一个 $d\times H$ 矩阵处理 $n$ 个 token, 计算 $2ndH$ FLOPs, 读取权重 $dH\,b$ 字节 (token 激活远小于权重时忽略), 算术强度为
 
@@ -38,13 +38,13 @@ FLOPs/字节, 与矩阵形状无关. H100 SXM 数据手册的 BF16 稠密算力�
 
 ## 2. DeepSeek-V3 的推理部署
 
-### 2.1 prefill: 32 卡
+### 2.1 prefill, 32 卡
 
 V3 报告 ([DeepSeek-AI, 2024](https://arxiv.org/abs/2412.19437)) §3.4 把 prefill 与 decode 分开部署. prefill 的最小部署单元是 4 个节点 32 张卡. 注意力用 TP4 加 SP, 再加 DP8; TP 只有 4 路, 通信开销有限. MoE 部分用 EP32, 保证每个专家处理的 batch 足够大. All-to-All 与训练相同, 先跨节点走 IB, 再在节点内走 NVLink. 浅层的稠密 MLP 用 1 路 TP, 省去 TP 通信.
 
 prefill 设 32 个冗余专家, 每张卡除原有的 8 个专家外再放 1 个冗余专家 (冗余专家怎么选见第 2.3 节). 为了掩盖 All-to-All 和 TP 通信, prefill 同时处理两个计算量相近的 micro-batch, 一个做注意力和 MoE 计算时, 另一个做 dispatch 与 combine. 报告还提到在探索动态冗余: 每张卡放 16 个专家, 每步只激活其中 9 个, 在每层 All-to-All 开始前按全局最优路由方案临时决定激活哪些.
 
-### 2.2 decode: 320 卡
+### 2.2 decode, 320 卡
 
 decode 时共享专家被当作一个总会被选中的高负载路由专家, 每个 token 选 9 个专家. 最小部署单元是 40 个节点 320 张卡: 注意力用 TP4 加 SP, 再加 DP80; MoE 用 EP320, 每张卡只放 1 个专家, 其中 64 张卡负责冗余专家和共享专家. dispatch 与 combine 直接经 IB 点对点传输以降低延迟, 并用 IBGDA (GPU 直接发起 RDMA, 不经 CPU 代理) 进一步减少延迟. 冗余专家集合同样定期按线上统计更新, 每卡只有一个专家, 不需要重新排布.
 
@@ -62,19 +62,19 @@ V3 的部署侧办法是冗余专家: 根据线上统计找出高负载专家, �
 
 ## 3. 动态负载与运行时适配
 
-### 3.1 Tutel: 运行时切换并行方式
+### 3.1 Tutel, 运行时切换并行方式
 
 冗余专家改的是专家放在哪, Tutel ([Hwang et al., 2023](https://arxiv.org/abs/2206.03382)) 改的是并行方式本身. 论文用容量描述每个专家的负载:
 
 $$
-C=k\cdot f\cdot\frac{T}{E}, \tag{3}
+C=k\cdot f\cdot\frac{T}{E} \tag{3}
 $$
 
 $T$ 是一个 batch 的 token 数, $f\ge1$ 是容量因子, $f=1$ 对应完全均匀的分配, $f$ 越大说明路由越不均, 最忙的专家要处理的 token 越多. 多数框架把 $f$ 固定在一个上界, 每步的计算量因此固定, 上界设小了会丢 token, 设大了白算填充. Tutel 每步取不丢 token 的最小 $f$, 计算量跟着负载变. 论文在 SwinV2-MoE 的训练中测到, 同一层所需的容量在训练过程中最多变化 4.38 倍, 不同层的负载也不同. 负载变了, 最优并行方式也跟着变: 在 FFN 隐藏维 16K, 通道 2048, batch 4 的设定下, EP+DP 与 EP+MP 两种组合的吞吐随容量因子和 Top-$k$ 互有胜负, 差距在 7.39% 到 27.76% 之间. 论文还指出加大负载均衡损失的权重能压低容量需求, 但在 ImageNet-22K 上会掉精度, 所以不把它当作系统问题的解法.
 
 Tutel 的关键设计是让 MoE 参数和输入数据只用一套分布布局 (identical layout), 这套布局能覆盖所有可能最优的并行策略. 普通实现里 DP 把同一份专家复制到每张卡, EP 把不同专家放到不同卡, 两套放置不相通, 切换就要搬权重; Tutel 下 DP 和 EP 只是对同一套切分的两种读法, 切换时不搬张量, 也不改前向的数学结果, 所以能每个 iteration 切一次. 流水侧同理: All-to-All 用 Linear 还是 2DH (见 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 第 2.2 节), 切成几段与计算流水, 也按当前配置在运行时选. 论文报告自适应并行切换让单个 MoE 层加速 1.35 到 14.57 倍; 所有优化合起来, 单个 MoE 层相对 Fairseq 在 16, 128, 2048 张 A100 上分别加速 4.96, 3.11, 5.75 倍; SwinV2-MoE 端到端训练与推理相对 Fairseq 最多加速 1.55 倍和 2.11 倍. 这些数字的分母是 2022 年前后的 Fairseq MoE 实现, 任务是视觉模型, 不能直接搬到今天的 LLM decode 上.
 
-### 3.2 SmartMoE: 离线策略池加在线选择
+### 3.2 SmartMoE, 离线策略池加在线选择
 
 SmartMoE ([Zhai et al., 2023](https://www.usenix.org/conference/atc23/presentation/zhai), USENIX ATC 2023) 把并行策略的选择分成两步: 离线根据模型与集群构造候选策略池, 池里的策略之间可以低成本互转, 并用负载感知的性能模型给它们打分; 在线按当前负载用轻量搜索从池中挑专家放置. 端到端相对 FasterMoE 最多加速 1.88 倍, 实验最多 64 张 GPU. 1.88 倍的分母是另一个 MoE 训练系统, 与 Tutel 的 Fairseq 分母不同, 两者的倍数不能互相比较.
 
@@ -88,7 +88,7 @@ decode 每步都很短, kernel 启动和 CPU 调度的开销占比高, 通常用
 
 DeepEP 这种做法的代价在显存: 输出按容量分配, 容量要按最坏情况设, 空槽占着显存但不参与计算. 新的路由决定需要重新 dispatch; 同一批 token 的路由不变时, 保存下来的 handle 可以重放展开布局, 不必再同步一次计数. 训练侧也用这一点, 反向复用前向的 handle, 见 [01](../01-MoE专家并行与All-to-All通信/01-MoE专家并行与All-to-All通信.md) 第 4.2 节.
 
-### 4.2 MetaShuffling: padding, slicing 与 shuffling
+### 4.2 MetaShuffling, padding, slicing 与 shuffling
 
 MetaShuffling ([PyTorch Blog, 2025](https://pytorch.org/blog/metashuffling-accelerating-llama-4-moe-inference/)) 是 Meta 为 Llama 4 写的 MoE 推理方案. Llama 4 Scout 与 Maverick 每层一个共享专家, 分别有 16 和 128 个路由专家, dropless token-choice, Top-1. 博客比较了单卡上处理变长的三种办法: padding 把每个专家的激活补到最大长度后跑一次 batched 矩阵乘, 多占显存也多算填充; slicing 按真实长度切开逐专家调 GEMM, 小形状效率低, 还要频繁的主机设备同步, 与 CUDA Graph 和 `torch.compile` 不兼容; shuffling 直接把 token 按专家编号排序, 同一专家的 token 存在一起, 交给支持 M 维动态形状的 GroupedGEMM, 张量形状静态且没有填充. 上了 EP 以后, 它在 eager 模式用稠密张量加动态形状, 省网络流量; 在图模式用填充后的静态形状, 多传填充换取可捕获.
 
@@ -96,7 +96,7 @@ padding, slicing, shuffling 三种办法和 [03](../03-MoE专家计算/03-MoE专
 
 ## 5. 卸载与部署失效
 
-### 5.1 显存不够: 专家卸载与 CPU 执行
+### 5.1 显存不够, 专家卸载与 CPU 执行
 
 前面的部署都假定所有专家常驻 HBM. 卡少时另一条路是卸载: 一部分专家放到 CPU 内存或 NVMe, 用到时再处理. 它改的是存储层级, 路由公式不变. 代价是 PCIe 比 HBM 和 NVLink 慢得多: PCIe 5.0 ×16 单向理论带宽约 64 GB/s, 一个 200 MB 的专家权重搬一次约 3 ms, 而同尺寸的 BF16 专家 GEMM 在 H100 上通常在亚毫秒量级. 没有预取, 每层现用现搬, 延迟就是一次 PCIe 拷贝.
 
@@ -105,7 +105,7 @@ Fiddler ([Kamahori et al., 2024](https://arxiv.org/abs/2402.07033)) 把专家不
 论文附录的微基准给出了这个延迟模型的依据: 在 GPU 上执行时, 把一个专家的权重从 CPU 拷到 GPU 的时间是实际计算时间的 2 到 5 倍, 计算时间基本不随 batch 变化; 在 CPU 上执行时, 延迟随输入 token 数近似线性增长, 拷贝激活的时间不到单 token 计算延迟的 1%. 于是两条路径的延迟可以写成
 
 $$
-t_{\mathrm{GPU}}=t_{\mathrm{copy}}+t_{\mathrm{g}}, \qquad t_{\mathrm{CPU}}(n)=\alpha\, n, \tag{4}
+t_{\mathrm{GPU}}=t_{\mathrm{copy}}+t_{\mathrm{g}}, \qquad t_{\mathrm{CPU}}(n)=\alpha\, n \tag{4}
 $$
 
 $t_{\mathrm{copy}}$ 是一次权重拷贝, $t_{\mathrm{g}}$ 是 GPU 上的专家计算, $\alpha$ 是 CPU 上每个 token 的计算时间. $n<(t_{\mathrm{copy}}+t_{\mathrm{g}})/\alpha$ 时留在 CPU 上算. decode 时每个专家分到的 token 少, 多数走 CPU; 长 prefill 时 $n$ 上千, 走 GPU. 单卡运行 16 位 Mixtral 8x7B (超过 90 GB 参数) 时, 论文报告相对不同基线在单 batch 推理, 长 prefill, beam search 上平均加速 1.26, 1.30, 11.57 倍.

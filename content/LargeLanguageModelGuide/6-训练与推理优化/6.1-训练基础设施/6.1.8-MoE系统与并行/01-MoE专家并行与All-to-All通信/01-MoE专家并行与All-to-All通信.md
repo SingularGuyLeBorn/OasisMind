@@ -64,13 +64,13 @@ AllReduce 可以写成 $\mathrm{AllReduce}(x)=\mathrm{AllGather}(\mathrm{ReduceS
 - 图中注意力放在 rank 0–1, 专家放在 rank 2–5, 两组卡互不重叠. V3 的训练与推理都是同一批卡既算注意力又持有专家, 分开画只是为了区分两种并行.
 - 每个专家整块住在自己的 EP rank 上, 没有再按 TP 切. 图中每个专家只连一个输入方向, 实际每个专家都接收来自所有数据并行分片的 token.
 
-### 1.4 变长 All-to-All: 先交换计数
+### 1.4 变长 All-to-All, 先交换计数
 
 稠密模型的集合通信每步形状固定, MoE 的 dispatch 不是: 本卡发给每张卡多少 token, 由这一步的路由结果决定, 接收方事先不知道要分配多大的缓冲区. 一种做法是多做一次通信. Meta 在 Llama 4 推理方案 MetaShuffling ([PyTorch Blog, 2025](https://pytorch.org/blog/metashuffling-accelerating-llama-4-moe-inference/)) 里把 EP 的通信写成三次 All-to-All: 第一次交换每个专家收到的 token 数 (形状为 $[E]$ 的计数张量), 第二次按路由把 token 从按数据并行组织换成按专家组织, 第三次在专家算完后换回来. 计数张量只有 $E$ 个整数, 字节数可以忽略, 但它是一次完整的同步点.
 
 计数到手以后还有两种选择. 一是按真实计数分配稠密张量, 不传填充, 但形状每步都变, CPU 要读到计数才能分配, 和 CUDA Graph 不兼容, 适合 eager 模式. 二是把发给每张卡的数据填充到静态上限, 形状固定, 可以被图捕获, 代价是网络上多传了填充. MetaShuffling 两种都实现了, 按运行模式选择. DeepEP 的做法是第三种: 接收方按配置的容量预先分配输出, 真实计数留在 GPU 上, 由后面的专家 GEMM 自己读取有效范围, 不经过 CPU. 这三种选择在推理部署中的取舍见 [02](../02-MoE推理部署/02-MoE推理部署.md) 第 4 节.
 
-## 2. 早期切分: GShard, Switch 与 Tutel 的 2DH
+## 2. 早期切分, GShard, Switch 与 Tutel 的 2DH
 
 ### 2.1 GShard 与 Switch
 
@@ -88,7 +88,7 @@ DeepSeek-V3 的两级 dispatch (第 3.3 节) 方向相反: 先跨节点经 IB �
 
 ## 3. DeepSeek-V2 与 V3 的训练并行
 
-### 3.1 V2: 设备受限路由与共享专家重叠
+### 3.1 V2, 设备受限路由与共享专家重叠
 
 DeepSeek-V2 ([DeepSeek-AI, 2024](https://arxiv.org/abs/2405.04434)) 在 H800 集群上用 16 路 zero-bubble 流水并行, 8 路专家并行和 ZeRO-1 数据并行. 激活参数只有 21B, 部分算子在反向时重算以节省激活显存, 因此不需要张量并行, 省去 TP 的通信. 每层的路由专家均匀放在 8 个设备上 ($D=8$), 设备受限路由让每个 token 最多发往 3 个设备 ($M=3$), 对应的设备级与通信级均衡损失见 [DeepSeek-MoE](../../../../2-核心原理与架构/2.6-MoE/2.6.1-DeepSeek-MoE/2.6.1-DeepSeek-MoE.md). 设备受限路由缩小的是 All-to-All 的目的集合, 不改 Top-$k$ 的可导性.
 
@@ -138,7 +138,7 @@ V3 报告第 3.5.1 节写了这套方案的代价: H800 的 132 个 SM 中有 20
 
 dispatch 与 combine 可以与计算 stream 异步执行, 调用立即返回一个事件, 在专家计算需要结果的位置再等待, 中间插入其他计算. 训练把前向的 handle 保存给反向使用, 反向复用已保存的展开布局, 省去再次统计各专家接收数的 CPU 同步. DeepEP 的通信仍要占用 GPU SM, README 写明不支持零 SM 的 RDMA EP, 这对应的正是上一节 V3 报告提出的硬件限制. 冗余专家的权重预取与梯度回收原语用在部署和负载均衡上, 放在 [02](../02-MoE推理部署/02-MoE推理部署.md) 讲.
 
-### 4.3 细粒度通算重叠: Comet 与 Flux
+### 4.3 细粒度通算重叠, Comet 与 Flux
 
 DualPipe 的重叠粒度是 chunk: 一个 micro-batch 的通信对另一个 micro-batch 的计算. Comet ([Zhang et al., 2025](https://arxiv.org/abs/2502.19811)) 把粒度推到单个 MoE 层内部. 论文统计在常用模型和框架上, MoE 层的设备间通信可以占到整个模型执行时间的 47%; 已有的按 micro-batch 切块流水的做法会降低 GEMM 效率, 掩盖也不充分. 难点在粒度不匹配: 通信按 token 走, grouped GEMM 按 128×128 的 tile 算, 一个专家的一个 tile 需要的 128 个 token 散在多张卡上, 要全部到齐才能开算. Comet 把通信与计算之间共享的缓冲区 (论文称 shared tensor) 沿特定维度分解, 重排数据和算子内的执行顺序, 消掉这种粒度差; 再把通信与计算融合进同一个 kernel, 用线程块特化把两者隔开, 并按负载动态分配各自的线程块数. 论文报告单个 MoE 层加速 1.96 倍, 端到端平均 1.71 倍, 并已在万卡规模的生产集群上使用.
 

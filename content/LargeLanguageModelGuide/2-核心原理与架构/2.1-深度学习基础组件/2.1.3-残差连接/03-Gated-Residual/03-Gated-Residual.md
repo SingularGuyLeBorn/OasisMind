@@ -1,10 +1,10 @@
 ---
-title: "03 · Gated Residual: 四分支残差上的逐元素读门"
+title: "03 · Gated Residual, 四分支残差上的逐元素读门"
 published: true
 tags: ["Gated-Residual", "Hyper-Connections", "mHC", "Qwen3.8"]
 excerpt: "Qwen3.8-Flash-Next 把残差加宽到 4 条分支, 读用逐元素 sigmoid 门, 写用每分支一个标量, 删掉分支混合矩阵. 25B-A3B 消融上平均分 54.66, 与 mHC dynamic 的 54.47 相当, 推理时每块少读一次整段残差状态."
 ---
-# Gated Residual: 四分支残差上的逐元素读门
+# Gated Residual, 四分支残差上的逐元素读门
 
 > 相关阅读: [01 HC 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [02 xHC](../02-xHC-Expanded-Hyper-Connections/02-xHC-Expanded-Hyper-Connections.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) · 整机 [Qwen3.8-Flash-Next](../../../../../model-library/03-模型家族/03-qwen/qwen3-8-flash-next/qwen3-8-flash-next-bi.md)
 
@@ -41,7 +41,7 @@ $$
 
 $n_r=4$ 时, 第 $i$ 条分支只收到第 $i, i+4, i+8,\dots$ 块的输出, 四条分支各自累积四分之一的层; 读权重 $h$ 让每块决定从哪几组历史里取. 每块多 $n_r$ 个参数, 没有矩阵乘, 计算可以忽略, 额外成本只是携带 $n_r$ 条分支的访存. 25B-A3B MoE 训练 400B token, 训练 loss 降约 0.01. 只加宽就有可观收益, 剩下的问题是在加宽的流上还需要加多少读写机制.
 
-### 1.3 HC 框架: 三个算子
+### 1.3 HC 框架, 三个算子
 
 HC 把式 (1)(2) 推广成三个可学算子 (报告式 (23)-(25)):
 
@@ -60,7 +60,7 @@ HC 用 $\phi=\tanh$, $\lambda_\star$ 初始化 0.01; mHC 改用 sigmoid, 并把 
 - 静态项取 $e_{\ell\bmod n_r}$, $\mathbf{1}$, $I$, 且 $W_\star=0$: 加宽网络的起点恰好等于 Pre-Norm 网络.
 - 全程 $\lambda_\star=0$: 算子保持静态, 加宽不增加计算, 回到第 1.2 节的简化 AltUp.
 
-### 1.4 消融: 表达力加在哪里
+### 1.4 消融, 表达力加在哪里
 
 报告从静态算子出发, 只在加了有回报的位置保留表达力. Table 5 给出这条路径的端点, 评测套件与流水线同报告 §2.1.1, 所有加宽变体 $n_r=4$; static 是式 (4) 取 $\lambda_\star=0$, dynamic 是数据依赖版.
 

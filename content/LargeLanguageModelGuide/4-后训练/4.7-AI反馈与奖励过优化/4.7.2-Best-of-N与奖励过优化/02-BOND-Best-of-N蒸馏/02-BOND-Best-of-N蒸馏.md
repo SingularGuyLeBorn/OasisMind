@@ -1,10 +1,10 @@
 ---
-title: "02 · BOND: Best-of-N 蒸馏"
+title: "02 · BOND, Best-of-N 蒸馏"
 published: true
 tags: ["BOND", "J-BOND", "Best-of-N", "Jeffreys", "RLHF", "蒸馏", "Gemma"]
 excerpt: "把 Best-of-N 采样的输出分布蒸馏进策略, 推理只采一条; 迭代 BOND 和 J-BOND 让 N 不必事先选定."
 ---
-# BOND: Best-of-N 蒸馏
+# BOND, Best-of-N 蒸馏
 
 材料是 Sessa 等的 *BOND: Aligning LLMs with Best-of-N Distillation* ([arXiv:2407.14622](https://arxiv.org/abs/2407.14622)). 问题是: Best-of-$N$ 采样效果好, 但每次推理都要生成 $N$ 条回答, 能否把它的输出分布蒸馏进策略本身, 推理时只采一条.
 
@@ -77,7 +77,7 @@ $$
 这个分布相对 $\pi_{\mathrm{ref}}$ 的 KL 是
 
 $$
-0.25\log\frac{0.25}{0.5}+0.39\log\frac{0.39}{0.3}+0.36\log\frac{0.36}{0.2}\approx-0.173+0.102+0.212=0.141\ \text{nat}.
+0.25\log\frac{0.25}{0.5}+0.39\log\frac{0.39}{0.3}+0.36\log\frac{0.36}{0.2}\approx-0.173+0.102+0.212=0.141\ \text{nat}
 $$
 
 连续公式在 $N=2$ 时给出 $\log2-\frac12\approx0.193$ nat. 离散情形会重复采到同一个回答, 重复时 BoN 等于没有挑选, 所以 KL 比连续上界小. 回答空间越大, 单条回答概率越低, $p_<$ 越接近 $p_\le$, 两者的差距越小. 语言模型的回答空间极大, 实际中通常按连续情形估计.
@@ -101,7 +101,7 @@ $$
 推导只需取对数. 由式 (4),
 
 $$
-\log\pi_{\mathrm{BoN}}(y)=\log\pi_{\mathrm{ref}}(y)+(N-1)\Bigl[\log p_\le(y)+\frac{1}{N-1}\log(B)\Bigr]=\log\pi_{\mathrm{ref}}(y)+\frac{r_{\mathrm{BOND}}(y)}{1/(N-1)}.
+\log\pi_{\mathrm{BoN}}(y)=\log\pi_{\mathrm{ref}}(y)+(N-1)\Bigl[\log p_\le(y)+\frac{1}{N-1}\log(B)\Bigr]=\log\pi_{\mathrm{ref}}(y)+\frac{r_{\mathrm{BOND}}(y)}{1/(N-1)}
 $$
 
 与式 (5) 对照, 指数里的奖励是 $r_{\mathrm{BOND}}$, 温度是 $1/(N-1)$. 式 (4) 本身已经归一化, 所以这里的配分函数等于 $1$, 后面求反向 KL 梯度时用得上.
@@ -159,7 +159,7 @@ $$
 证明的骨架是把第 1.3 节的对数式代进反向 KL:
 
 $$
-\mathrm{KL}(\pi\Vert\pi_{\mathrm{BoN}})=\mathbb{E}_{y\sim\pi}\Bigl[\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)}-(N-1)\, r_{\mathrm{BOND}}(y)\Bigr].
+\mathrm{KL}(\pi\Vert\pi_{\mathrm{BoN}})=\mathbb{E}_{y\sim\pi}\Bigl[\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)}-(N-1)\, r_{\mathrm{BOND}}(y)\Bigr]
 $$
 
 配分函数为 $1$, 没有额外常数. 对 $\pi$ 求梯度时用 $\mathbb{E}_\pi[\nabla\log\pi]=0$ 消掉 $\log\pi$ 自身求导带出的那一项, 剩下 $\mathbb{E}_\pi[\nabla\log\pi(y)(\log\frac{\pi}{\pi_{\mathrm{ref}}}-(N-1)r_{\mathrm{BOND}})]$, 提出 $-(N-1)$ 就是式 (10). $r_{\mathrm{BOND}}$ 依赖 $\pi_{\mathrm{ref}}$ 而不依赖 $\pi$, 求导时当常数. 反向 KL 倾向于集中到 $\pi_{\mathrm{BoN}}$ 的峰上 (mode-seeking). 实现时有三处简化: 用式 (7) 的估计代替真实分位数; 丢掉 (B) 项; 用 batch 内其他样本的平均回报作 baseline 降方差.
@@ -374,15 +374,15 @@ J-BOND 的采样量是每个 prompt 3 条, REINFORCE 对照是 2 条, 两者在�
 
 ### 失效模式与边界
 
-**过优化仍在. ** BOND 的目标是 BoN 分布, BoN 本身在 $N$ 很大时会过优化代理奖励. 迭代 BOND 让 $N$ 随训练增长, 等于把过优化风险推迟到训练后期, 停止时机要另外判断. 论文没有在金标奖励设定下检验这一点.
+**过优化仍在.**  BOND 的目标是 BoN 分布, BoN 本身在 $N$ 很大时会过优化代理奖励. 迭代 BOND 让 $N$ 随训练增长, 等于把过优化风险推迟到训练后期, 停止时机要另外判断. 论文没有在金标奖励设定下检验这一点.
 
-**二值奖励的偏差. ** 式 (12) 只在中位数和 $p_\le=1$ 处与 $\log p_\le$ 一致. 第 4.2 节的表格显示, 高分位数一侧惩罚偏轻, 策略区分「中等」和「好」回答的信号很弱, 这部分信号主要来自前向 SFT 项.
+**二值奖励的偏差.**  式 (12) 只在中位数和 $p_\le=1$ 处与 $\log p_\le$ 一致. 第 4.2 节的表格显示, 高分位数一侧惩罚偏轻, 策略区分「中等」和「好」回答的信号很弱, 这部分信号主要来自前向 SFT 项.
 
-**训练初期惩罚密集. ** 刚开始时 $\pi_t$ 与锚点相同, 策略样本的分位数近似服从 $[0,1]$ 上的均匀分布, 两条锚点都更好的概率是 $\mathbb{E}[(1-U)^2]=1/3$. 也就是说约三分之一的样本拿到 $-\log16$, 平均奖励约 $-0.92$. 剩下三分之二奖励都是 $0$, 它们之间的差别要靠前向项和 KL 项区分. 奖励模型给出相同分数时, 式 (12) 的严格小于把平局记为 $0$, 不受惩罚.
+**训练初期惩罚密集.**  刚开始时 $\pi_t$ 与锚点相同, 策略样本的分位数近似服从 $[0,1]$ 上的均匀分布, 两条锚点都更好的概率是 $\mathbb{E}[(1-U)^2]=1/3$. 也就是说约三分之一的样本拿到 $-\log16$, 平均奖励约 $-0.92$. 剩下三分之二奖励都是 $0$, 它们之间的差别要靠前向项和 KL 项区分. 奖励模型给出相同分数时, 式 (12) 的严格小于把平局记为 $0$, 不受惩罚.
 
-**$\eta$ 与 $\gamma$ 的权衡. ** $\eta$ 越大, 锚点越贴近当前策略, 奖励涨得快, KL 也走得快; $\gamma$ 越大, 前沿越好, 但奖励涨得慢. Figure 6 只在 2B 上扫了三个 $\eta$ 和四个 $\gamma$.
+**$\eta$ 与 $\gamma$ 的权衡.**  $\eta$ 越大, 锚点越贴近当前策略, 奖励涨得快, KL 也走得快; $\gamma$ 越大, 前沿越好, 但奖励涨得慢. Figure 6 只在 2B 上扫了三个 $\eta$ 和四个 $\gamma$.
 
-**复现信息不全. ** Gemma 实验的 prompt 集, 奖励模型规模和训练步数, 论文没有给出完整的超参表. Figure 7 是训练曲线, 没有附表格数值.
+**复现信息不全.**  Gemma 实验的 prompt 集, 奖励模型规模和训练步数, 论文没有给出完整的超参表. Figure 7 是训练曲线, 没有附表格数值.
 
 **参考文献**
 

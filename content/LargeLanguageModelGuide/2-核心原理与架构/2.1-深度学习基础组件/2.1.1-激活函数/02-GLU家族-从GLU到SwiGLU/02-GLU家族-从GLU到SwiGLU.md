@@ -1,10 +1,10 @@
 ---
-title: "02 · GLU 家族: 从 GLU 到 SwiGLU"
+title: "02 · GLU 家族, 从 GLU 到 SwiGLU"
 published: true
 tags: ["GLU", "Bilinear", "ReGLU", "GEGLU", "SwiGLU", "FFN", "T5", "Shazeer"]
 excerpt: "GLU 把 FFN 的第一层换成两个并列投影, 一路过激活当门, 一路保持线性, 逐坐标相乘. Shazeer 在 T5-base 上把门换成 ReLU, GELU, Swish, 内层宽度乘 2/3 保持参数量不变, 得到 ReGLU, GEGLU, SwiGLU, log-perplexity 比单路 FFN 低约 0.04. 本文推导门控为什么改变梯度路径和表达形式, 给出 Shazeer 的完整实验表, 以及参数配平和实现上的细节."
 ---
-# GLU 家族: 从 GLU 到 SwiGLU
+# GLU 家族, 从 GLU 到 SwiGLU
 
 现在主流的开源大模型, 从 Llama 到 Qwen3, DeepSeek-V3, Kimi K2, FFN 几乎都是 SwiGLU. 这个结构的论文只有四页, 作者在结论里说不解释它为什么有效. 本文回答四个问题:
 
@@ -19,7 +19,7 @@ excerpt: "GLU 把 FFN 的第一层换成两个并列投影, 一路过激活当�
 
 ## 从两矩阵 FFN 到 GLU
 
-### 起点: 两矩阵 FFN
+### 起点, 两矩阵 FFN
 
 Transformer 的 FFN 对每个位置的隐藏向量 $x$ (行向量) 做两次线性变换, 中间夹 ReLU. Shazeer (2020) 的式 (1):
 
@@ -175,7 +175,7 @@ $$
 
 ## 保参与 Shazeer 的实验
 
-### 内层宽度乘 $2/3$: 参数量与计算量
+### 内层宽度乘 $2/3$, 参数量与计算量
 
 式 (8) 的每个变体有三个矩阵 $W, V\in\mathbb{R}^{d\times d_{ff}'}$, $W_2\in\mathbb{R}^{d_{ff}'\times d}$. 要与两矩阵 FFN 的参数量相同:
 

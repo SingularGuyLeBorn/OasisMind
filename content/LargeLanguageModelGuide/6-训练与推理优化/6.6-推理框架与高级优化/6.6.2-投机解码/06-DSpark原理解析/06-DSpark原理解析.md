@@ -1,11 +1,11 @@
 ---
-title: "06 · DSpark:半自回归草稿与置信度调度"
+title: "06 · DSpark, 半自回归草稿与置信度调度"
 category: "推理加速"
 published: true
 excerpt: "用同一组 16 个待预测槽位解释 DSpark 的并行主干,Markov 修正,接受概率预测,STS 校准与硬件感知验证长度."
 tags: ["DSpark", "DeepSpec", "Speculative Decoding", "半自回归", "置信度调度"]
 ---
-# · DSpark: 半自回归草稿与置信度调度
+# · DSpark, 半自回归草稿与置信度调度
 
 DSpark 在 [DFlash](../04-DFlash原理解析/04-DFlash原理解析.md) 式并行草稿主干之后增加一条很短的顺序链: 重型 Transformer 一次算完整块, 轻量 Markov 或 RNN head 再用已选前驱 token 修正后续位置. 它同时训练置信度头, 估计每个草稿前缀通过目标验证的概率; 服务调度器根据这些概率和 GPU 的实测吞吐曲线, 为不同请求选择不同验证长度.
 
@@ -37,14 +37,14 @@ U6["但"] = 1.20
 $$
 \tilde c_6
 =\sigma\! \left(\frac{\operatorname{logit}(0.80)}{1.25}\right)
-\approx 0.752.
+\approx 0.752
 $$
 
 若前五个位置的校准值依次为 $0.94,0.91,0.88,0.84,0.80$, 前六个草稿全部通过验证的估计概率约为
 
 $$
 a_6=0.94\times0.91\times0.88\times0.84\times0.80\times0.752
-\approx0.38.
+\approx0.38
 $$
 
 调度器不会只看 x6 的单点置信度, 而是比较 $a_1,a_2,\ldots$ 带来的期望推进量与目标模型的实测 step-per-second 曲线. 低负载时, 增加验证 token 对步频影响较小, 可以保留更长前缀; 处于 CUDA Graph 容量台阶附近时, 多加入一个低存活率位置可能显著降低步频, 调度器会选择较短前缀. 这样,"我爱"的例子从并行 logits, Markov 选词, STS 校准一直连接到实际验证长度.
@@ -53,7 +53,7 @@ $$
 
 $$
 (a_1, \ldots, a_8)
-=(0.940, 0.855, 0.753, 0.632, 0.506, 0.380, 0.266, 0.173).
+=(0.940, 0.855, 0.753, 0.632, 0.506, 0.380, 0.266, 0.173)
 $$
 
 则 $\ell=4,6,8$ 时的期望推进量分别约为 $4.18,5.07,5.51$. 两种实测 SPS 形状会给出不同选择:
@@ -170,7 +170,7 @@ Sequential Temperature Scaling(STS)在独立校准集上从左到右拟合每个
 
 $$
 \tilde c_k
-=\sigma\! \left(\frac{\operatorname{logit}(c_k)}{T_k}\right).
+=\sigma\! \left(\frac{\operatorname{logit}(c_k)}{T_k}\right)
 $$
 
 处理第 $k$ 个位置时, 前面位置的温度保持固定, 并以累积概率的 Expected Calibration Error 为目标做一维搜索. 温度缩放保留同一位置内不同样本的置信排序, 同时让经验存活率与 $\prod_{i\le k}\tilde c_i$ 更接近.
