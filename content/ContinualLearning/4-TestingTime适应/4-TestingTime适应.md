@@ -42,13 +42,13 @@ Sun 等 (2020) 的 TTT 用一个 Y 形网络: 共享特征提取器 $\theta_e$ �
 源模型原本希望降低目标域上的监督风险
 
 $$
-R_t(\theta)=\mathbb E_{(x,y)\sim P_t}\big[\ell(f_\theta(x),y)\big].
+R_t(\theta)=\mathbb E_{(x,y)\sim P_t}\big[\ell(f_\theta(x),y)\big]
 $$
 
 部署时只能观察 $x\sim P_t(x)$, 标签 $y$ 被拿走, $R_t$ 也就无法直接求梯度. TTA 的核心做法是构造一个只依赖输入, 预测或训练阶段辅助结构的代理目标 $L_{tta}(x;\theta)$. 对当前测试批 $B_t$ 做一步更新可写成
 
 $$
-\theta_{t+1}=\Pi_{\mathcal C}\left(\theta_t-\eta\nabla_\theta L_{tta}(B_t;\theta_t)\right),
+\theta_{t+1}=\Pi_{\mathcal C}\left(\theta_t-\eta\nabla_\theta L_{tta}(B_t;\theta_t)\right)
 $$
 
 其中 $\mathcal C$ 表示允许更新的参数与状态边界. TENT 的 $\mathcal C$ 通常只含归一化层仿射参数, TTT 会更新共享特征提取器, MEMO 可以更新全部参数. 同一个代理损失放进不同的 $\mathcal C$, 适应能力和破坏范围都不同.
@@ -56,7 +56,7 @@ $$
 熵最小化采用
 
 $$
-L_{ent}(B_t;\theta)=-\frac{1}{|B_t|}\sum_{x\in B_t}\sum_{c=1}^{C}p_\theta(c\mid x)\log p_\theta(c\mid x).
+L_{ent}(B_t;\theta)=-\frac{1}{|B_t|}\sum_{x\in B_t}\sum_{c=1}^{C}p_\theta(c\mid x)\log p_\theta(c\mid x)
 $$
 
 它把预测推向低熵分布. 若决策边界已经大致正确, 目标域样本聚成簇并落在边界两侧, 推远边界附近的样本可能提高准确率; 若模型在偏移后自信地分错, 熵仍然很低, 更新会强化错误. 因而低熵只代表「确定」, 不等于「正确」. EATA 和 SAR 筛掉高熵样本, 缓解噪声梯度, 却无法自动纠正低熵错误.
@@ -66,7 +66,7 @@ $$
 自监督目标绕开模型自己的类别预测. 旋转预测, 对比学习和掩码重建从输入构造可验证目标, 更新共享表示后再服务主任务. 它能否帮助分类取决于两项梯度的关系. 在理想分析里, 若
 
 $$
-\left\langle\nabla_\theta L_{self},\nabla_\theta L_{main}\right\rangle>0,
+\left\langle\nabla_\theta L_{self},\nabla_\theta L_{main}\right\rangle>0
 $$
 
 沿自监督负梯度走一小步会降低主任务损失的一阶近似; 内积为负时, 适应反而伤害主任务. 训练阶段联合优化辅助头的目的, 就是让 TestingTime 可见的代理目标与真正任务形成可利用的耦合. 4.1 从这条桥接出发, 讨论为什么某些偏移上有效, 另一些偏移上失效.

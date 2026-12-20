@@ -42,14 +42,14 @@ $b=16$ 留下了两个缺口, 5.2 的两篇各补一个. 第一个是硬件: 每
 把序列状态统一写成 $s_t$, 当前 token 产生键 $k_t$, 值 $v_t$ 和查询 $q_t$. 一般的状态模型包含写入与读出:
 
 $$
-s_t=U_\psi(s_{t-1},k_t,v_t),\qquad y_t=R_\psi(s_t,q_t).
+s_t=U_\psi(s_{t-1},k_t,v_t),\qquad y_t=R_\psi(s_t,q_t)
 $$
 
 attention 把历史的键值对显式保留, 读出时让查询和全部键比较; SSM, RWKV 与线性注意力把历史递推进固定状态; TTT layer 则令 $s_t$ 本身是一组快速权重 $W_t$, 写入规则来自预测或重建误差:
 
 $$
 W_t=W_{t-1}-\eta_t\nabla_W\ell_t(W_{t-1};k_t,v_t),\qquad
-y_t=f_{W_t}(q_t).
+y_t=f_{W_t}(q_t)
 $$
 
 这里的「训练」是一个可微状态转移. 外循环决定 $k_t,v_t,q_t$ 怎样构造, 损失 $\ell_t$ 测什么, 学习率多大以及初始状态 $W_0$ 在哪里. 内循环在读取上下文时执行这些已经学好的规则. 状态虽然以权重形式存在, 角色更接近 RNN hidden state, 而非发布后永久修改的模型参数.
@@ -57,7 +57,7 @@ $$
 当 $f_W(k)=Wk$, 损失取平方误差 $\ell_t=\frac12\lVert Wk_t-v_t\rVert^2$, 梯度为 $(Wk_t-v_t)k_t^\top$, 更新展开为
 
 $$
-W_t=W_{t-1}(I-\eta_tk_tk_t^\top)+\eta_tv_tk_t^\top.
+W_t=W_{t-1}(I-\eta_tk_tk_t^\top)+\eta_tv_tk_t^\top
 $$
 
 第一项沿当前键方向擦除旧预测, 第二项写入新值, 这就是 delta rule. 线性注意力只有外积累加 $v_tk_t^\top$, 缺少由当前预测误差决定的擦除; Gated DeltaNet 与 RWKV 再加入数据依赖的衰减或门控; 更深的 TTT-MLP, Titans 记忆把 $W$ 从矩阵扩展成非线性模型. 5.1 与 5.3 正是沿这条更新式建立共同坐标.
