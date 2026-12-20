@@ -420,4 +420,45 @@
 
 ## 9. 维护
 
-新规则收拢到对应章节, 不在正文保留日期、修订原因、废弃条文或划线旧版. 变更过程交给 Git 历史和 `CHANGELOG.md`. 关联文件: `docs/development/model-library-writing-plan.md`(模型库专项), `docs/development/yihuo-cleanup-queue.txt`(疑惑清理队列), `docs/development/untranslated-scan.txt` + `scripts/scan-untranslated.py`(未翻译扫描), `docs/development/untranslated-fix-progress.txt`(补翻进度), `scripts/ai-tone-check.py`(禁忌表达扫描), `scripts/lieflat-detect.py`(语气候选扫描), [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone)(上游三层判读方法), `docs/zhihu-author-pull.md` + `docs/zhihu-cli-usage.md`(知乎检索与全文通道), `work/zhihu-wanli-articles/`(作者语料与图片, 不进入 Git), `work/zhihu-topic-references/`(主题研究材料与结构卡片, 不进入 Git).
+新规则收拢到对应章节, 不在正文保留日期、修订原因、废弃条文或划线旧版. 变更过程交给 Git 历史和 `CHANGELOG.md`.
+
+### 9.1 排版、公式与原型混淆的高频缺陷(五要素清单)
+
+下表合并记录本轮多库巡检中反复出现的五类真实缺陷, 新稿与批量清理均以此复核:
+
+1. **CommonMark 损坏加粗 (`**内部带首尾空格**`)**
+   - 反例: `**起点: 从 V3.1 接着训: ** 正文...` 或 `**Context Encoder **: 可训练`.
+   - 原因: CommonMark 规定闭合 `**` 前不能紧邻空白, 否则整段星号原样渲染成字面符号, 破坏扫读.
+   - 修改: 把空格移出 `**` 边界; 若移出后位于行尾则同时清理尾空格.
+   - 正例: `**起点** 是从 V3.1 接着训, ...` / `**Context Encoder**: 可训练`.
+   - 验证: 运行 `node scripts/content-check.mjs hygiene --garden=<库名>` 自动拦截.
+
+2. **字面控制字符损坏 LaTeX 转义 (`\t` + `heta`/`op`/`ext`, `\r` + `ight`) 及 `\right.` 误删**
+   - 反例: JSON/Python 字符串转义未双写导致 `\theta` 变成 TAB+`heta`、`\\top` 变成 TAB+`op`、`\\right]` 变成 CR+`ight]`; 或批量去公式末标点时把 `\right.` 的占位句点删成 `\right \tag{1}`.
+   - 原因: KaTeX 解析 `\right \tag{1}` 会抛 `Got function '\gdef' with no arguments as argument to '\right'`; TAB/CR 转义丢失会直接渲染出乱码字母.
+   - 修改: 恢复完整反斜杠命令; 清理 `$$` 末标点时正则必须带负向后顾 `(?<!\\right)(?<!\\left)`.
+   - 正例: `\theta`, `QK^{\top}`, `\left\{ ... \right. \tag{28}`.
+   - 验证: 运行 `hygiene` 检查 NUL 与字面 TAB LaTeX 命令, 并用渲染器校验 `katexErrors === 0`.
+
+3. **KaTeX 语法与 Markdown 块解析冲突**
+   - 反例: `\text{hidden_size}`(未转义下划线)、`\left{ ... \right.`(缺反斜杠花括号)、单行 `$$...\tag{1}$$`、`\begin{aligned}` 内含多个 `\tag`、数学模式内出现 `\$`、表格单元格内裸写 `|y_i|`、列表内开围栏带缩进而闭围栏顶格(`  $$` 配 `$$`).
+   - 原因: `remark-math` 会被缩进不对称的 `$$` 或错配 `$` (`$token_t$_{i+1}`) 提前/延后配对, 把整段正文吞进公式; GFM 表格会把公式内未转义 `|` 切分成列.
+   - 修改: `\text{hidden\_size}`, `\left\{`, 展示公式 `$$` 独立成行且对称无缩进, 多公式各自独立或用 `\begin{align}`, 货币符号写到数学模式外, 表格绝对值改 `\lvert y_{i}\rvert`.
+   - 正例: `$\mathbb{1}_{\lvert W_{ij}\rvert \geq \theta}$` 与独立成行的 `$$` 围栏.
+   - 验证: 用实际 `remark-math + rehype-katex` 管线渲染并断言 `katexErrors` 与 `rawMathMatches` 均为空, 同时抽查桌面/移动端截图.
+
+4. **把社区简化原型与正式论文架构混为一谈**
+   - 反例: 标题写 `LLM-JEPA`, 正文却介绍「无生成损失、掩码片段 + EMA 目标编码器」, 忽略正式论文 `arXiv:2509.14252` 保留 next-token 交叉熵且无 EMA / stop-grad.
+   - 原因: 读者会把教学原型的假设误套用到论文实验结论上, 造成后续跨库概念冲突.
+   - 修改: 在开篇与对比表中明确区分「正式论文设计」与「社区简化原型」, 并交叉链接到对应论文细读页.
+   - 正例: 见 `LargeLanguageModelGuide/10-综述与前沿论文/.../10.1.10-LLM-JEPA-从Token预测到嵌入预测.md` 顶部说明与对照表.
+   - 验证: 人工核对一手论文的损失函数、编码器共享方式、停止梯度与数据视图四要素.
+
+5. **图注与图片实际坐标/模块脱节**
+   - 反例: 图表实际画的是「思考 token 数随题目难度变化」, 图注却写进正文中另一处提到的「GPT-4o 711 token 对比」.
+   - 原因: 仅靠正文段落反推图注会引入图内并未出现的指标或模块名.
+   - 修改: 写图注前必须直接打开 PNG 查看标题、坐标轴、图例与框图文字, 图注只描述图内可见内容, 推导与跨表对比放到 `图 N 解析` 或正文.
+   - 正例: 见 `DeepSeek/1-模型技术报告/1.13-deepseek-r1/1.13-deepseek-r1.md` 的 Figure 5 与 Figure 18 图注.
+   - 验证: `python3 scripts/caption-check.py` 校验完整性 + 人工打开原图与渲染截图复核.
+
+关联文件: `docs/development/model-library-writing-plan.md`(模型库专项), `docs/development/yihuo-cleanup-queue.txt`(疑惑清理队列), `docs/development/untranslated-scan.txt` + `scripts/scan-untranslated.py`(未翻译扫描), `docs/development/untranslated-fix-progress.txt`(补翻进度), `scripts/ai-tone-check.py`(禁忌表达扫描), `scripts/lieflat-detect.py`(语气候选扫描), [lieflat-less-ai-tone](https://github.com/larashero3-dotcom/lieflat-less-ai-tone)(上游三层判读方法), `docs/zhihu-author-pull.md` + `docs/zhihu-cli-usage.md`(知乎检索与全文通道), `work/zhihu-wanli-articles/`(作者语料与图片, 不进入 Git), `work/zhihu-topic-references/`(主题研究材料与结构卡片, 不进入 Git).

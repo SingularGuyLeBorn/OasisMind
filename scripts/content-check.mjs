@@ -242,6 +242,52 @@ function checkTree() {
   return issues;
 }
 
+const LATEX_TAB_RE = /\t(?:heta|op|ext|au|imes|ag|ilde|o)\b/;
+
+function checkHygieneLines(raw) {
+  const findings = [];
+  if (raw.includes("\0")) findings.push("NUL_BYTE 含 NUL 空字节");
+  const lines = raw.split(/\r?\n/);
+  let inFence = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (LATEX_TAB_RE.test(line)) {
+      findings.push(`L${i + 1}  LATEX_TAB 疑似 LaTeX 转义被吞为字面 Tab`);
+    }
+    const stripped = line.replace(/`[^`\n]+`/g, "CODE");
+    if (stripped.includes("**")) {
+      const parts = stripped.split("**");
+      if (parts.length >= 3 && parts.length % 2 === 1) {
+        for (let k = 1; k < parts.length; k += 2) {
+          const inner = parts[k];
+          if (inner.trim() && inner !== inner.trim()) {
+            findings.push(`L${i + 1}  BROKEN_BOLD 加粗边界含空格: **${inner.slice(0, 30)}**`);
+          }
+        }
+      }
+    }
+  }
+  return findings;
+}
+
+function checkHygiene(mdFiles) {
+  const issues = [];
+  for (const f of mdFiles) {
+    const r = path.relative(CONTENT, f).replace(/\\/g, "/");
+    if (r.includes("/_ref/")) continue;
+    const raw = fs.readFileSync(f, "utf8");
+    for (const msg of checkHygieneLines(raw)) {
+      issues.push(`${rel(f)}:${msg}`);
+    }
+  }
+  return issues;
+}
+
 const CHECKS = {
   files: checkFiles,
   links: checkLinks,
@@ -249,6 +295,7 @@ const CHECKS = {
   markers: checkMarkers,
   structure: checkStructure,
   tree: checkTree,
+  hygiene: checkHygiene,
 };
 
 const DEFAULT_CHECKS = ["files", "links", "frontmatter", "markers", "structure"];
