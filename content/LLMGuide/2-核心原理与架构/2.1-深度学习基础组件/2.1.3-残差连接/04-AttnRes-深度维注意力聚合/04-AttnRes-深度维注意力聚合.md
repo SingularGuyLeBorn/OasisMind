@@ -1,16 +1,16 @@
 ---
-title: "04 · AttnRes: 把深度维的等权求和换成 softmax"
+title: "04 · AttnRes, 把深度维的等权求和换成 softmax"
 published: true
 tags: ["AttnRes", "Attention-Residuals", "PreNorm-dilution", "Block-AttnRes", "Kimi"]
 excerpt: "Attention Residuals 把 Pre-LN 残差里所有历史层输出的等权求和, 换成每层一个可学伪查询算出的深度维 softmax 加权. Block AttnRes 先在块内求和再做块间注意力, 把显存和通信从层数级降到块数级, Kimi Linear 48B 和 Kimi K3 都用了这一版."
 ---
-# AttnRes: 把深度维的等权求和换成 softmax
+# AttnRes, 把深度维的等权求和换成 softmax
 
 Kimi Team 的 [Attention Residuals](https://arxiv.org/abs/2603.15031) (AttnRes) 改的是残差连接. Pre-LN 残差展开后, 每一层的输入都是 embedding 加上此前所有层输出的等权和, 权重固定为 1, 不随层和输入变化. AttnRes 把这组固定权重换成 softmax 注意力权重: 每层用一个可学的 $d$ 维伪查询, 对此前各层的输出打分, 再按分数加权求和.
 
 本文先从残差展开看等权累加带来的问题, 再过一遍 Highway, mHC, DenseFormer 这些已有改法, 然后给出 Full AttnRes 和 Block AttnRes 的公式, 训练和推理里的工程处理, 实验数字, 最终用深度混合矩阵把这些方法放在一起比较, 并说明 Kimi K3 怎样使用它.
 
-## 问题与已有做法: 深度维上的等权累加
+## 问题与已有做法, 深度维上的等权累加
 
 ### 把残差展开
 
@@ -166,13 +166,13 @@ $$
 **AttnRes, $w_4=(2,0)$**: 先对键做 RMSNorm. $d=2$ 时 $\mathrm{RMS}(v)=\sqrt{(a^2+b^2)/2}$, 于是
 
 $$
-k_0=(1.414, 0), \qquad k_1=(0, 1.414), \qquad k_2=(0.849, 1.131).
+k_0=(1.414, 0), \qquad k_1=(0, 1.414), \qquad k_2=(0.849, 1.131)
 $$
 
 logits 为 $w_4^\top k_i=(2.828,\,0,\,1.697)$, 取指数得 $(16.92,\,1,\,5.46)$, 归一化得
 
 $$
-\alpha_{\cdot\to4}=(0.724, \, 0.043, \, 0.234), \qquad h_4=0.724\, v_0+0.043\, v_1+0.234\, v_2=(2.125, \, 1.911).
+\alpha_{\cdot\to4}=(0.724, \, 0.043, \, 0.234), \qquad h_4=0.724\, v_0+0.043\, v_1+0.234\, v_2=(2.125, \, 1.911)
 $$
 
 $v_0$ 拿到最大权重, $v_2$ 的范数虽大, 权重只有 0.234.
@@ -228,7 +228,7 @@ $$
 
 ## 工程实现
 
-### 训练: 流水线并行下的跨 stage 缓存
+### 训练, 流水线并行下的跨 stage 缓存
 
 标准残差在相邻流水线 stage 之间只传一份固定大小的隐状态. Block AttnRes 的每个 stage 都需要此前所有块表示, 如果每次交接都把累积的块表示全传一遍, 通信量会随流水线深度二次增长.
 
@@ -369,7 +369,7 @@ Figure 8 画出 16 头模型 (16 个注意力层, 16 个 MLP 层) 的深度注�
 
 ## 统一视角, 落地与边界
 
-### 深度混合矩阵: 把残差写成矩阵
+### 深度混合矩阵, 把残差写成矩阵
 
 上面这些残差变体都可以写成对更早层输出的加权聚合. 定义深度混合矩阵 $M\in\mathbb R^{L\times L}$, $M_{i\to l}$ 是第 $l$ 层分给第 $i$ 层输出的权重, $h_l=\sum_{i=0}^{l-1}M_{i\to l}\,v_i$. 各方法的区别在于权重怎样产生 (固定, 可学, 依赖输入), 以及 $M$ 是被限制在低秩, 还是可以稠密. 用 $M$ 的半可分秩 (semiseparable rank) 可以统一比较:
 

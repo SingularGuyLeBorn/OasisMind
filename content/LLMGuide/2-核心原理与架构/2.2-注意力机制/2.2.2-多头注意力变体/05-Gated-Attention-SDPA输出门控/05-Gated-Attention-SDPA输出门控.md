@@ -1,10 +1,10 @@
 ---
-title: "05 · Gated Attention: SDPA 输出上的逐头 sigmoid 门"
+title: "05 · Gated Attention, SDPA 输出上的逐头 sigmoid 门"
 published: true
 tags: ["Gated-Attention", "SDPA", "sigmoid", "attention-sink", "Qiu", "NeurIPS-2025"]
 excerpt: "Gated Attention 在每个注意力头的 SDPA 输出之后乘一个由当前 token 隐状态算出的 sigmoid 门. 这一步补上 Value 投影和输出投影之间缺的非线性, 让门值变得稀疏且随 query 变化, 并把首 token 的平均注意力占比从 46.7% 压到 4.8%."
 ---
-# Gated Attention: SDPA 输出上的逐头 sigmoid 门
+# Gated Attention, SDPA 输出上的逐头 sigmoid 门
 
 Qiu, Wang, Zheng, Huang 等人在 [Gated Attention for Large Language Models](https://arxiv.org/abs/2505.06708) (NeurIPS 2025 Oral) 里只改了注意力子层的一处: 每个头做完 Scaled Dot-Product Attention (SDPA) 得到输出 $Y$ 之后, 先乘一个 head-specific 的 sigmoid 门, 再拼头进输出投影 $W_O$. 他们在 15B 总参 / 2.54B 激活的 MoE 和 1.7B dense 模型上比较了 30 多种门控变体, 结论是这个位置效果最好, 额外参数和墙钟时间都很小.
 
@@ -69,7 +69,7 @@ $Y$ 是被门控的张量, $X$ 是这一层经过 pre-norm 的隐状态, $W_\the
 
 门的参数量取决于张量形状和粒度. 15A2B 基线有 $q=32$ 个 query 头, $k=4$ 个 KV 头, 头维 $d_k=128$. 对长度 $n$ 的输入, $G_1$ elementwise 门的分数形状是 $n\times q\times d_k$, 多出 201M 参数. $G_2$, $G_3$ 门在 KV 头上, 形状 $n\times k\times d_k$, 只多 25M. headwise 门每个头只出一个标量, $G_1$ headwise 的形状是 $n\times q$, 只多 1.6M. elementwise 和 headwise 在 PPL 上相差不大 (5.761 vs 5.792), 后者参数少两个数量级.
 
-## 为什么 G1 有效: 非线性, 稀疏, 没有 sink
+## 为什么 G1 有效, 非线性, 稀疏, 没有 sink
 
 ### 非线性
 
@@ -127,7 +127,7 @@ $$
 
 NS-sigmoid 那一行最直接: 非线性还在, 门却没法关掉一个头, PPL 增益只剩一半, sink 也基本回来了.
 
-### 一个手算例子: 「这个头这次不需要输出」
+### 一个手算例子, 「这个头这次不需要输出」
 
 下面用两维向量示意 softmax 头为什么会形成 sink, 以及 $G_1$ 怎么绕开它. 数值是为了演示构造的, 不是训练所得.
 
@@ -136,7 +136,7 @@ NS-sigmoid 那一行最直接: 非线性还在, 门却没法关掉一个头, PPL
 **没有门**: softmax 权重和必须为 1, 输出是 $v$ 的凸组合. 要让输出接近 0, 只能把权重集中到一个范数很小的 value 上. 取 $S_3=(0.98,0.01,0.01)$, 输出为
 
 $$
-0.98\, (0.1, 0)+0.01\, (2, 1)+0.01\, (-1, 3)=(0.108, \, 0.04).
+0.98\, (0.1, 0)+0.01\, (2, 1)+0.01\, (-1, 3)=(0.108, \, 0.04)
 $$
 
 模型要学会让某个 token 的 value 很小, 同时让许多 query 都把分数集中给它. 首 token 在因果注意力里能被所有位置看到, 最容易被选成这个 token. 这就是 sink.
@@ -217,7 +217,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 
 论文的解释是一个假设: 基线模型靠 sink 来调节注意力分数的分布, YaRN 改了 RoPE 之后, 这种分布在不重新训练的情况下难以适应. 加门的模型主要靠输入相关的门分数控制信息流, 对位置编码的改动更不敏感.
 
-### 放进整机: Qwen3-Next
+### 放进整机, Qwen3-Next
 
 Qwen3-Next-80B-A3B 的模型卡给出了布局: 48 层, 写成 `12 * (3 * (Gated DeltaNet -> MoE) -> 1 * (Gated Attention -> MoE))`. 每 4 层里 3 层是线性注意力 Gated DeltaNet, 1 层是带输出门的全注意力. Gated Attention 层有 16 个 Q 头, 2 个 KV 头, 头维 256, 其中 64 维做 RoPE.
 
@@ -246,7 +246,7 @@ Qwen3.5 系列 (如 Qwen3.5-397B-A17B) 的说明里写明沿用 Qwen3-Next 的 G
 
 **图 2 解析**: 四个框分在中间「NOT」的四角. 左上是 $G_1$, 对整个 SDPA 输出 $Y$ 逐元素乘门. 右上是 SwitchHead, NSA, MoSA 这类选择方法, 挑选头, 专家或 token 块参与计算, 不对全部 $Y$ 做调制. 左下是 Gated Residual, $n_r=4$ 条残差分支, 门在读残差的那一步, 去掉了分支混合矩阵 $H_{res}$. 右下是 AttnRes, 对此前各层的输出在深度维上加权, softmax 不沿 token 维做. 四者作用在不同的张量上, 可以同时出现在一个模型里.
 
-### Forgetting Transformer: 门加在 logits 上
+### Forgetting Transformer, 门加在 logits 上
 
 Lin 等人的 [Forgetting Transformer](https://arxiv.org/abs/2503.02130) (FoT) 给每个时间步算一个遗忘门 $f_t=\sigma(w_f^\top x_t+b_f)$, 再把累积的对数遗忘量加到 logits 上:
 
@@ -332,7 +332,7 @@ $$
 
 这两种方法和 $G_1$ 解决的是同一个问题, 方式是改归一化. $G_1$ 保留 softmax, 在输出上加门, 不需要改 attention kernel.
 
-### 稀疏选头: SwitchHead, NSA, MoSA
+### 稀疏选头, SwitchHead, NSA, MoSA
 
 [SwitchHead](https://arxiv.org/abs/2312.07987) 在每个头内部做 MoE: value 和输出投影各有几个专家, 由路由按 token 选. 设第 $i$ 个头有 $E$ 个 value 专家和输出专家, 输出写成
 

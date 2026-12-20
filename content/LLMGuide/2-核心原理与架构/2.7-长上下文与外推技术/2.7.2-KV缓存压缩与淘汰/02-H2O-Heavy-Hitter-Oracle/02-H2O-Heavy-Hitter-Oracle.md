@@ -1,12 +1,12 @@
 ---
-title: "02 · H2O: 按累计注意力驱逐 KV"
+title: "02 · H2O, 按累计注意力驱逐 KV"
 category: "LLM 指南"
 published: true
 tags: ["H2O", "Heavy-Hitter", "KV-Cache", "Eviction", "NeurIPS 2023"]
 excerpt: "H2O 给 KV cache 设一个固定预算, 每生成一个 token 最多驱逐一条 KV. 预算一半留给最近的 token, 一半留给累计注意力分数最高的 heavy hitter. 20% 预算下多数任务和完整 cache 持平, T4 上吞吐最高比 Accelerate 和 DeepSpeed 高 29 倍."
 ---
 
-# H2O: 按累计注意力驱逐 KV
+# H2O, 按累计注意力驱逐 KV
 
 ## 1. KV cache 的显存问题与已有做法
 
@@ -26,12 +26,12 @@ excerpt: "H2O 给 KV cache 设一个固定预算, 每生成一个 token 最多�
 
 论文讨论了几类相关工作:
 
-- **训练期的稀疏和近似注意力. ** Reformer 用局部敏感哈希把复杂度降到超线性, Performer 用正交随机特征近似注意力核, FlashAttention 降低注意力的显存. 论文指出, 这些方法解决的是长序列建模时注意力的平方显存, 仍然需要很大的 cache.
-- **减少 cache 的结构. ** Sparse Transformer, 低秩 Transformer, multi-query attention 能减少 cache, 但直接用到已经训练好的大模型上, 缺失率高, 精度下降 (论文 Figure 1).
-- **学习压缩. ** gisting token 能学习压缩文档的 KV, 但驱逐策略开销大, 难以在生成时部署. 另一项工作用可学习的机制在推理时决定需要哪些 token, 但需要额外微调.
-- **SpAtten. ** 同样用累计注意力分数选择重要 token, 但把分数在注意力头和层之间累加. H2O 让每个头, 每一层独立决定保留哪些 token (附录 C.9).
+- **训练期的稀疏和近似注意力.**  Reformer 用局部敏感哈希把复杂度降到超线性, Performer 用正交随机特征近似注意力核, FlashAttention 降低注意力的显存. 论文指出, 这些方法解决的是长序列建模时注意力的平方显存, 仍然需要很大的 cache.
+- **减少 cache 的结构.**  Sparse Transformer, 低秩 Transformer, multi-query attention 能减少 cache, 但直接用到已经训练好的大模型上, 缺失率高, 精度下降 (论文 Figure 1).
+- **学习压缩.**  gisting token 能学习压缩文档的 KV, 但驱逐策略开销大, 难以在生成时部署. 另一项工作用可学习的机制在推理时决定需要哪些 token, 但需要额外微调.
+- **SpAtten.**  同样用累计注意力分数选择重要 token, 但把分数在注意力头和层之间累加. H2O 让每个头, 每一层独立决定保留哪些 token (附录 C.9).
 
-- **传统 cache 策略. ** 论文在相关工作里提到 LRU (最近最少使用) 和 LFU (最不经常使用), 它们分别按访问的时近性和频率决定驱逐. 对照来看, H2O 的两部分预算正好对应这两种思路: 最近窗口按时近性保留, $\mathsf{H_2}$ 按累计注意力保留, 累计注意力可以看作带权重的访问频率.
+- **传统 cache 策略.**  论文在相关工作里提到 LRU (最近最少使用) 和 LFU (最不经常使用), 它们分别按访问的时近性和频率决定驱逐. 对照来看, H2O 的两部分预算正好对应这两种思路: 最近窗口按时近性保留, $\mathsf{H_2}$ 按累计注意力保留, 累计注意力可以看作带权重的访问频率.
 
 论文关注的是生成阶段. 推理分两个阶段: prompt 阶段用输入序列生成 KV cache, 和训练时的前向类似; 生成阶段逐个生成新 token, 读取并更新 KV cache. H2O 优化的是后者.
 
@@ -61,7 +61,7 @@ excerpt: "H2O 给 KV cache 设一个固定预算, 每生成一个 token 最多�
 上面的 $\mathsf{H_2}$ 是用整个序列的注意力 (包括未来 token 的) 统计出来的, 部署时拿不到未来的 token. 记 $A_{tj}$ 为位置 $t$ 对位置 $j$ 的注意力, 理想的全局分数是
 
 $$
-S_j^{\mathrm{global}}=\sum_{t>j}A_{tj}, \tag{1}
+S_j^{\mathrm{global}}=\sum_{t>j}A_{tj} \tag{1}
 $$
 
 求和要用到还没生成的位置. 论文发现, 每一步只用已经出现过的 query 累加分数 (局部统计) 效果和全局统计一样好 (Figure 2(d), 20% 预算). 这一点使 H2O 可以部署.
@@ -73,13 +73,13 @@ $$
 设 $Q,K\in\mathbb{R}^{n\times d}$, $Q_{i,*}$ 是第 $i$ 行, 预算为 $k$. 记 $S_i\subset[n]$ 为预测第 $i$ 个 token 时 cache 里的 token 集合. 驱逐策略 $g:S_{i-1}\to S_i$ 满足两个约束 (Definition 2.1):
 
 $$
-|S_i|=k, \qquad |S_i\setminus S_{i-1}|\le1. \tag{2}
+|S_i|=k, \qquad |S_i\setminus S_{i-1}|\le1 \tag{2}
 $$
 
 第一个约束是 cache 大小不随时间变化, 第二个是每步最多换出一条 KV. 生成第 $i$ 个 token 时能拿到的信息是 cache 内 token 上的归一化注意力 (Definition 2.2):
 
 $$
-o_i=D_i^{-1}\cdot\exp\bigl(Q_{i, *}K_{S_i, *}^\top\bigr), \qquad D_i=\bigl(\exp(Q_{i, *}K_{S_i, *}^\top)-\mathbf{1}_{[i]\setminus S_i}\bigr)\cdot\mathbf{1}_i. \tag{3}
+o_i=D_i^{-1}\cdot\exp\bigl(Q_{i, *}K_{S_i, *}^\top\bigr), \qquad D_i=\bigl(\exp(Q_{i, *}K_{S_i, *}^\top)-\mathbf{1}_{[i]\setminus S_i}\bigr)\cdot\mathbf{1}_i \tag{3}
 $$
 
 $o_i$ 是长 $i$ 的向量, 被驱逐的位置置零, 计算归一化分母 $D_i$ 时要把它们扣掉. 式里减去 $\mathbf{1}_{[i]\setminus S_i}$ 的写法是这个意思: 对不在 cache 里的位置, 先按 $\exp(\cdot)$ 记为 1 再减掉, 不计入分母.
@@ -89,7 +89,7 @@ $o_i$ 是长 $i$ 的向量, 被驱逐的位置置零, 计算归一化分母 $D_i
 H2O 的驱逐策略 (Definition 4.3) 在满足式 (2) 的前提下, 先把当前 token $i$ 加进来, 再从 $k+1$ 个候选中去掉一个:
 
 $$
-u=\arg\max_{v\in S_{i-1}\cup\{i\}}F_{\mathrm{score}}\bigl((S_{i-1}\cup\{i\})\setminus\{v\}\bigr), \qquad S_i=(S_{i-1}\cup\{i\})\setminus\{u\}. \tag{4}
+u=\arg\max_{v\in S_{i-1}\cup\{i\}}F_{\mathrm{score}}\bigl((S_{i-1}\cup\{i\})\setminus\{v\}\bigr), \qquad S_i=(S_{i-1}\cup\{i\})\setminus\{u\} \tag{4}
 $$
 
 $F_{\mathrm{score}}$ 取集合上注意力分数之和, $F_{\mathrm{score}}(T)=\sum_{s\in T}o_s$. 去掉 $v$ 后剩余和最大, 等价于去掉分数最小的那一个. 所以每步的操作就是: 加入新 token, 驱逐分数最低的 token. 新 token 本身也在候选里, 理论上可能刚进来就被驱逐. 前 $k$ 步 cache 没满, 只加不删.
@@ -115,13 +115,13 @@ token 1 的分数远高于其他 token, 只要它以后还持续收到注意力,
 论文把驱逐过程写成动态子模最大化问题 (Definition 4.1): 对任意已固定的集合 $Z$, 假设 $f(\cdot)=F(Z,\cdot)$ 是子模函数, 即边际收益递减:
 
 $$
-f(X\cup\{x\})-f(X)\ge f(Y\cup\{x\})-f(Y), \qquad Z\subset X\subset Y, \ x\notin Y. \tag{5}
+f(X\cup\{x\})-f(X)\ge f(Y\cup\{x\})-f(Y), \qquad Z\subset X\subset Y, \ x\notin Y \tag{5}
 $$
 
 $X$ 是 cache 里已有的词, $Y$ 是任意超集, $x$ 是新加入或被删除的词. 在这个假设下, Theorem 4.4 (非正式) 给出: 每个 token 按 top-$k$ 贪心计算注意力分数时, 得到的集合 $\widetilde S_i$ 满足
 
 $$
-f(\widetilde S_i)\ge(1-\alpha)(1-1/e)\max_{|S|=k}f(S)-\beta, \tag{6}
+f(\widetilde S_i)\ge(1-\alpha)(1-1/e)\max_{|S|=k}f(S)-\beta \tag{6}
 $$
 
 $\alpha,\beta>0$ 是参数. $(1-1/e)\approx0.632$ 是经典结果: 单调子模函数在基数约束下, 贪心算法的解至少达到最优值的 $1-1/e$. 式 (6) 在此基础上多了两项损失: $(1-\alpha)$ 来自每步只能换一个元素, 不能从头重选; $\beta$ 是加性误差. 论文说明这个定理用来解释为什么贪心算法能给出好解; 注意力是否满足子模性是一个假设, 论文没有验证.
@@ -167,9 +167,9 @@ Table 1 (论文未注明模型, 5-shot):
 
 H2O 的 COPA 是 85.00, 比完整 cache 的 81.00 还高 4 分; COPA 题目不多, 4 分的差距可能部分来自随机波动, 论文没有报告多次运行的方差. 0-shot 和 1-shot 的完整 cache 都低于 H2O, 说明在相近的 KV 长度下, 保留 5 个示例中被注意得多的部分, 比完整保留一两个示例更有用.
 
-**$\mathsf{H_2}$ 也能帮其他稀疏模式. ** Sparse Transformer 的 strided 模式让每个位置看最近一段加上固定步长间隔的位置, fixed 模式把序列分成固定块, 看块内和各块末尾的汇总位置; 两者保留哪些位置都和内容无关. Table 2 在 OPT-30B, 20% 预算下, 给 Local 和两种 Sparse Transformer 模式各加上 $\mathsf{H_2}$. 不加时 COPA 只有 48 到 61, 加上后回到 76 到 84 (完整 cache 85). strided 模式加 $\mathsf{H_2}$ 后, PiQA 从 56.20 到 78.24, Winogrande 从 47.59 到 69.61.
+**$\mathsf{H_2}$ 也能帮其他稀疏模式.**  Sparse Transformer 的 strided 模式让每个位置看最近一段加上固定步长间隔的位置, fixed 模式把序列分成固定块, 看块内和各块末尾的汇总位置; 两者保留哪些位置都和内容无关. Table 2 在 OPT-30B, 20% 预算下, 给 Local 和两种 Sparse Transformer 模式各加上 $\mathsf{H_2}$. 不加时 COPA 只有 48 到 61, 加上后回到 76 到 84 (完整 cache 85). strided 模式加 $\mathsf{H_2}$ 后, PiQA 从 56.20 到 78.24, Winogrande 从 47.59 到 69.61.
 
-**两部分缺一不可. ** Table 9 分别只留 $\mathsf{H_2}$, 只留最近 token, 以及两者都留:
+**两部分缺一不可.**  Table 9 分别只留 $\mathsf{H_2}$, 只留最近 token, 以及两者都留:
 
 | 任务 | 模型 | 完整 | 只留最近 | 只留 $\mathsf{H_2}$ | 两者都留 |
 |---|---|---|---|---|---|
@@ -233,19 +233,19 @@ H2O 和 StreamingLLM 都保留最近的 token, 区别在另一部分: StreamingL
 
 ### 5.2 边界
 
-**驱逐不可逆. ** 被驱逐的 KV 后面再也读不到 (论文 Figure 3 的说明). 生成到后半段才需要前半段某处细节的任务, 风险最大. H2O 依赖的假设是「过去被注意得多的 token, 以后还会被注意」, 这在论文的任务上成立, 但没有保证.
+**驱逐不可逆.**  被驱逐的 KV 后面再也读不到 (论文 Figure 3 的说明). 生成到后半段才需要前半段某处细节的任务, 风险最大. H2O 依赖的假设是「过去被注意得多的 token, 以后还会被注意」, 这在论文的任务上成立, 但没有保证.
 
-**需要拿到注意力权重. ** 每步要知道每个缓存 token 得到的注意力分数才能累加. 按算法推算, 这和不输出完整注意力矩阵的融合 kernel (如 FlashAttention) 不直接兼容, 需要额外输出或重算分数. 论文的实现基于 FlexGen, 没有讨论这个问题.
+**需要拿到注意力权重.**  每步要知道每个缓存 token 得到的注意力分数才能累加. 按算法推算, 这和不输出完整注意力矩阵的融合 kernel (如 FlashAttention) 不直接兼容, 需要额外输出或重算分数. 论文的实现基于 FlexGen, 没有讨论这个问题.
 
-**prompt 阶段不加速. ** 论文只优化生成阶段. prompt 阶段仍算完整注意力, 而且要在这一阶段统计分数, 决定哪些 prompt KV 留下. NSA 论文据此把 H2O 归为只在一个阶段稀疏的方法.
+**prompt 阶段不加速.**  论文只优化生成阶段. prompt 阶段仍算完整注意力, 而且要在这一阶段统计分数, 决定哪些 prompt KV 留下. NSA 论文据此把 H2O 归为只在一个阶段稀疏的方法.
 
-**任务长度有限. ** 精度实验多为 5-shot 分类和摘要, 序列在 OPT 的 2K 窗口以内. 长于 2K 的 A100 实验只报告速度.
+**任务长度有限.**  精度实验多为 5-shot 分类和摘要, 序列在 OPT 的 2K 窗口以内. 长于 2K 的 A100 实验只报告速度.
 
-**预算分配是固定的. ** 两部分各占一半, 所有层, 所有头都用同样的预算. 按层或按头分配不同预算的做法见 [PyramidKV](../04-PyramidKV-层间漏斗/04-PyramidKV-层间漏斗.md) 和 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md).
+**预算分配是固定的.**  两部分各占一半, 所有层, 所有头都用同样的预算. 按层或按头分配不同预算的做法见 [PyramidKV](../04-PyramidKV-层间漏斗/04-PyramidKV-层间漏斗.md) 和 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md).
 
-**理论依赖未验证的假设. ** 式 (6) 的保证建立在注意力满足子模性的假设上, 论文没有验证这个假设在实际模型中是否成立.
+**理论依赖未验证的假设.**  式 (6) 的保证建立在注意力满足子模性的假设上, 论文没有验证这个假设在实际模型中是否成立.
 
-**对位置编码的影响没有讨论. ** 驱逐后 cache 里的 token 在原文中不连续. 对 OPT 这样的绝对位置编码, 位置在写入 KV 前就加好了, 不受影响; 对 RoPE 模型, 是按原文位置还是重新编号, 论文没有说明.
+**对位置编码的影响没有讨论.**  驱逐后 cache 里的 token 在原文中不连续. 对 OPT 这样的绝对位置编码, 位置在写入 KV 前就加好了, 不受影响; 对 RoPE 模型, 是按原文位置还是重新编号, 论文没有说明.
 
 **参考文献**
 

@@ -1,21 +1,21 @@
 ---
-title: "01 · PagedAttention 与 vLLM:分块管理 KV Cache"
+title: "01 · PagedAttention 与 vLLM, 分块管理 KV Cache"
 published: true
 tags: ["PagedAttention", "vLLM", "KV Cache", "推理优化", "内存管理", "Continuous Batching"]
 excerpt: "自回归推理要为每个请求保存全部历史 token 的 K 和 V.连续预分配让现有系统中只有 20.4% 到 38.2% 的 KV 显存存的是真实 token 状态.PagedAttention 把 KV Cache 切成固定大小的块,用块表映射逻辑位置和物理位置,浪费只剩每个序列最终一块的空位."
 ---
-# 01 · PagedAttention 与 vLLM: 分块管理 KV Cache
+# 01 · PagedAttention 与 vLLM, 分块管理 KV Cache
 
 > 相关:[03 FlashAttention](../../../2.3-注意力的高效实现/2.3.3-FlashAttention-IO感知分块/2.3.3-FlashAttention-IO感知分块.md) · [05 Attention 实现路径对比](../../../2.3-注意力的高效实现/2.3.5-Attention实现路径对比/2.3.5-Attention实现路径对比.md) · [6.4.1 PagedAttention 原理](../../../../../LargeLanguageModelGuide/6-训练与推理优化/6.4-KV缓存与内存优化/6.4.1-PagedAttention原理/6.4.1-PagedAttention原理.md)
 
-## 1. 问题: KV Cache 的体积和浪费
+## 1. 问题, KV Cache 的体积和浪费
 
 ### 1.1 KV Cache 有多大
 
 解码第 $t$ 个 token 时, 模型只计算当前 token 的 $q_t,k_t,v_t$, 注意力要用到全部历史的 K 和 V:
 
 $$
-o_t=\operatorname{softmax}\! \left(\frac{q_tK_{1: t}^\top}{\sqrt{d_{head}}}\right)V_{1: t}. \tag{1}
+o_t=\operatorname{softmax}\! \left(\frac{q_tK_{1: t}^\top}{\sqrt{d_{head}}}\right)V_{1: t} \tag{1}
 $$
 
 历史 token 的 K 和 V 在后续步骤中不变, 所以缓存起来复用, 这就是 KV Cache. 不缓存时每一步都要对整个前缀重新做投影; 缓存之后每一步只做当前 token 的投影和一次注意力, 代价是显存随序列长度线性增长.
@@ -23,13 +23,13 @@ $$
 设层数 $N_{layer}$, KV 头数 $N_{kv}$, 头维度 $D_{head}$, 每个元素 $P$ 字节. 一个 token 的 KV 大小为
 
 $$
-M_{token}=2\, N_{layer}\, N_{kv}\, D_{head}\, P, \tag{2}
+M_{token}=2\, N_{layer}\, N_{kv}\, D_{head}\, P \tag{2}
 $$
 
 系数 2 对应 K 和 V. batch 中 $B$ 个请求都按最大长度 $S_{max}$ 计算时, 总量为
 
 $$
-M_{KV}=B\, S_{max}\, M_{token}. \tag{3}
+M_{KV}=B\, S_{max}\, M_{token} \tag{3}
 $$
 
 论文给出的例子是 OPT-13B: 隐藏维度 5120, 40 层, FP16, 单个 token 的 KV 为 $2\times5120\times40\times2=819{,}200$ 字节, 约 800KB. 请求长度到 2048 时, 一个请求就要约 1.6GB. 在 A100 40GB 上服务 13B 模型时, 约 65% 的显存放权重, 约 30% 留给 KV Cache.
@@ -37,13 +37,13 @@ $$
 再看一个使用 GQA 的模型. Llama-3-70B 有 80 层, 8 个 KV 头, 头维度 128. FP16 下每个 token 的 KV 为
 
 $$
-M_{token}=2\times80\times8\times128\times2=327{, }680\ \text{字节}=320\ \text{KiB}. \tag{4}
+M_{token}=2\times80\times8\times128\times2=327{, }680\ \text{字节}=320\ \text{KiB} \tag{4}
 $$
 
 取 $B=64$,$S_{max}=4096$:
 
 $$
-M_{KV}=64\times4096\times327{, }680=85{, }899{, }345{, }920\ \text{字节}=80\ \text{GiB}. \tag{5}
+M_{KV}=64\times4096\times327{, }680=85{, }899{, }345{, }920\ \text{字节}=80\ \text{GiB} \tag{5}
 $$
 
 如果 K 和 V 也用 64 个头(即不用 GQA), 体积乘 8, 为 640 GiB.70B 的 FP16 权重约 140GB, 8 张 80GB 的卡放完权重还剩约 500GB, 能放下 80 GiB 的 KV, 放不下 640 GiB. 这些数字是按最大长度预留时的需要量, 实际请求的长度参差不齐, 预留的大部分并没有被用到.
@@ -59,13 +59,13 @@ $$
 记第 $i$ 个请求分配了 $A_i$, 实际用了 $U_i$, 内部碎片率为
 
 $$
-\eta_{int}=\frac{\sum_i(A_i-U_i)}{\sum_iA_i}=1-\frac{\sum_iU_i}{\sum_iA_i}. \tag{6}
+\eta_{int}=\frac{\sum_i(A_i-U_i)}{\sum_iA_i}=1-\frac{\sum_iU_i}{\sum_iA_i} \tag{6}
 $$
 
 若所有请求都按 $S_{max}$ 分配,$A_i$ 为常数,
 
 $$
-\eta_{int}^{(static)}=1-\frac{\bar s}{S_{max}}, \tag{7}
+\eta_{int}^{(static)}=1-\frac{\bar s}{S_{max}} \tag{7}
 $$
 
 其中 $\bar s$ 是平均实际长度. 平均长度为 $S_{max}$ 的 30% 时, 内部碎片率就是 70%.
@@ -73,7 +73,7 @@ $$
 外部碎片的一种度量是最大连续空闲块占总空闲量的比例. 设空闲区大小为 $f_1,\dots,f_m$:
 
 $$
-\eta_{ext}=1-\frac{\max_jf_j}{\sum_jf_j}. \tag{8}
+\eta_{ext}=1-\frac{\max_jf_j}{\sum_jf_j} \tag{8}
 $$
 
 $\eta_{ext}$ 接近 1 时, 空闲显存总量可能不少, 但切成了很多小段, 装不下一个新请求.
@@ -98,7 +98,7 @@ $\eta_{ext}$ 接近 1 时, 空闲显存总量可能不少, 但切成了很多小
 
 ## 2. 分页, 共享与调度
 
-### 2.1 分页: 逻辑块和物理块
+### 2.1 分页, 逻辑块和物理块
 
 PagedAttention 借用操作系统的分页机制. 显存中的 KV 空间在启动时划分成大小相同的**物理块**, 每块存放固定数量 $K$ 个 token 的 K 和 V(vLLM 默认 $K=16$). 每个序列看到的是一串连续编号的**逻辑块**, **块表**记录每个逻辑块对应哪个物理块, 以及这个块已经填了多少个位置.
 
@@ -108,7 +108,7 @@ PagedAttention 借用操作系统的分页机制. 显存中的 KV 空间在启�
 
 $$
 A_{ij}=\frac{\exp\! \left(q_i^\top K_j/\sqrt d\right)}{\sum_{t=1}^{\lceil i/K\rceil}\exp\! \left(q_i^\top K_t\mathbf 1/\sqrt d\right)}, \qquad
-o_i=\sum_{j=1}^{\lceil i/K\rceil}V_jA_{ij}^\top, \tag{9}
+o_i=\sum_{j=1}^{\lceil i/K\rceil}V_jA_{ij}^\top \tag{9}
 $$
 
 $A_{ij}$ 是第 $i$ 个 query 对第 $j$ 块的注意力分数行向量. kernel 根据块表找到每个 $K_j,V_j$ 所在的物理块, 分别读取和计算.
@@ -128,25 +128,25 @@ $$
 个块, 浪费的位置数为
 
 $$
-w_i=n_iK-s_i, \qquad 0\le w_i<K. \tag{11}
+w_i=n_iK-s_i, \qquad 0\le w_i<K \tag{11}
 $$
 
 也就是说, 每个序列的浪费小于一块.$N$ 个序列的内部碎片率为
 
 $$
-\eta_{int}^{(paged)}=1-\frac{\sum_is_i}{K\sum_i\lceil s_i/K\rceil}. \tag{12}
+\eta_{int}^{(paged)}=1-\frac{\sum_is_i}{K\sum_i\lceil s_i/K\rceil} \tag{12}
 $$
 
 用 $\lceil x\rceil\le x+1$:
 
 $$
-\sum_i\left\lceil\frac{s_i}{K}\right\rceil\le\frac{1}{K}\sum_is_i+N, \tag{13}
+\sum_i\left\lceil\frac{s_i}{K}\right\rceil\le\frac{1}{K}\sum_is_i+N \tag{13}
 $$
 
 代入式 (12) 得到
 
 $$
-\eta_{int}^{(paged)}\le1-\frac{\sum_is_i}{\sum_is_i+NK}=\frac{K}{\bar s+K}. \tag{14}
+\eta_{int}^{(paged)}\le1-\frac{\sum_is_i}{\sum_is_i+NK}=\frac{K}{\bar s+K} \tag{14}
 $$
 
 $\bar s\gg K$ 时上界约为 $K/\bar s$.$\bar s=1000$,$K=16$ 时不超过 1.6%; 请求很短, 比如 $\bar s=50$ 时, 上界为 $16/66\approx24.2\%$. 对比式 (7): 同样平均长度占 $S_{max}$ 的 30% 时, 静态分配是 70%.
@@ -154,7 +154,7 @@ $\bar s\gg K$ 时上界约为 $K/\bar s$.$\bar s=1000$,$K=16$ 时不超过 1.6%;
 外部碎片在分页下不存在. 所有物理块大小相同, 一个序列需要 $m$ 个新块时, 只要空闲块数 $F$ 满足
 
 $$
-F\ge m, \tag{15}
+F\ge m \tag{15}
 $$
 
 分配就一定成功, 不要求这些块相邻. 连续分配要求存在一段足够长的连续空闲区, 条件更强.
@@ -180,7 +180,7 @@ $$
 前缀共享的显存收益可以这样估计. 设前缀长度 $L_{prefix}$, 序列数 $N_{seq}$, 第 $i$ 个序列总长度 $L_i$:
 
 $$
-\text{Savings}=1-\frac{L_{prefix}+\sum_i(L_i-L_{prefix})}{N_{seq}L_{prefix}+\sum_i(L_i-L_{prefix})}. \tag{16}
+\text{Savings}=1-\frac{L_{prefix}+\sum_i(L_i-L_{prefix})}{N_{seq}L_{prefix}+\sum_i(L_i-L_{prefix})} \tag{16}
 $$
 
 前缀远长于各自的独有部分时, 节省比例接近 $1-1/N_{seq}$.
@@ -189,7 +189,7 @@ $$
 
 在代码层面, 上面这些解码方式都由三个操作组合:`fork` 从已有序列创建一个共享块的新序列,`append` 给序列追加一个 token,`free` 删除序列并释放块. 并行采样, beam search 和前缀共享都由这三个操作表达.
 
-### 2.4 调度: 抢占, 换出和重算
+### 2.4 调度, 抢占, 换出和重算
 
 请求数增多, KV 块用完时, 需要决定先服务谁, 以及怎么腾出空间. 论文的调度规则是:
 
@@ -228,7 +228,7 @@ $$
 总浪费为
 
 $$
-\text{Frag}_{int}=6+14+12=32\ \text{token}. \tag{17}
+\text{Frag}_{int}=6+14+12=32\ \text{token} \tag{17}
 $$
 
 分配了 12 块, 容量 192 个位置, 实际使用 160, 碎片率 $32/192\approx16.7\%$. 如果每个请求按 $S_{max}=128$ 连续预分配, 容量 384, 浪费 224, 碎片率 $224/384\approx58.3\%$.
@@ -404,21 +404,21 @@ if __name__ == "__main__":
 
 ### 4.2 边界
 
-**注意力 kernel 变慢. ** 间接寻址和变长处理的代价是注意力 kernel 本身慢 20% 到 26%. 收益来自 batch 变大. 如果 batch 本来就受计算或别的因素限制, 比如单请求低延迟场景, 分页带来的收益会小很多.
+**注意力 kernel 变慢.**  间接寻址和变长处理的代价是注意力 kernel 本身慢 20% 到 26%. 收益来自 batch 变大. 如果 batch 本来就受计算或别的因素限制, 比如单请求低延迟场景, 分页带来的收益会小很多.
 
-**只减少浪费, 不减少体积. ** 式 (2) 给出的每 token KV 大小不变. 长上下文下 KV 的总量仍随长度线性增长, 这需要靠 GQA, MLA, KV 量化或稀疏化来降低. 分页与这些方法可以同时使用.
+**只减少浪费, 不减少体积.**  式 (2) 给出的每 token KV 大小不变. 长上下文下 KV 的总量仍随长度线性增长, 这需要靠 GQA, MLA, KV 量化或稀疏化来降低. 分页与这些方法可以同时使用.
 
-**块表本身的开销. ** 块表条目数为 $\lceil s/K\rceil$.$K=16$,$s=1{,}000{,}000$ 时为 62, 500 条, 每条按 4 字节计约 250KB, 对显存不算大, 但 kernel 每读一块都要先查表, 这次间接访问是第 4.1 节 kernel 开销的来源之一.
+**块表本身的开销.**  块表条目数为 $\lceil s/K\rceil$.$K=16$,$s=1{,}000{,}000$ 时为 62, 500 条, 每条按 4 字节计约 250KB, 对显存不算大, 但 kernel 每读一块都要先查表, 这次间接访问是第 4.1 节 kernel 开销的来源之一.
 
-**固定块大小的假设. ** 分页要求所有 token 的 KV 大小相同. 不同层的 KV 形状不同, 或者一个模型里混合了 KV 体积不同的注意力层时, 同一个块池需要额外的设计.
+**固定块大小的假设.**  分页要求所有 token 的 KV 大小相同. 不同层的 KV 形状不同, 或者一个模型里混合了 KV 体积不同的注意力层时, 同一个块池需要额外的设计.
 
-**换出受 PCIe 带宽限制. ** 换出和换回走 PCIe, 速度远低于 HBM. 块小时 swap 的开销尤其大, 重算往往更好.
+**换出受 PCIe 带宽限制.**  换出和换回走 PCIe, 速度远低于 HBM. 块小时 swap 的开销尤其大, 重算往往更好.
 
-**前缀共享的粒度. ** 共享以块为单位. 前缀长度不是块大小的整数倍时, 最终一个不满的块在第一次写入时要复制. 前缀短于一块时, 可共享的部分有限. 识别哪些请求有相同前缀, 需要另外的机制, 论文中的共享前缀场景是由服务方事先指定的.
+**前缀共享的粒度.**  共享以块为单位. 前缀长度不是块大小的整数倍时, 最终一个不满的块在第一次写入时要复制. 前缀短于一块时, 可共享的部分有限. 识别哪些请求有相同前缀, 需要另外的机制, 论文中的共享前缀场景是由服务方事先指定的.
 
-**适用的负载. ** 论文在讨论部分指出, 分页之所以对 LLM 推理有效, 是因为输出长度事先未知, 需要动态分配, 而且性能受显存容量限制. 训练时张量形状大多是静态的, 可以提前规划内存; 非 LLM 的模型推理常常受计算限制, 提高内存利用率不一定换来性能. 在这些场景里, 间接寻址和不连续的块反而可能拖慢速度.
+**适用的负载.**  论文在讨论部分指出, 分页之所以对 LLM 推理有效, 是因为输出长度事先未知, 需要动态分配, 而且性能受显存容量限制. 训练时张量形状大多是静态的, 可以提前规划内存; 非 LLM 的模型推理常常受计算限制, 提高内存利用率不一定换来性能. 在这些场景里, 间接寻址和不连续的块反而可能拖慢速度.
 
-**调度策略简单. ** 先来先服务加整序列驱逐保证了公平, 也避免了饥饿, 但不区分请求的优先级或服务等级目标.
+**调度策略简单.**  先来先服务加整序列驱逐保证了公平, 也避免了饥饿, 但不区分请求的优先级或服务等级目标.
 
 **参考文献**
 

@@ -4,7 +4,7 @@ published: true
 tags: ["SiTU-GLU", "SwiGLU", "Kimi K3", "Stable LatentMoE", "激活函数", "低精度"]
 excerpt: "SwiGLU 的门控支路和线性支路都没有上界, 两者同时变大时乘积按平方增长. Kimi K3 的 SiTU-GLU 给两路各套一个 β·tanh(x/β), 取 β1=4, β2=25, 把每个输出坐标限制在 100 以内, 原点附近与 SwiGLU 一阶相同. 本文推导它的局部行为, 导数, 与硬截断的区别, 并按 K3 的 Table 1 算出它所在的路由专家占了多少参数."
 ---
-# SiTU-GLU: 用光滑上界控制 SwiGLU 的大激活
+# SiTU-GLU, 用光滑上界控制 SwiGLU 的大激活
 
 Kimi K3 是 2.8T 总参数, 104B 激活的 MoE 模型, 每层 896 个路由专家, 每个 token 激活 16 个. 稀疏度一高, 每个专家见到的 token 更少, 训练中更容易出现单个专家的激活爆炸. K3 用三件组件稳住这一层: 上投影前加 RMSNorm, SiTU-GLU, Quantile Balancing. 本文讲中间这一件, 回答四个问题:
 
@@ -17,7 +17,7 @@ Kimi K3 是 2.8T 总参数, 104B 激活的 MoE 模型, 每层 896 个路由专�
 
 ---
 
-## 问题与已有做法: 无界乘子与硬截断
+## 问题与已有做法, 无界乘子与硬截断
 
 ### 一个路由专家的计算
 
@@ -56,7 +56,7 @@ $g$ 为正时 $g\,\sigma(g)\approx g$, 所以 $h_i\approx g_iu_i$, 两个输入�
 
 ---
 
-### 已有做法: DeepSeek-V4 与 gpt-oss 的硬截断
+### 已有做法, DeepSeek-V4 与 gpt-oss 的硬截断
 
 在 K3 之前, 大模型报告里的常见做法是直接截断. DeepSeek-V4 技术报告写的是: SwiGLU 的线性支路截到 $[-10,10]$, 门控支路的上界截到 10, 经验上能消除离群值, 稳住训练且不损伤效果. gpt-oss 官方实现里的 `swiglu` 函数是:
 

@@ -1,10 +1,10 @@
 ---
-title: "01 · Loop Transformer: 层重复用"
+title: "01 · Loop Transformer, 层重复用"
 published: true
 tags: ["Loop Transformer", "Universal Transformer", "ALBERT", "Huginn", "DeepLoop", "latent thoughts"]
 excerpt: "普通 Transformer 的深度和参数绑定: 一层一套 W_Q, W_K, W_V, W_O 和一套 FFN. 循环 Transformer 只存 K 个物理块, 同一套块转 R 轮, 展开深度 N=KR."
 ---
-# · Loop Transformer: 层重复用
+# · Loop Transformer, 层重复用
 
 普通 Transformer 的深度和参数绑定在一起: 一层一套 $W_Q,W_K,W_V,W_O$ 和一套 FFN. 想加深, 就得再存一套. 循环 Transformer 把两者分开: 只存 $K$ 个物理块, 同一套 (或这 $K$ 套) 转 $R$ 轮, 展开深度 $N=KR$, 参数量只取决于 $K$.
 
@@ -17,7 +17,7 @@ excerpt: "普通 Transformer 的深度和参数绑定: 一层一套 W_Q, W_K, W_
 先定义记号. 一个物理块 $\phi_k$ 是标准 Transformer 层: 因果自注意力加 FFN, 外加残差和 Norm. 普通模型有 $L$ 个互不共享的块, 前向就是
 
 $$
-x_{\ell+1}=\mathrm{Block}(x_{\ell}; \theta_{\ell}), \qquad \ell=0, \ldots, L-1. \tag{1}
+x_{\ell+1}=\mathrm{Block}(x_{\ell}; \theta_{\ell}), \qquad \ell=0, \ldots, L-1 \tag{1}
 $$
 
 $\theta_{\ell}$ 各存一份. 参数随 $L$ 涨, 展开深度也是 $L$.
@@ -26,13 +26,13 @@ $\theta_{\ell}$ 各存一份. 参数随 $L$ 涨, 展开深度也是 $L$.
 
 $$
 x^{(r)}_{k}=\mathrm{Block}\bigl(x^{(r)}_{k-1}; \phi_{k}\bigr), \qquad
-k=1, \ldots, K, \quad r=1, \ldots, R. \tag{2}
+k=1, \ldots, K, \quad r=1, \ldots, R \tag{2}
 $$
 
 一轮结束的输出接下一轮的输入. 展开后经过的块次数是
 
 $$
-N=KR. \tag{3}
+N=KR \tag{3}
 $$
 
 参数只跟 $K$ 走. $R$ 加一, 计算图变深, 磁盘上的权重文件不变. 每个块里还有注意力和 FFN 两个残差子层, 展开后的子层访问次数是 $M=2N$. DeepLoop 后文用的就是这个 $M$.
@@ -43,11 +43,11 @@ $K=1$ 是「整网一套权重转 $R$ 圈」, Universal Transformer 的默认结
 
 **与序列 RNN, CoT, MoE 的区别**
 
-**序列 RNN. ** [2.5.4](../../../2.5-线性注意力与状态空间模型/2.5.4-线性RNN与Griffin/2.5.4-线性RNN与Griffin.md) 的线性 RNN, RWKV, Griffin, 状态沿 token 下标 $t$ 走: $h_t=f(h_{t-1},x_t)$. 循环 Transformer 的状态沿深度下标 $r$ 走, 同一时刻整段序列仍可并行做自注意力. Dehghani et al. (2018) 的原话是: Universal Transformer 不在序列位置上循环, 而是对每个位置的向量表示做连续修订. 序列长度 $T$ 可以不动, $R$ 照样加.
+**序列 RNN.**  [2.5.4](../../../2.5-线性注意力与状态空间模型/2.5.4-线性RNN与Griffin/2.5.4-线性RNN与Griffin.md) 的线性 RNN, RWKV, Griffin, 状态沿 token 下标 $t$ 走: $h_t=f(h_{t-1},x_t)$. 循环 Transformer 的状态沿深度下标 $r$ 走, 同一时刻整段序列仍可并行做自注意力. Dehghani et al. (2018) 的原话是: Universal Transformer 不在序列位置上循环, 而是对每个位置的向量表示做连续修订. 序列长度 $T$ 可以不动, $R$ 照样加.
 
-**CoT. ** [4.8](../../../../../LargeLanguageModelGuide/4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md) 的 o1 路线把中间步骤写成新 token, 上下文变长, KV 变长, 注意力二次项跟着涨. 循环可以在同一段残差状态上转 $R$ 圈, 输出仍是下一个 token. Saunshi et al. (2025) 的定理把 $T$ 步 CoT 嵌进 $T$ 次 loop, 那是表达力上的对照, 不说明循环模型已经会写长 CoT.
+**CoT.**  [4.8](../../../../../LargeLanguageModelGuide/4-后训练/4.8-推理与Agent能力/4.8-推理与Agent能力.md) 的 o1 路线把中间步骤写成新 token, 上下文变长, KV 变长, 注意力二次项跟着涨. 循环可以在同一段残差状态上转 $R$ 圈, 输出仍是下一个 token. Saunshi et al. (2025) 的定理把 $T$ 步 CoT 嵌进 $T$ 次 loop, 那是表达力上的对照, 不说明循环模型已经会写长 CoT.
 
-**MoE. ** MoE 稀疏的是**这一 token 激活哪些专家矩阵**. 循环减少的是**独立参数的份数**, 计算并不按专家关掉; 同一份权重被访问 $R$ 次. Mixture-of-Recursions 借用了 Expert-Choice / Token-Choice 这套词, 路由的对象是「这个 token 再进几轮」, 与 2.6 MoE 里的 FFN 专家无关.
+**MoE.**  MoE 稀疏的是**这一 token 激活哪些专家矩阵**. 循环减少的是**独立参数的份数**, 计算并不按专家关掉; 同一份权重被访问 $R$ 次. Mixture-of-Recursions 借用了 Expert-Choice / Token-Choice 这套词, 路由的对象是「这个 token 再进几轮」, 与 2.6 MoE 里的 FFN 专家无关.
 
 **祖先与表达力: Universal Transformer, ALBERT, 可编程构造**
 
@@ -101,7 +101,7 @@ Giannou et al. (ICML 2023, [arXiv: 2301.13196](https://arxiv.org/abs/2301.13196)
 
 没有外循环, 层数就得按程序行数堆. 有外循环, 深度固定为执行单条指令所需的层数, 总时间仍随指令条数增长. 这与电路深度不能无代价压缩是同一件事.
 
-## Latent thoughts: k 层循环 L 次 ≈ kL 层不循环
+## Latent thoughts, k 层循环 L 次 ≈ kL 层不循环
 
 ### 记号与合成任务
 
@@ -129,7 +129,7 @@ Theorem 5.4: 对固定输入长 $n$, CoT 步数 $m$ 的 $L$ 层不循环 Transfo
 
 CoT 每生成一步只往上下文写 1 个 token; 循环在一次迭代里可以修改一整段潜状态. 这是存在性结果, 不说明 Huginn 或 Ouro 在潜空间里执行了 CoT. 两条轴可以叠加: CoT 消耗上下文长度, 循环消耗深度.
 
-### 循环启发的正则: 不共享参数, 只让相邻块相近
+### 循环启发的正则, 不共享参数, 只让相邻块相近
 
 3.2 节的循环模型推理分高, 困惑度差. Saunshi 第 4 节试图两头都要: 保留 $L$ 层各自的参数, 只在训练里把相邻的 $k$ 层块往一起拉. 把 $L$ 层模型写成 $f_0\circ f_1\circ\cdots\circ f_{L/k-1}$, 每个 $f_i$ 含 $k$ 层. 对每个参数组 $G$ (如 Attn-Q, FFN-W2), 正则项是相邻块对应层权重的余弦相似度均值:
 
@@ -156,17 +156,17 @@ Table 4 (24 层 1B, 与 3.2 节同一设定):
 
 $k=4$, $\lambda_{\mathrm{reg}}=10$ 对应 $(4\otimes 6)$: 困惑度 7.38 与基线持平, 数学应用题从 29.3 到 36.4, 推理原语从 47.5 到 57.2, 比真正循环的 $(4\otimes 6)$ (困惑度 8.79, 推理原语 56.9) 困惑度好得多. 正则太弱 ($\lambda_{\mathrm{reg}}=1$) 时推理原语反而降到 42.5.
 
-## Huginn: sandwich, 以及推理阶段加循环
+## Huginn, sandwich, 以及推理阶段加循环
 
 Geiping et al. (NeurIPS 2025, [arXiv: 2502.05171](https://arxiv.org/abs/2502.05171)) 把循环做成可预训练的 decoder-only 语言模型 Huginn. 主模型 3.5B 参数, 800B token. 形状写成三元组 $(l_P,l_R,l_C)=(2,4,2)$, 隐宽 $h=5280$, 存储的层共 8 个. 循环核转 $r$ 次时, 展开深度是
 
 $$
-2+4r+2. \tag{7}
+2+4r+2 \tag{7}
 $$
 
 $r=32$ 时是 132 层. 参数切分: prelude 和头大约 1.5B, 循环核 1.5B, 绑定的输入嵌入 0.5B.
 
-### 结构: 哪些层进 loop, 输出怎么出
+### 结构, 哪些层进 loop, 输出怎么出
 
 标准块栈被切成三段. Prelude $P$ 把 token 嵌进潜空间, 得到 $e=P(x)$. 循环核 $R$ 接收当前状态 $s_{i-1}$ 和 $e$, 输出 $s_i$. Coda $C$ 把最终状态解回词表.
 
@@ -223,7 +223,7 @@ Prelude / coda 是独立层, 按常规各写各的 KV.
 
 循环核还可以当自带的草稿模型. 少跑 $N$ 圈起草下一段 token, 再用 $M>N$ 圈验收. 草稿阶段算过的状态能留下, 验收不用从零开始. 这是论文第 6 节的 (self)-speculative decoding, 不另训草稿头, 也不靠跳层生成草稿.
 
-### 残差不稳: Fully Looped 与 DeepLoop
+### 残差不稳, Fully Looped 与 DeepLoop
 
 **Fully Looped: 残差爆炸, 梯度振荡**
 
@@ -232,25 +232,25 @@ Prelude / coda 是独立层, 按常规各写各的 KV.
 Fully Looped Architecture 改接线. 普通 LT 上一圈的输出只进下一圈的**第一层**. 后面的层要经过一长串变换才看得到循环状态. FLA 让上一圈输出 $h_L^{(t-1)}$ 对当前圈**每一层**可见:
 
 $$
-h_l^{(t)}=f_\theta^{(l)}\bigl(h_{l-1}^{(t)}, \, h_L^{(t-1)}\bigr). \tag{10}
+h_l^{(t)}=f_\theta^{(l)}\bigl(h_{l-1}^{(t)}, \, h_L^{(t-1)}\bigr) \tag{10}
 $$
 
 Attention Injection 规定怎么融合. 第一圈 $t=1$ 仍是普通自注意力. $t>1$ 改成交叉注意力: 上一圈末态当 Query, 当前层前级输出 $z_l^{(t)}$ 当 Key / Value, 投影矩阵还是那套 $W_Q,W_K,W_V$:
 
 $$
-a_l^{(t)}=\mathrm{Attention}\bigl(W_Q h_L^{(t-1)}, \, W_K z_l^{(t)}, \, W_V z_l^{(t)}\bigr). \tag{11}
+a_l^{(t)}=\mathrm{Attention}\bigl(W_Q h_L^{(t-1)}, \, W_K z_l^{(t)}, \, W_V z_l^{(t)}\bigr) \tag{11}
 $$
 
 Softmax 之后, 注入量由当前 Value 流决定, 上一圈的范数不能直接加进残差. 第一层的 $z$ 直接用输入嵌入 $x$, 作用接近先前工作里的 Input Injection, 但走注意力, 不做相加. 上一圈状态放在 $Q$ 上, 不放在 $K/V$ 上, 是为了让 KV 缓存仍按标准注意力写. 只做 FLA, 把上一圈直接加进残差的 FLTres, 在消融里同样训练失败.
 
 12 圈设定下, 除 FLT 以外的对照都失败了. Base 尺寸, 6 圈时, FLT 比原 LT 的下游平均分高 4.82 个绝对点, 相对约 13.2%. 原 LT 在 Base, 9 圈已经失败; FLT 在 9 圈平均到 41.72, 仍能继续加圈.
 
-### DeepLoop: 按展开深度 N 改 α, β
+### DeepLoop, 按展开深度 N 改 α, β
 
 DeepLoop ([arXiv: 2607.13491](https://arxiv.org/abs/2607.13491)) 沿用 Post-LN DeepNorm 骨架, 只改缩放. DeepNorm 对不共享权重的 $N$ 层, $M=2N$ 次子层访问, 取
 
 $$
-\alpha=(2N)^{1/4}, \qquad \beta=(8N)^{-1/4}. \tag{12}
+\alpha=(2N)^{1/4}, \qquad \beta=(8N)^{-1/4} \tag{12}
 $$
 
 $\beta$ 是残差分支矩阵的**初始化增益**, 不是前向再乘一次的运行时系数. 一阶稳定条件写成 $M(\beta/\alpha)^2=O(1)$.
@@ -258,7 +258,7 @@ $\beta$ 是残差分支矩阵的**初始化增益**, 不是前向再乘一次的
 循环打破了「每次访问各有一份独立更新」. 同一 $\phi_j$ 被访问 $R$ 次, 梯度先按访问求和, 再被这 $R$ 次前向读回去. visit-alignment $\kappa_R$ 衡量各轮梯度是否同向, $0\le\kappa_R\le R$. 访问近乎正交时 $\kappa_R=O(1)$, 回到 DeepNorm 的 $p=1/4$. 访问对齐, 且 $K$ 固定 $R$ 在增长时, $\kappa_R=\Theta(R)$, 指数要从 $1/4$ 提到 $1/2$:
 
 $$
-\alpha=(2N)^{1/2}, \qquad \beta=(8N)^{-1/2}. \tag{13}
+\alpha=(2N)^{1/2}, \qquad \beta=(8N)^{-1/2} \tag{13}
 $$
 
 此时 $\beta/\alpha=1/(4N)$. 稳定条件改成 $M\kappa_R(\beta/\alpha)^2=O(1)$. 代入 $M=2N$, $\kappa_R=R$: $2N\cdot R\cdot\frac{1}{16N^2}=\frac{R}{8N}=\frac{1}{8K}$, 与 $R$ 无关, 所以 $R$ 增大时条件仍满足. $R=1$ 时没有重复访问, 不存在对齐惩罚.
