@@ -1,11 +1,11 @@
 ---
-title: "4 · 应用与 Agent:RAG,工具调用,MCP 与 A2A"
+title: "4 · 应用与 Agent, RAG,工具调用,MCP 与 A2A"
 category: "LLM 面试"
 published: true
 excerpt: "从端到端应用视角复习 RAG,工具调用和 Agent 运行时,区分 MCP 与 A2A 的职责,并覆盖权限,幂等,恢复,评测和提示注入防护."
 tags: ["RAG", "Agent", "Function Calling", "MCP", "A2A", "安全"]
 ---
-# 应用与 Agent:RAG,工具调用,MCP 与 A2A
+# 应用与 Agent, RAG,工具调用,MCP 与 A2A
 
 应用题要把模型放进一个可观测,可恢复,受权限约束的系统中,只报框架名没有解决问题.回答协议问题时必须注明规范版本;回答 Agent 问题时必须区分"模型建议动作"和"系统实际执行动作".
 
