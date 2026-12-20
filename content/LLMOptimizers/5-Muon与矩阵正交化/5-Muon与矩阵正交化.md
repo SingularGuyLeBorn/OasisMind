@@ -1,10 +1,10 @@
 ---
-title: "5 · Muon 与矩阵正交化: 优化器的新范式"
+title: "5 · Muon 与矩阵正交化"
 description: Muon 章总览, 从谱范数最速下降到 Newton-Schulz 正交化, Moonlight 规模化, MuonClip 与变体生态, 以及基准重估
 published: true
 tags: ["Optimizer", "Muon", "矩阵正交化", "大模型训练"]
 ---
-# Muon 与矩阵正交化: 优化器的新范式
+# Muon 与矩阵正交化
 
 前四章走完了一条长长的路: 从 Robbins-Monro 的随机逼近出发, 经动量, 自适应学习率, 权重衰减的解耦, 一路到二阶曲率的 Kronecker 分解与幂次预条件. 这条路上所有的方法有一个共同默认: 参数是一维向量, 梯度按坐标处理, 预条件子最好是对角的. 这个默认在 2024 年末被打破了. Keller Jordan 等人提出的 Muon(MomentUm Orthogonalized by Newton-Schulz)把矩阵参数还原为矩阵, 用 Newton-Schulz 迭代把动量正交化, 在 NanoGPT 速度竞赛上以约 1.35 倍的样本效率压过深度调优的 AdamW 基线, 随后在 Moonlight(16B 参数, 5.7T tokens)与 Kimi K2(1.04T 参数)上完成规模化验证. 优化器领域十多年没有出现过的「范式更替」叙事, 第一次有了实感.
 
