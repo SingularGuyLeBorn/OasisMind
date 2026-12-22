@@ -187,7 +187,7 @@ Table 1: Model card for Step-3.
 
 表 1: Step-3 模型卡.
 
-> **想:** Table 1 写 LLM 总参 316B, VLM 总参 321B, 正文又说视觉编码器 5B 且「irrelevant to decoding」. 解码成本账里有没有把这 5B 算进去?
+> **想:** Table 1 写 LLM 总参 316B, VLM 总参 321B, 正文又说视觉编码器 5B 且「irrelevant to decoding」. 解码成本里有没有把这 5B 算进去?
 > 没有. 页 3 原句是 「we do not discuss in this paper because it is irrelevant to decoding」. Table 2–6 与 §7 吞吐对照都只谈文本 decoding; 5B 编码器不进本文理论成本与 Hopper 实测.
 
 ## 3 Attention-FFN Disaggregation

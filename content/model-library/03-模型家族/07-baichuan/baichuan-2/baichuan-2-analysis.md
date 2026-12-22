@@ -113,7 +113,7 @@ $$
 \mathcal{L}_{\text{RM}} = -\,\mathbb{E}_{(x,y_w,y_l)}\left[\log \sigma\big(r_\phi(x,y_w) - r_\phi(x,y_l)\big)\right].
 $$
 
-RM 只学到两条回复的分差, 分数的绝对值没有意义. 表 4 的 「准确率」 就是测试对里 $r_\phi(x,y_w) > r_\phi(x,y_l)$ 的比例, 按标注分差 1 到 5 (拿不准, 略好一点, 稍好, 更好, 明显更好) 分档, 从 54.5% 升到 81.5%; 分差为 1 的一档 54.5% 接近随机. 这说明 **RM 在细微差别上分辨力有限**, 与 LLaMA 2 的结论一致. PPO 用 actor, reference, reward, critic 四个模型, critic 先单独预热 20 步, 之后两者按标准 PPO 更新; 学习率恒为 5e-6, 裁剪阈值 ϵ = 0.1, KL 系数 β 从 0.2 衰减到 0.005, 共 350 个 iteration. 算法细节见 [04-PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md).
+RM 只学到两条回复的分差, 分数的绝对值没有意义. 表 4 的 「准确率」 就是测试对里 $r_\phi(x,y_w) > r_\phi(x,y_l)$ 的比例, 按标注分差 1 到 5 (拿不准, 略好一点, 稍好, 更好, 明显更好) 分档, 从 54.5% 升到 81.5%; 分差为 1 的一档 54.5% 接近随机. 这说明 **RM 在细微差别上分辨力有限**, 与 LLaMA 2 的结论一致. PPO 用 actor, reference, reward, critic 四个模型, critic 先单独预热 20 步, 之后两者按标准 PPO 更新; 学习率恒为 5e-6, 裁剪阈值 ϵ = 0.1, KL 系数 β 从 0.2 衰减到 0.005, 共 350 个 iteration. 算法细节见 [04-PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md).
 
 四个模型在一步 PPO 里的位置可以写成下式. 报告只说 reference 「用于计算 KL 惩罚」, reward 给 「整条回复」 一个分, critic 学 「逐 token 价值」, 没写 KL 放在奖励里还是损失里; 下面按 InstructGPT 的写法, 把 KL 折进逐 token 奖励, RM 分只加在最后一个 token 上:
 

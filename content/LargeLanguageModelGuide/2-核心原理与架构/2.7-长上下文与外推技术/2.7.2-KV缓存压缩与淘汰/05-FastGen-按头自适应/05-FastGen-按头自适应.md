@@ -1,12 +1,12 @@
 ---
-title: "05 · FastGen: 按注意力头选择 KV 压缩策略"
+title: "05 · FastGen, 按注意力头选择 KV 压缩策略"
 category: "LLM 指南"
 published: true
 tags: ["FastGen", "KV-Cache", "Adaptive-Compression", "Attention-Profiling", "ICLR 2024"]
 excerpt: "不同注意力头的模式不同: 有的只看局部, 有的只看特殊 token 和标点, 有的看全部. FastGen 在 prompt 编码时对每个头做一次画像, 选出能以最小 cache 恢复注意力图的策略, 生成阶段按策略管理该头的 KV."
 ---
 
-# FastGen: 按注意力头选择 KV 压缩策略
+# FastGen, 按注意力头选择 KV 压缩策略
 
 ## 1. 统一驱逐策略的问题与已有做法
 
@@ -18,11 +18,11 @@ KV cache 保存之前算过的 key 和 value, 生成时复用, 避免重复计�
 
 ### 1.2 已有做法
 
-**非自回归模型的 token 剪枝.** PoWER-BERT 按注意力分数去掉 BERT 中冗余的词, Funnel-Transformer 在编码器中加池化层压缩序列, 还有方法学习选择关键 token 或学习剪枝阈值. 这些方法只能用于非自回归模型, 且通常需要重新训练, 不适合 Llama 这类自回归模型.
+**非自回归模型的 token 剪枝.**  PoWER-BERT 按注意力分数去掉 BERT 中冗余的词, Funnel-Transformer 在编码器中加池化层压缩序列, 还有方法学习选择关键 token 或学习剪枝阈值. 这些方法只能用于非自回归模型, 且通常需要重新训练, 不适合 Llama 这类自回归模型.
 
-**自回归模型的 KV 压缩.** Mu et al. (2023) 学习把 prompt 压缩成少数特殊 token, 需要重新训练. 同期的 H2O, ScissorHands, FlexGen 用累计注意力分数识别重要 token. 它们都是单一的驱逐策略, 所有头用同一套规则.
+**自回归模型的 KV 压缩.**  Mu et al. (2023) 学习把 prompt 压缩成少数特殊 token, 需要重新训练. 同期的 H2O, ScissorHands, FlexGen 用累计注意力分数识别重要 token. 它们都是单一的驱逐策略, 所有头用同一套规则.
 
-**注意力头的结构分析.** 对 BERT 的研究发现, 有的头始终关注相邻 token (Voita et al., 2019), 有的头主要关注分隔符或相邻 token (Clark et al., 2019; Kovaleva et al., 2019), 同一层的头对性能的影响不同 (Michel et al., 2019). 这些研究大多针对编码器. FastGen 在仅解码器模型上观察到了类似的稳定模式, 并用它来设计 KV cache.
+**注意力头的结构分析.**  对 BERT 的研究发现, 有的头始终关注相邻 token (Voita et al., 2019), 有的头主要关注分隔符或相邻 token (Clark et al., 2019; Kovaleva et al., 2019), 同一层的头对性能的影响不同 (Michel et al., 2019). 这些研究大多针对编码器. FastGen 在仅解码器模型上观察到了类似的稳定模式, 并用它来设计 KV cache.
 
 FastGen 不研究某一种驱逐策略, 而是组合多种策略, 让每个头用最适合自己的那种.
 
@@ -39,7 +39,7 @@ FastGen 不研究某一种驱逐策略, 而是组合多种策略, 让每个头�
 
 中间层大量头集中在特殊 token 上, 和 [StreamingLLM](../01-StreamingLLM与Attention-Sink/01-StreamingLLM与Attention-Sink.md) 中的 attention sink 是相近的现象: 句首 token 往往就是特殊 token, 很多头把多余的注意力放在那里. FastGen 的特殊 token 策略可以看作对这类头的极端压缩, 只留 sink, 不留窗口. 区别在于 StreamingLLM 对所有头都保留 sink 加窗口, FastGen 只对确实只看 sink 的头这样做, 其他头另选策略.
 
-Figure 1 还展示了同一层中三个头的注意力构成, 同一层内的头也各不相同. 论文的结论是: 对所有层用同一种 KV cache 不是最优的, 应该检测每个头的结构, 再选择压缩策略.
+Figure 1 还展示了同一层中三个头的注意力构成, 同一层内的头也各不相同. 论文的结论: 对所有层用同一种 KV cache 不是最优的, 应该检测每个头的结构, 再选择压缩策略.
 
 ### 2.2 结构在一个序列内保持稳定
 
@@ -58,12 +58,12 @@ FastGen 在这两步上分别做:
 - **prompt 编码** (论文 Algorithm 1): 对每个注意力头 $H_i$, 算出 $\mathbf{K}^i,\mathbf{Q}^i,\mathbf{V}^i$ 和注意力图 $\mathbf{A}^i=\mathrm{softmax}(\mathbf{Q}^i\mathbf{K}^{i\top})$, 用式 (1) 选出最优策略 $\mathbf{C}^i$, 按策略压缩得到 $\hat{\mathbf{K}}^i,\hat{\mathbf{V}}^i$.
 - **token 生成** (论文 Algorithm 2): 每一步, 每个头用新 token 和自己的压缩 cache 计算注意力, 再按 $\mathbf{C}^i$ 决定这一步之后 cache 里留下哪些 KV.
 
-### 3.2 画像: 选满足恢复率的最省策略
+### 3.2 画像, 选满足恢复率的最省策略
 
 对压缩策略 $\mathbf{C}$, 记压缩后的 cache 为 $\mathbf{K}_\mathbf{C},\mathbf{V}_\mathbf{C}=f(\mathbf{K},\mathbf{V},\mathbf{C})$. 画像要找能以恢复率 $T$ 恢复注意力图 $\mathbf{A}$, 且显存最小的策略 (论文式 (1)):
 
 $$
-\mathbf{C}^*=\mathop{\arg\min}_{\mathbf{C}\in\mathcal{C}}\ \mathrm{CacheMemoryCost}(\mathbf{C})\quad\text{s.t.}\quad\big|\mathbf{A}-\mathrm{softmax}(\mathbf{Q}\mathbf{K}_\mathbf{C}^\top)\big|\le1-T. \tag{1}
+\mathbf{C}^*=\mathop{\arg\min}_{\mathbf{C}\in\mathcal{C}}\ \mathrm{CacheMemoryCost}(\mathbf{C})\quad\text{s. t. }\quad\big|\mathbf{A}-\mathrm{softmax}(\mathbf{Q}\mathbf{K}_\mathbf{C}^\top)\big|\le1-T \tag{1}
 $$
 
 $\mathcal{C}$ 是所有可行策略的集合, $\mathrm{CacheMemoryCost}(\mathbf{C})$ 是策略 $\mathbf{C}$ 的目标 cache 预算, $T$ 是预先设定的超参, 表示希望恢复多少注意力图. 论文在 3.4 节和 4.1 节的描述更直观: 一个头被判给「特殊 token」策略, 意思是这个头落在特殊 token 上的累计注意力分数超过 $T$. 也就是说, 约束可以理解为: 策略保留的 token 上的注意力质量之和至少是 $T$.
@@ -71,7 +71,7 @@ $\mathcal{C}$ 是所有可行策略的集合, $\mathrm{CacheMemoryCost}(\mathbf{
 两种理解之间差一个常数, 可以推一下. 对某一行注意力 $a$, 设策略保留的位置集合为 $S$, 保留位置上的注意力质量是 $m=\sum_{i\in S}a_i$. 只用 $S$ 中的 key 重新做 softmax, 相当于把保留位置的权重除以 $m$, 其余位置变成 0. 两者的 L1 距离是
 
 $$
-\sum_{i\notin S}a_i+\sum_{i\in S}a_i\Big(\frac1m-1\Big)=(1-m)+(1-m)=2(1-m). \tag{3}
+\sum_{i\notin S}a_i+\sum_{i\in S}a_i\Big(\frac1m-1\Big)=(1-m)+(1-m)=2(1-m) \tag{3}
 $$
 
 如果式 (1) 的范数按逐行 L1 理解, 约束就是 $m\ge1-(1-T)/2$. $T=0.95$ 时要求保留质量至少 0.975, 比「质量至少 $T$」更严. 论文没有写明范数和归一化方式, 两种读法都说得通, 但它们说的是同一件事: 策略保留的 token 要覆盖这个头几乎全部的注意力质量. 被丢掉的部分越少, 重新归一化带来的偏差也越小.
@@ -85,7 +85,7 @@ $$
 除了完整 cache, 论文用四种基础策略:
 
 - **特殊 token** $\mathbf{C}_{\mathrm{special}}$: 只保留特殊 token, 例如句首 token, 指令 token [INST] 等.
-- **标点** $\mathbf{C}_{\mathrm{punct.}}$: 只保留标点 token, 例如「.」「:」「?」.
+- **标点** $\mathbf{C}_{\mathrm{punct.}}$: 只保留标点 token, 例如「. 」「: 」「? 」.
 - **局部** $\mathbf{C}_{\mathrm{local}}$: 驱逐远距离上下文. 上下文 token 和当前 token 的相对距离超过阈值时, 驱逐它的 KV. 阈值由局部窗口长度占输入长度的比例 $r_l$ 决定.
 - **高频** $\mathbf{C}_{\mathrm{frequent}}$: 即 heavy hitter. 记录每个 token 的累计注意力分数, 当作 token 的「频率」, 只保留频率最高的 token, 数量占当前序列长度的比例为 $r_f$.
 
@@ -98,14 +98,14 @@ $$
 实际中常需要把几种策略组合起来, 两种策略相加表示取它们保留 token 的并集. 组合数很多, 论文用贪心法构造了一个小集合 (论文式 (2)):
 
 $$
-\mathcal{C}=\{\mathbf{C}_{\mathrm{special}},\ \mathbf{C}_{\mathrm{special+punct.}},\ \mathbf{C}_{\mathrm{special+punct.+frequent}},\ \mathbf{C}_{\mathrm{special+punct.+frequent+local}},\ \mathbf{C}_{\mathrm{full}}\}. \tag{2}
+\mathcal{C}=\{\mathbf{C}_{\mathrm{special}}, \ \mathbf{C}_{\mathrm{special+punct. }}, \ \mathbf{C}_{\mathrm{special+punct. +frequent}}, \ \mathbf{C}_{\mathrm{special+punct. +frequent+local}}, \ \mathbf{C}_{\mathrm{full}}\} \tag{2}
 $$
 
 所有混合策略都包含特殊 token, 理由有两点: 注意力分数通常大量分配给特殊 token, 它们对恢复注意力图很关键; 一句话里的特殊 token 通常少于 5 个, 几乎不占显存. 标点也是因为数量少, 常被用作组合的一部分.
 
 式 (2) 是一条从便宜到贵的链. 画像时从第一个开始试, 第一个满足恢复率约束的就是最省的, 因为后一个策略保留的 token 是前一个的超集. 例如, 一个头如果只看特殊 token 就能恢复 95% 的注意力, 它的 cache 只有几条; 如果要加上标点和高频 token 才够, cache 是特殊 token, 标点和约 30% 的高频 token; 四种都加上仍不够, 就用完整 cache.
 
-**手算一例.** 设 prompt 长 1000, 其中特殊 token 3 个, 标点 80 个, $T=0.95$. 某个头在特殊 token 上的注意力质量是 0.70, 加上标点是 0.82, 再加上累计分数最高的 300 个 token 是 0.96. 前两个策略不满足约束, 第三个满足, 这个头被分配到 $\mathbf{C}_{\mathrm{special+punct.+frequent}}$, cache 最多约 $3+80+300=383$ 条 (三部分可能重叠). 另一个头只看特殊 token 就有 0.97, 只留 3 条. 第三个头四种都加上也只有 0.90, 留下全部 1000 条. 三个头的 cache 大小相差两个数量级, 这就是按头自适应的好处.
+**手算一例.**  设 prompt 长 1000, 其中特殊 token 3 个, 标点 80 个, $T=0.95$. 某个头在特殊 token 上的注意力质量是 0.70, 加上标点是 0.82, 再加上累计分数最高的 300 个 token 是 0.96. 前两个策略不满足约束, 第三个满足, 这个头被分配到 $\mathbf{C}_{\mathrm{special+punct.+frequent}}$, cache 最多约 $3+80+300=383$ 条 (三部分可能重叠). 另一个头只看特殊 token 就有 0.97, 只留 3 条. 第三个头四种都加上也只有 0.90, 留下全部 1000 条. 三个头的 cache 大小相差两个数量级, 这就是按头自适应的好处.
 
 ### 3.5 生成阶段
 
@@ -206,25 +206,25 @@ FastGen 的基线 $\mathbf{C}_{\mathrm{local+frequent}}$ 就是 H2O 和 ScissorH
 
 ### 5.2 边界
 
-**只验证了多头注意力.** 论文明确没有用 Llama 2-chat, 因为它用 GQA. GQA 下一组 query 头共享一个 KV 头, 组内各 query 头的结构可能不同, 一个 KV 头该用哪种策略需要另行设计. 论文把和 GQA 结合列为未来工作.
+**只验证了多头注意力.**  论文明确没有用 Llama 2-chat, 因为它用 GQA. GQA 下一组 query 头共享一个 KV 头, 组内各 query 头的结构可能不同, 一个 KV 头该用哪种策略需要另行设计. 论文把和 GQA 结合列为未来工作.
 
-**评测以短 prompt 为主.** 显存实验的序列长 512, 时延实验的 prompt 最长 4096, 主要压缩的是生成阶段的 KV. 长 prompt 场景 (长文档问答, RAG) 中 prompt KV 才是瓶颈, 论文没有覆盖.
+**评测以短 prompt 为主.**  显存实验的序列长 512, 时延实验的 prompt 最长 4096, 主要压缩的是生成阶段的 KV. 长 prompt 场景 (长文档问答, RAG) 中 prompt KV 才是瓶颈, 论文没有覆盖.
 
-**结构稳定是假设.** 画像只在 prompt 编码时做一次, 依赖每个头的结构在整个生成过程中不变. Figure 4 只看到第 30 步; 生成上万 token 后, 或者生成内容和 prompt 差别很大时, 头的结构是否仍不变, 论文没有验证. 被判为特殊 token 策略的头, 如果后来需要看内容 token, 那些 token 已经被丢掉了.
+**结构稳定是假设.**  画像只在 prompt 编码时做一次, 依赖每个头的结构在整个生成过程中不变. Figure 4 只看到第 30 步; 生成上万 token 后, 或者生成内容和 prompt 差别很大时, 头的结构是否仍不变, 论文没有验证. 被判为特殊 token 策略的头, 如果后来需要看内容 token, 那些 token 已经被丢掉了.
 
-**策略集合是手工设计的.** 特殊 token 和标点依赖分词器和文本类型. 对代码, 表格或其他语言, 标点的分布和作用不同. 论文说框架可以方便地加入其他策略, 但只测试了这四种.
+**策略集合是手工设计的.**  特殊 token 和标点依赖分词器和文本类型. 对代码, 表格或其他语言, 标点的分布和作用不同. 论文说框架可以方便地加入其他策略, 但只测试了这四种.
 
-**加速依赖专用 kernel.** 每个头的 cache 长度不同, 标准的注意力实现要求同一层各头长度一致. 论文为此在 DeepSpeed 的 kernel 中加了稀疏操作. 换到其他推理框架需要重新实现; 和分页式 KV 管理的配合, 论文没有讨论. 同一 batch 中不同序列的画像结果也不同, 同一个头在一条序列上用完整 cache, 在另一条上只留特殊 token, 显存布局比统一预算的方法复杂.
+**加速依赖专用 kernel.**  每个头的 cache 长度不同, 标准的注意力实现要求同一层各头长度一致. 论文为此在 DeepSpeed 的 kernel 中加了稀疏操作. 换到其他推理框架需要重新实现; 和分页式 KV 管理的配合, 论文没有讨论. 同一 batch 中不同序列的画像结果也不同, 同一个头在一条序列上用完整 cache, 在另一条上只留特殊 token, 显存布局比统一预算的方法复杂.
 
-**质量评测依赖 GPT-4 胜率.** 微调模型的主要指标是 GPT-4 两两比较的胜率, 胜率 45% 被当作「几乎无损」. 这个阈值是论文的选择, 不同阈值下的压缩比例差别很大 (65B 从 36% 到 56%).
+**质量评测依赖 GPT-4 胜率.**  微调模型的主要指标是 GPT-4 两两比较的胜率, 胜率 45% 被当作「几乎无损」. 这个阈值是论文的选择, 不同阈值下的压缩比例差别很大 (65B 从 36% 到 56%).
 
-**和其他压缩手段的组合未验证.** 论文结论把 FastGen 和量化, 蒸馏等模型压缩技术, 以及 GQA 等高效注意力结构的结合列为未来方向. KV 量化减少每条 KV 的字节数, FastGen 减少条数, 两者原理上可以叠加, 但量化误差是否会改变画像结果, 没有实验.
+**和其他压缩手段的组合未验证.**  论文结论把 FastGen 和量化, 蒸馏等模型压缩技术, 以及 GQA 等高效注意力结构的结合列为未来方向. KV 量化减少每条 KV 的字节数, FastGen 减少条数, 两者原理上可以叠加, 但量化误差是否会改变画像结果, 没有实验.
 
-**压缩比例和恢复率之间没有闭式关系.** 用户只能通过 $T$ 间接控制显存. 同样的 $T$ 在不同模型, 不同输入上压缩比例不同, 不能预先保证显存上限, 这和按固定预算压缩的方法 (SnapKV, PyramidKV) 不同.
+**压缩比例和恢复率之间没有闭式关系.**  用户只能通过 $T$ 间接控制显存. 同样的 $T$ 在不同模型, 不同输入上压缩比例不同, 不能预先保证显存上限, 这和按固定预算压缩的方法 (SnapKV, PyramidKV) 不同.
 
 **参考文献**
 
-1. Ge, S., Zhang, Y., Liu, L., Zhang, M., Han, J., Gao, J. (2024). [Model Tells You What to Discard: Adaptive KV Cache Compression for LLMs](https://arxiv.org/abs/2310.01801). ICLR 2024. arXiv:2310.01801. 式 (1)(2), Algorithm 1–2, Figure 1–6, Table 1–5, 附录 A. 代码: [machilusZ/FastGen](https://github.com/machilusZ/FastGen).
+1. Ge, S., Zhang, Y., Liu, L., Zhang, M., Han, J., Gao, J. (2024). [Model Tells You What to Discard: Adaptive KV Cache Compression for LLMs](https://arxiv.org/abs/2310.01801). ICLR 2024. arXiv: 2310.01801. 式 (1)(2), Algorithm 1–2, Figure 1–6, Table 1–5, 附录 A. 代码: [machilusZ/FastGen](https://github.com/machilusZ/FastGen).
 2. Zhang, Z., Sheng, Y., Zhou, T., et al. (2023). [H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models](https://arxiv.org/abs/2306.14048). NeurIPS 2023.
 3. Liu, Z., Desai, A., Liao, F., et al. (2023). [Scissorhands: Exploiting the Persistence of Importance Hypothesis for LLM KV Cache Compression at Test Time](https://arxiv.org/abs/2305.17118). NeurIPS 2023.
 4. Clark, K., Khandelwal, U., Levy, O., Manning, C. D. (2019). [What Does BERT Look At? An Analysis of BERT's Attention](https://aclanthology.org/W19-4828). BlackboxNLP 2019.

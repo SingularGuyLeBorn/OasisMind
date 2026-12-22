@@ -75,7 +75,7 @@ I_{t,s}=\sum_{j=1}^{H^I} w^I_{t,j}\,\mathrm{ReLU}\left(q^I_{t,j}\cdot k^I_s\righ
 \tag{2}
 $$
 
-每个查询要和所有前面的键算一遍, 每层 $O(L^2)$, 是 1M 上下文下 indexer 延迟和显存的来源. 推导见 [QSA 一文的 DSA 与 IndexPool 部分](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/05-QSA-Qwen稀疏注意力/05-QSA-Qwen稀疏注意力.md). IndexPool 的做法是把相邻 4 个位置的 indexer 键加权池化成 1 个:
+每个查询要和所有前面的键算一遍, 每层 $O(L^2)$, 是 1M 上下文下 indexer 延迟和显存的来源. 推导见 [QSA 一文的 DSA 与 IndexPool 部分](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4.5-QSA-Qwen稀疏注意力/2.4.5-QSA-Qwen稀疏注意力.md). IndexPool 的做法是把相邻 4 个位置的 indexer 键加权池化成 1 个:
 
 $$
 \tilde k^I_b=\sum_{i=0}^{3}\omega_{b,i}\,k^I_{4b+i}

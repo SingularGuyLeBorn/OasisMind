@@ -1,14 +1,14 @@
 ---
-title: "03 · Gated Residual: 四分支残差上的逐元素读门"
+title: "03 · Gated Residual, 四分支残差上的逐元素读门"
 published: true
 tags: ["Gated-Residual", "Hyper-Connections", "mHC", "Qwen3.8"]
 excerpt: "Qwen3.8-Flash-Next 把残差加宽到 4 条分支, 读用逐元素 sigmoid 门, 写用每分支一个标量, 删掉分支混合矩阵. 25B-A3B 消融上平均分 54.66, 与 mHC dynamic 的 54.47 相当, 推理时每块少读一次整段残差状态."
 ---
-# Gated Residual: 四分支残差上的逐元素读门
+# Gated Residual, 四分支残差上的逐元素读门
 
 > 相关阅读: [01 HC 与 mHC](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) · [02 xHC](../02-xHC-Expanded-Hyper-Connections/02-xHC-Expanded-Hyper-Connections.md) · [2.1.3 残差连接](../2.1.3-残差连接.md) · [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) · [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) · 整机 [Qwen3.8-Flash-Next](../../../../../model-library/03-模型家族/03-qwen/qwen3-8-flash-next/qwen3-8-flash-next-bi.md)
 
-Gated Residual (GR) 出自 Qwen Team 2026-08-26 的技术报告 *On the Design of Qwen3.8-Next Architecture* §2.2, 公式对应报告式 (21)-(37), 表对应 Table 5-6. 它处理的问题是: 残差流加宽成几条分支之后, 每个块该怎样从这些分支里读, 又怎样写回去.
+Gated Residual (GR) 出自 Qwen Team 2026-08-26 的技术报告 *On the Design of Qwen3.8-Next Architecture* §2.2, 公式对应报告式 (21)-(37), 表对应 Table 5-6. 它处理的问题: 残差流加宽成几条分支之后, 每个块该怎样从这些分支里读, 又怎样写回去.
 
 ## 1. 问题与已有做法
 
@@ -36,23 +36,23 @@ $$
 块输出 $y^{(\ell)}$ 按深度轮流写回一条分支 (报告式 (22)):
 
 $$
-R^{(\ell+1)}_i=R^{(\ell)}_i+\mathbf{1}[i=\ell\bmod n_r]\,y^{(\ell)} \tag{2}
+R^{(\ell+1)}_i=R^{(\ell)}_i+\mathbf{1}[i=\ell\bmod n_r]\, y^{(\ell)} \tag{2}
 $$
 
 $n_r=4$ 时, 第 $i$ 条分支只收到第 $i, i+4, i+8,\dots$ 块的输出, 四条分支各自累积四分之一的层; 读权重 $h$ 让每块决定从哪几组历史里取. 每块多 $n_r$ 个参数, 没有矩阵乘, 计算可以忽略, 额外成本只是携带 $n_r$ 条分支的访存. 25B-A3B MoE 训练 400B token, 训练 loss 降约 0.01. 只加宽就有可观收益, 剩下的问题是在加宽的流上还需要加多少读写机制.
 
-### 1.3 HC 框架: 三个算子
+### 1.3 HC 框架, 三个算子
 
 HC 把式 (1)(2) 推广成三个可学算子 (报告式 (23)-(25)):
 
 $$
-x^{(\ell)}=H_{\mathrm{mix}}^{\top}R^{(\ell)},\qquad y^{(\ell)}=F^{(\ell)}\bigl(\mathrm{Norm}(x^{(\ell)})\bigr),\qquad R^{(\ell+1)}=H_{\mathrm{res}}R^{(\ell)}+H_{\mathrm{combine}}\,y^{(\ell)\top} \tag{3}
+x^{(\ell)}=H_{\mathrm{mix}}^{\top}R^{(\ell)}, \qquad y^{(\ell)}=F^{(\ell)}\bigl(\mathrm{Norm}(x^{(\ell)})\bigr), \qquad R^{(\ell+1)}=H_{\mathrm{res}}R^{(\ell)}+H_{\mathrm{combine}}\, y^{(\ell)\top} \tag{3}
 $$
 
 $H_{\mathrm{mix}}, H_{\mathrm{combine}}\in\mathbb{R}^{n_r}$, $H_{\mathrm{res}}\in\mathbb{R}^{n_r\times n_r}$, 在 HC 原文记号里分别是 $A_m$, $B$, $A_r$. 三者都从残差状态预测. 记 $\bar R=\mathrm{norm}(R^{(\ell)})$, 每个算子是静态项加数据依赖项 (报告式 (26)-(28)):
 
 $$
-H_\star=H^{s}_\star+\lambda_\star\odot\phi\bigl(\bar RW_\star\bigr),\qquad\star\in\{\mathrm{mix},\mathrm{combine},\mathrm{res}\} \tag{4}
+H_\star=H^{s}_\star+\lambda_\star\odot\phi\bigl(\bar RW_\star\bigr), \qquad\star\in\{\mathrm{mix}, \mathrm{combine}, \mathrm{res}\} \tag{4}
 $$
 
 HC 用 $\phi=\tanh$, $\lambda_\star$ 初始化 0.01; mHC 改用 sigmoid, 并把 $H_{\mathrm{res}}$ 约束为双随机矩阵 (见 [01](../01-Hyper-Connections与mHC/01-Hyper-Connections与mHC.md) 第 4 节). 两个端点:
@@ -60,7 +60,7 @@ HC 用 $\phi=\tanh$, $\lambda_\star$ 初始化 0.01; mHC 改用 sigmoid, 并把 
 - 静态项取 $e_{\ell\bmod n_r}$, $\mathbf{1}$, $I$, 且 $W_\star=0$: 加宽网络的起点恰好等于 Pre-Norm 网络.
 - 全程 $\lambda_\star=0$: 算子保持静态, 加宽不增加计算, 回到第 1.2 节的简化 AltUp.
 
-### 1.4 消融: 表达力加在哪里
+### 1.4 消融, 表达力加在哪里
 
 报告从静态算子出发, 只在加了有回报的位置保留表达力. Table 5 给出这条路径的端点, 评测套件与流水线同报告 §2.1.1, 所有加宽变体 $n_r=4$; static 是式 (4) 取 $\lambda_\star=0$, dynamic 是数据依赖版.
 
@@ -90,7 +90,7 @@ GR 的平均分比 mHC dynamic 高 0.19, loss 低 0.004, 但并非每项都高: 
 Qwen 团队在另一项工作 (Qiu 等人 2026) 中发现, 在 RMSNorm 后加一个轻量的逐元素自门能明显改善训练稳定性, 称为 GatedNorm (报告式 (29)):
 
 $$
-\mathrm{GatedNorm}(u)=\mathrm{RMSNorm}(u)\odot\sigma\bigl(W_2\,\mathrm{SiLU}(W_1\,\mathrm{RMSNorm}(u))\bigr) \tag{5}
+\mathrm{GatedNorm}(u)=\mathrm{RMSNorm}(u)\odot\sigma\bigl(W_2\, \mathrm{SiLU}(W_1\, \mathrm{RMSNorm}(u))\bigr) \tag{5}
 $$
 
 $W_1, W_2$ 构成低秩瓶颈. 第 1.4 节消融得到的读, 即逐元素, 依赖数据, 用 sigmoid 门, 恰好就是把式 (5) 用在加宽的流上. 报告把两者合并成一个算子, 这就是 Gated Residual.
@@ -100,13 +100,13 @@ $W_1, W_2$ 构成低秩瓶颈. 第 1.4 节消融得到的读, 即逐元素, 依�
 先对每条分支单独做 RMSNorm, 各有自己的增益 $\gamma_i\in\mathbb{R}^d$ (报告式 (30)):
 
 $$
-\hat R_i=\mathrm{RMSNorm}(R_i;\gamma_i),\qquad i=1,\dots,n_r \tag{6}
+\hat R_i=\mathrm{RMSNorm}(R_i; \gamma_i), \qquad i=1, \dots, n_r \tag{6}
 $$
 
 再从全部分支预测每分支每通道的门, 把门控后的分支平均成块输入 (报告式 (31)(32)):
 
 $$
-G=\mathrm{unvec}\,\sigma\Bigl(W_u\,\mathrm{SiLU}\bigl(\tfrac{1}{n_r}W_d\,\mathrm{vec}(\hat R)\bigr)\Bigr)\in\mathbb{R}^{n_r\times d} \tag{7}
+G=\mathrm{unvec}\, \sigma\Bigl(W_u\, \mathrm{SiLU}\bigl(\tfrac{1}{n_r}W_d\, \mathrm{vec}(\hat R)\bigr)\Bigr)\in\mathbb{R}^{n_r\times d} \tag{7}
 $$
 
 $$
@@ -120,7 +120,7 @@ $\mathrm{vec}$ 把分支拼成长度 $n_rd$ 的向量, $\mathrm{unvec}$ 是它�
 块输出 $y=F(x)$ 通过每分支一个数据依赖标量写进每一条分支 (报告式 (33)(34)):
 
 $$
-s=2\sigma\Bigl(\tfrac{1}{n_r}W_w\,\mathrm{vec}(\hat R)\Bigr)\in\mathbb{R}^{n_r} \tag{9}
+s=2\sigma\Bigl(\tfrac{1}{n_r}W_w\, \mathrm{vec}(\hat R)\Bigr)\in\mathbb{R}^{n_r} \tag{9}
 $$
 
 $$
@@ -150,13 +150,13 @@ $W_w\in\mathbb{R}^{n_r\times n_rd}$. $2\sigma$ 把写标量限制在 $(0,2)$, �
 没有分支混合时, 每条分支就是过去输出的累加器. 块 $v$ 之前的分支 $c$ 是 (报告式 (35)):
 
 $$
-R^{(v)}_c=R^{(0)}_c+\sum_{u<v}s^{(u)}_c\,y^{(u)} \tag{11}
+R^{(v)}_c=R^{(0)}_c+\sum_{u<v}s^{(u)}_c\, y^{(u)} \tag{11}
 $$
 
 $R^{(0)}_c$ 是初始值 (token embedding), $s^{(u)}_c$ 是式 (9) 中块 $u$ 写入分支 $c$ 的标量. 块 $v$ 经式 (8) 读这条分支, 由于 RMSNorm 除以 $\mathrm{rms}(R^{(v)}_c)$, 块 $u$ 对块 $v$ 输入的贡献可以精确写出 (报告式 (36)):
 
 $$
-a_{u\to v}=\frac{1}{n_r}\sum_{c=1}^{n_r}G^{(v)}_c\odot\gamma_c\odot\frac{s^{(u)}_c\,y^{(u)}}{\mathrm{rms}\bigl(R^{(v)}_c\bigr)} \tag{12}
+a_{u\to v}=\frac{1}{n_r}\sum_{c=1}^{n_r}G^{(v)}_c\odot\gamma_c\odot\frac{s^{(u)}_c\, y^{(u)}}{\mathrm{rms}\bigl(R^{(v)}_c\bigr)} \tag{12}
 $$
 
 各因子的含义: $s^{(u)}_cy^{(u)}$ 是块 $u$ 存进分支 $c$ 的量; 除以 $\mathrm{rms}$ 对应读时的归一化; $\gamma_c$ 逐通道缩放; $G^{(v)}_c$ 决定块 $v$ 实际用多少. 归一化后的份额 (报告式 (37)):
@@ -212,7 +212,7 @@ Muon 只用于真正作为二维线性映射的权重: 注意力的 q, k, v, o, 
 模型扩到万亿参数, 训练几十万亿 token 时, 会出现小规模实验里完全没有的稳定性问题, 例如长时间停在峰值学习率, 出现 loss spike 或发散, 需要回滚检查点. Qwen3.8 同时换了残差 (GR), token 混合 (GDN 混合) 和优化器 (Muon), 三者都改变了更新和激活的尺度, 所以要先在中等规模上验证. 报告沿用 Wortsman 等人 2023 的观察, 即提高学习率可以在小模型上复现大规模的不稳定, 在 28 层 MoE 上把学习率固定为最优值的 2 倍和 4 倍, 跳过衰减, 模拟生产训练中长时间的峰值学习率. 所有运行 batch size 相同, 梯度范数裁剪阈值 0.5. 测三类量: loss spike (超过 201 步滚动中位数 0.1 以上的步), 裁剪前梯度范数的 p99.9 与越过阈值的次数, 每块的最大激活. 合格标准是新配方至少和已经成功扩展过的 Qwen3.5 结构加 AdamW 一样稳.
 
 - 2 倍学习率: AdamW 基线每 1 万步 4.3 次 spike, 两个 Muon 配置都是 0.2 次.
-- 4 倍学习率 (Figure 10, 28 层 25B-A3B): AdamW 每 1 万步 183 次 spike, 19,932 步里 213 步越过裁剪阈值 (约占全部步数的 1.1%), 裁剪器几乎一直在起作用; 两个 Muon 运行都没有越过阈值, 带 GR 的配置 spike 为零.
+- 4 倍学习率 (Figure 10, 28 层 25B-A3B): AdamW 每 1 万步 183 次 spike, 19, 932 步里 213 步越过裁剪阈值 (约占全部步数的 1.1%), 裁剪器几乎一直在起作用; 两个 Muon 运行都没有越过阈值, 带 GR 的配置 spike 为零.
 - 2 倍学习率下 Muon 的梯度范数中位数和最大激活都高于 AdamW, spike 却少得多; 加 GR 后梯度范数尖峰的频率和幅度, 激活离群值的幅度都下降.
 
 为了单独看门的作用, 报告在 28 层模型, 3 倍学习率下固定 AdamW 和结构, 只开关 GatedNorm: spike 率从每 1 万步 32.0 降到 3.2, 越过阈值次数从 256 降到 20. 在不带门的基线上逐级提高学习率, 激活离群值几乎与学习率成正比增长, spike 率增长快得多; 开门后最高学习率下的离群值水平低于无门基线最低学习率时的水平. 报告的解释是高学习率训练需要某种重缩放机制: 没有显式门时, 网络靠增大激活离群值来实现, 因而脆弱; 乘性门直接提供了这种缩放. 全尺度训练没有出现 loss spike, 也没有使用 qk-clip 或 SwiGLU-clip.
@@ -251,16 +251,16 @@ GR 本身含门, 只有带 GN 一列. Full AttnRes 是该家族最强的设定, 
 
 每个选项都有容易判断错的地方. 稀疏读在预训练 loss 和基准上几乎无损, 后训练后才暴露问题; 数据依赖的读写则相反, loss 只降 0.002, 下游涨近 2 分, 所以只看预训练指标两头都会判断错. 写的粒度细化到逐通道几乎没有收益, 只增加参数. 去掉门做高学习率训练时, 4.3 节的学习率阶梯显示网络靠增大激活离群值完成重缩放, spike 率随学习率增长得比离群值快得多. 加宽本身的代价在访存: 残差状态是单流的 $n_r$ 倍, decode 受访存限制, 要删 $H_{\mathrm{res}}$, 用 FP8 存储并融核, 三者一起才能压住这部分成本.
 
-还有几个名字相近, 但作用位置不同的机制. [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) 的 $G_1$ 门在注意力子层内部, 是 SDPA 输出上的逐头 sigmoid, 残差仍是普通的 $x+F(x)$; Qwen3.8 同时保留了注意力输出门和 GR. [SiTU](../../2.1.1-激活函数/01-SiTU-GLU/01-SiTU-GLU.md) 和 SwiGLU 是 FFN 里的激活, 不涉及残差拓扑. [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) 对历史层输出做注意力, 不维护固定条数的分支, 对照见第 5.1 节. [CSA / HCA](../../../2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md) 是压缩注意力, 缩写里的 HC 与 Hyper-Connections 无关.
+还有几个名字相近, 但作用位置不同的机制. [Gated Attention](../../../2.2-注意力机制/2.2.2-多头注意力变体/05-Gated-Attention-SDPA输出门控/05-Gated-Attention-SDPA输出门控.md) 的 $G_1$ 门在注意力子层内部, 是 SDPA 输出上的逐头 sigmoid, 残差仍是普通的 $x+F(x)$; Qwen3.8 同时保留了注意力输出门和 GR. [SiTU](../../2.1.1-激活函数/01-SiTU-GLU/01-SiTU-GLU.md) 和 SwiGLU 是 FFN 里的激活, 不涉及残差拓扑. [AttnRes](../04-AttnRes-深度维注意力聚合/04-AttnRes-深度维注意力聚合.md) 对历史层输出做注意力, 不维护固定条数的分支, 对照见第 5.1 节. [CSA / HCA](../../../2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md) 是压缩注意力, 缩写里的 HC 与 Hyper-Connections 无关.
 
 **参考文献**
 
 1. Qwen Team. (2026). *On the Design of Qwen3.8-Next Architecture: Evaluation, Efficiency, and Training Stability*. [GitHub PDF](https://github.com/QwenLM/Qwen3.8-Flash-Next/blob/main/tech_report.pdf). §2.2 式 (21)-(37), Table 5-6, Figure 1/7; §3.1 优化器分工; §3.3 压力测试, Figure 10-12.
-2. Qiu, Z., et al. (2026). [A Unified View of Attention and Residual Sinks: Outlier-Driven Rescaling is Essential for Transformer Training.](https://arxiv.org/abs/2601.22966) *arXiv:2601.22966*.
-3. Zhu, D., et al. (2024). [Hyper-Connections.](https://arxiv.org/abs/2409.19606) *arXiv:2409.19606*.
-4. Xie, Z., et al. (2025). [mHC: Manifold-Constrained Hyper-Connections.](https://arxiv.org/abs/2512.24880) *arXiv:2512.24880*.
-5. Zhang, X., et al. (2026). [xHC: Expanded Hyper-Connections.](https://arxiv.org/abs/2607.14530) *arXiv:2607.14530*.
+2. Qiu, Z., et al. (2026). [A Unified View of Attention and Residual Sinks: Outlier-Driven Rescaling is Essential for Transformer Training.](https://arxiv.org/abs/2601.22966) *arXiv: 2601.22966*.
+3. Zhu, D., et al. (2024). [Hyper-Connections.](https://arxiv.org/abs/2409.19606) *arXiv: 2409.19606*.
+4. Xie, Z., et al. (2025). [mHC: Manifold-Constrained Hyper-Connections.](https://arxiv.org/abs/2512.24880) *arXiv: 2512.24880*.
+5. Zhang, X., et al. (2026). [xHC: Expanded Hyper-Connections.](https://arxiv.org/abs/2607.14530) *arXiv: 2607.14530*.
 6. Baykal, C., et al. (2023). [Alternating Updates for Efficient Transformers.](https://arxiv.org/abs/2301.13310) *NeurIPS*.
-7. Srivastava, R. K., Greff, K., & Schmidhuber, J. (2015). [Highway Networks.](https://arxiv.org/abs/1505.00387) *arXiv:1505.00387*.
+7. Srivastava, R. K., Greff, K., & Schmidhuber, J. (2015). [Highway Networks.](https://arxiv.org/abs/1505.00387) *arXiv: 1505.00387*.
 8. Xiong, R., et al. (2020). On Layer Normalization in the Transformer Architecture. *ICML*.
-9. Kimi Team. (2026). [Attention Residuals.](https://arxiv.org/abs/2603.15031) *arXiv:2603.15031*.
+9. Kimi Team. (2026). [Attention Residuals.](https://arxiv.org/abs/2603.15031) *arXiv: 2603.15031*.

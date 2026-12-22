@@ -36,7 +36,7 @@ tags: ["RAG", "多跳检索", "Self-RAG", "RAFT"]
 ### 引用与拒答
 
 $$
-\operatorname{Coverage}=\frac{\sum_iw_i\mathbf 1[\sum_jM_{ij}>0]}{\sum_iw_i}.
+\operatorname{Coverage}=\frac{\sum_iw_i\mathbf 1[\sum_jM_{ij}>0]}{\sum_iw_i}
 $$
 
 $w_i$ 表示命题重要性. 数字, 结论和行动建议可以赋更高权重. 支持关系可以由人工, NLI 或 LLM judge 判断, 自动评估器自身也要在人工样本上校准.
@@ -50,7 +50,7 @@ RAFT 在训练样本中提供问题, oracle 文档和干扰文档, 让模型学�
 检索器训练常用对比目标. 对查询 $q$, 正文档 $d^+$ 与负样本集合 $D^-$, 一种损失为:
 
 $$
-L_{\text{ret}}=-\log\frac{\exp s(q,d^+)}{\exp s(q,d^+)+\sum_{d^-\in D^-}\exp s(q,d^-)}.
+L_{\text{ret}}=-\log\frac{\exp s(q,d^+)}{\exp s(q,d^+)+\sum_{d^-\in D^-}\exp s(q,d^-)}
 $$
 
 难负样本来自当前检索器高排但不支持答案的文档. 同实体不同版本, 数值接近和否定相反比随机负样本更能训练决策边界. 在线反馈不能把点击直接当相关性, 位置偏差, 界面和既有排序都会影响点击.

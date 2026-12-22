@@ -1,10 +1,10 @@
 ---
-title: "04 · SPIN: 自对弈微调"
+title: "04 · SPIN, 自对弈微调"
 published: true
 tags: ["SPIN", "自对弈", "DPO", "SFT", "无奖励模型"]
 excerpt: "SPIN (Self-Play fIne-tuNing) 从已经 SFT 过的模型继续训练, 不新增人工标注: 主玩家区分人写的 y 和上一轮模型生成的 y', 对手就是上一轮的自己."
 ---
-# SPIN: 自对弈微调
+# SPIN, 自对弈微调
 
 Chen, Deng, Yuan, Ji, Gu 的 *Self-Play Fine-Tuning Converts Weak Language Models to Strong Language Models* ([arXiv:2401.01335](https://arxiv.org/abs/2401.01335), ICML 2024) 处理的问题是: 模型已经在一份 SFT 数据上训过, 不再新增人工或 AI 标注, 能否从同一份数据里继续提升. 公式和数字以 [arXiv HTML](https://arxiv.org/html/2401.01335) 为准, DPO 的推导见 [01-DPO](../../4.6.1-离线偏好优化/01-DPO/01-DPO.md); 论文用 $\mathbf{x},\mathbf{y}$ 和 $\bm{\theta}$ 等粗体记号, 下文简写为 $x,y,\theta$.
 
@@ -17,7 +17,7 @@ Chen, Deng, Yuan, Ji, Gu 的 *Self-Play Fine-Tuning Converts Weak Language Model
 $$
 L_{\mathrm{SFT}}(\theta)
 =
--\mathbb{E}_{x\sim q(\cdot),\,y\sim p_{\mathrm{data}}(\cdot\mid x)}
+-\mathbb{E}_{x\sim q(\cdot), \, y\sim p_{\mathrm{data}}(\cdot\mid x)}
 \bigl[\log p_\theta(y\mid x)\bigr].
 \tag{1}
 $$
@@ -28,7 +28,7 @@ $$
 
 SFT 数据里的信息并没有被模型完全学到. 论文 Figure 1 给了一个例子: 同一条关于南安普顿交通方式的 prompt, iter-0 的生成很流利, 却给各种交通方式编了具体的百分比, 很可能是幻觉; 人写回答只做了定性概括. iter-1 的生成改成了不带具体百分比的定性描述, 更接近人写回答, 还补充了细节.
 
-这说明模型的生成分布和 $p_{\mathrm{data}}$ 之间还有可以利用的差距. 缺的是新的训练信号. 没有成对偏好, DPO 的 $(y_w,y_l)$ 凑不齐; 没有奖励模型, [PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 也跑不起来. SPIN 的办法是: 用模型自己的生成当反例, 人写回答当正例, 从同一份 SFT 数据里再造出对比信号.
+这说明模型的生成分布和 $p_{\mathrm{data}}$ 之间还有可以利用的差距. 缺的是新的训练信号. 没有成对偏好, DPO 的 $(y_w,y_l)$ 凑不齐; 没有奖励模型, [PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 也跑不起来. SPIN 的办法是: 用模型自己的生成当反例, 人写回答当正例, 从同一份 SFT 数据里再造出对比信号.
 
 **自对弈的两个玩家**
 
@@ -40,7 +40,7 @@ $$
 f_{t+1}
 =
 \mathop{\mathrm{argmax}}_{f\in\mathcal{F}_t}
-\mathbb{E}\bigl[f(x,y)-f(x,y')\bigr],
+\mathbb{E}\bigl[f(x, y)-f(x, y')\bigr],
 \tag{2}
 $$
 
@@ -50,7 +50,7 @@ $$
 f_{t+1}
 =
 \mathop{\mathrm{argmin}}_{f\in\mathcal{F}_t}
-\mathbb{E}\bigl[\ell\bigl(f(x,y)-f(x,y')\bigr)\bigr].
+\mathbb{E}\bigl[\ell\bigl(f(x, y)-f(x, y')\bigr)\bigr].
 \tag{3}
 $$
 
@@ -62,11 +62,11 @@ SPIN 取 logistic 损失 $\ell(t)=\log(1+\exp(-t))$. 它非负, 光滑, $t\to\in
 
 $$
 \max_{p}\;
-\mathbb{E}_{x\sim q,\,y\sim p(\cdot\mid x)}
-\bigl[f_{t+1}(x,y)\bigr]
+\mathbb{E}_{x\sim q, \, y\sim p(\cdot\mid x)}
+\bigl[f_{t+1}(x, y)\bigr]
 -
-\lambda\,\mathbb{E}_{x\sim q}
-\mathrm{KL}\bigl(p(\cdot\mid x)\,\Vert\,p_{\theta_t}(\cdot\mid x)\bigr).
+\lambda\, \mathbb{E}_{x\sim q}
+\mathrm{KL}\bigl(p(\cdot\mid x)\, \Vert\, p_{\theta_t}(\cdot\mid x)\bigr).
 \tag{4}
 $$
 
@@ -76,7 +76,7 @@ $$
 \widehat p(y\mid x)
 \propto
 p_{\theta_t}(y\mid x)
-\exp\bigl(\lambda^{-1}f_{t+1}(x,y)\bigr).
+\exp\bigl(\lambda^{-1}f_{t+1}(x, y)\bigr).
 \tag{5}
 $$
 
@@ -94,7 +94,7 @@ $$
 优化式 (3) 得到的主玩家是
 
 $$
-f_{t+1}(x,y)
+f_{t+1}(x, y)
 =
 \lambda\log\frac{p_{\theta_{t+1}}(y\mid x)}{p_{\theta_t}(y\mid x)}.
 \tag{7}
@@ -115,7 +115,7 @@ iter-0 指第一次用 SFT 模型生成 $y'$ 并训练, 得到 $p_{\theta_1}$. �
 把式 (6) 代入式 (3):
 
 $$
-L_{\mathrm{SPIN}}(\theta,\theta_t)
+L_{\mathrm{SPIN}}(\theta, \theta_t)
 =
 \mathbb{E}
 \Biggl[
@@ -146,7 +146,7 @@ $$
 $$
 \nabla_\theta\ell(\Delta)
 =
--\lambda\,\sigma(-\Delta)
+-\lambda\, \sigma(-\Delta)
 \bigl[
 \nabla_\theta\log p_\theta(y\mid x)
 -
@@ -246,7 +246,7 @@ $$
 评测用 Open LLM Leaderboard 的六项: Arc (25-shot), TruthfulQA (0-shot), Winogrande (5-shot), GSM8k (5-shot), HellaSwag (10-shot), MMLU (5-shot).
 
 | 模型 | Arc | TruthfulQA | Winogrande | GSM8k | HellaSwag | MMLU | 平均 |
-|------|----:|----------:|----------:|------:|----------:|-----:|-----:|
+|------|----: |----------: |----------: |------: |----------: |-----: |-----: |
 | zephyr-7b-sft-full | 60.41 | 43.73 | 74.19 | 26.76 | 82.85 | 60.92 | 58.14 |
 | SPIN iter-0 | 63.40 | 49.18 | 72.69 | 35.10 | 84.38 | 60.03 | 60.80 |
 | SPIN iter-1 | 65.19 | 55.17 | 72.30 | 35.78 | 84.96 | 59.34 | 62.12 |
@@ -291,17 +291,17 @@ Figure 4 还显示, iter-0 训练更多 epoch 时分数保持稳定, 没有下�
 
 ### 与相邻方法的分工
 
-**DPO.** 需要 $(x,y_w,y_l)$. 论文的对照模型 zephyr-7b-beta 从同一个 zephyr-7b-sft-full 出发, 在约 62k 条 UltraFeedback Binarized 上训练, chosen 和 rejected 由 GPT-4 打分决定. SPIN 只用已有 SFT 数据: 从 UltraChat200k 随机取 50k 条 prompt, 由当前模型生成回答, 胜者是原来的人写回答.
+**DPO.**  需要 $(x,y_w,y_l)$. 论文的对照模型 zephyr-7b-beta 从同一个 zephyr-7b-sft-full 出发, 在约 62k 条 UltraFeedback Binarized 上训练, chosen 和 rejected 由 GPT-4 打分决定. SPIN 只用已有 SFT 数据: 从 UltraChat200k 随机取 50k 条 prompt, 由当前模型生成回答, 胜者是原来的人写回答.
 
-**Self-Rewarding.** 让模型自己当裁判给回答打分, 构造偏好对再迭代 DPO, 见 [05-Self-Rewarding](../05-Self-Rewarding-自奖励/05-Self-Rewarding-自奖励.md). SPIN 没有打分这一步, 也没有显式的偏好标签, 对比信号只来自「人写还是模型写」.
+**Self-Rewarding.**  让模型自己当裁判给回答打分, 构造偏好对再迭代 DPO, 见 [05-Self-Rewarding](../05-Self-Rewarding-自奖励/05-Self-Rewarding-自奖励.md). SPIN 没有打分这一步, 也没有显式的偏好标签, 对比信号只来自「人写还是模型写」.
 
-**Iterative DPO.** 论文 §4.2 提到 Xu 等 (2023) 用 Pairwise Cringe Loss 做迭代偏好优化, 把 DPO 推广成迭代形式; 同期的 Self-Rewarding 也用迭代 DPO, 由模型自己提供偏好反馈. 论文的区分是: 这两种方法每轮都要有中间的奖励或偏好反馈来决定胜负, SPIN 的自我评估是隐式的, 胜负由「人写还是模型写」直接确定, 不需要任何中间打分.
+**Iterative DPO.**  论文 §4.2 提到 Xu 等 (2023) 用 Pairwise Cringe Loss 做迭代偏好优化, 把 DPO 推广成迭代形式; 同期的 Self-Rewarding 也用迭代 DPO, 由模型自己提供偏好反馈. 论文的区分是: 这两种方法每轮都要有中间的奖励或偏好反馈来决定胜负, SPIN 的自我评估是隐式的, 胜负由「人写还是模型写」直接确定, 不需要任何中间打分.
 
-**PPO, GRPO.** 在线从当前策略采样, 用奖励模型或规则打分. SPIN 训练中没有奖励, 没有组内归一化, 采样只在每轮开始时做一次, 采样时对手权重冻结.
+**PPO, GRPO.**  在线从当前策略采样, 用奖励模型或规则打分. SPIN 训练中没有奖励, 没有组内归一化, 采样只在每轮开始时做一次, 采样时对手权重冻结.
 
-**RAFT.** 每条 prompt 采多条, 用奖励模型打分, 只拿最高分那条做 SFT, 其余丢弃. SPIN 没有奖励模型, $y'$ 作为反例进入损失. 见 [04-RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md).
+**RAFT.**  每条 prompt 采多条, 用奖励模型打分, 只拿最高分那条做 SFT, 其余丢弃. SPIN 没有奖励模型, $y'$ 作为反例进入损失. 见 [04-RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md).
 
-**其他自训练方法.** 论文提到 Singh 等的合成数据自训练仍需要二值反馈 (正确或错误), Burns 等的弱到强泛化需要弱模型和强模型同时在场. SPIN 只需要一个 SFT 过的模型和它的 SFT 数据.
+**其他自训练方法.**  论文提到 Singh 等的合成数据自训练仍需要二值反馈 (正确或错误), Burns 等的弱到强泛化需要弱模型和强模型同时在场. SPIN 只需要一个 SFT 过的模型和它的 SFT 数据.
 
 | | 数据 | 参考 | 奖励模型 | 正例与反例 |
 |--|------|------|---------|-----------|
@@ -344,25 +344,25 @@ Figure 4 还显示, iter-0 训练更多 epoch 时分数保持稳定, 没有下�
 
 ### 失效模式
 
-**上限固定.** 收敛点就是 $p_{\mathrm{data}}$, 想超过 SFT 数据本身的质量, 必须换数据或引入外部信号.
+**上限固定.**  收敛点就是 $p_{\mathrm{data}}$, 想超过 SFT 数据本身的质量, 必须换数据或引入外部信号.
 
-**收益递减.** 第四轮只增加 0.19, 成本却和第二轮一样高. 每多一轮之前, 先看上一轮的增量是否还值得一次完整的生成加训练.
+**收益递减.**  第四轮只增加 0.19, 成本却和第二轮一样高. 每多一轮之前, 先看上一轮的增量是否还值得一次完整的生成加训练.
 
-**分项不一定都升.** Winogrande 和 MMLU 始终低于 SFT, BBH 的 Sports Understanding 下降. 只看平均分会掩盖这些退步.
+**分项不一定都升.**  Winogrande 和 MMLU 始终低于 SFT, BBH 的 Sports Understanding 下降. 只看平均分会掩盖这些退步.
 
-**单轮多 epoch 不等于迭代.** 对手不换, 训练很快饱和.
+**单轮多 epoch 不等于迭代.**  对手不换, 训练很快饱和.
 
-**再做 SFT 有害.** 对已 SFT 的模型在同一数据上继续 SFT, 平均分会下降.
+**再做 SFT 有害.**  对已 SFT 的模型在同一数据上继续 SFT, 平均分会下降.
 
-**多轮对话只用了第一轮.** 后续轮次的上下文更长, 论文没有测试.
+**多轮对话只用了第一轮.**  后续轮次的上下文更长, 论文没有测试.
 
-**模板不一致.** 采样模板和训练模板不同, 会让 $y'$ 的分布和训练时的条件不一致.
+**模板不一致.**  采样模板和训练模板不同, 会让 $y'$ 的分布和训练时的条件不一致.
 
-**参考模型用错.** 直接套用 DPO 配置时, 参考模型容易一直停在最初的 SFT 模型. 这样做的话, 第 $t$ 轮的 $y'$ 来自 $p_{\theta_t}$, 对数比却以 $p_{\theta_0}$ 为基准, 式 (5) 到式 (7) 的推导不再成立, 训练目标也就和式 (8) 不同. 检查方法是看每轮第一个 step 的损失是否接近 $\log2$: 参考模型等于训练起点时, 所有样本的 $\Delta$ 都是 0.
+**参考模型用错.**  直接套用 DPO 配置时, 参考模型容易一直停在最初的 SFT 模型. 这样做的话, 第 $t$ 轮的 $y'$ 来自 $p_{\theta_t}$, 对数比却以 $p_{\theta_0}$ 为基准, 式 (5) 到式 (7) 的推导不再成立, 训练目标也就和式 (8) 不同. 检查方法是看每轮第一个 step 的损失是否接近 $\log2$: 参考模型等于训练起点时, 所有样本的 $\Delta$ 都是 0.
 
-**生成多样性不足.** 每条 prompt 只采一个 $y'$. 采样温度过低时, $y'$ 集中在少数高概率回答上, 主玩家压低的只是这几种回答.
+**生成多样性不足.**  每条 prompt 只采一个 $y'$. 采样温度过低时, $y'$ 集中在少数高概率回答上, 主玩家压低的只是这几种回答.
 
-带奖励的在线采样方法见 [04-PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 和 [01-GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md), AI 反馈见 [4.7.1-RLAIF](../../../4.7-AI反馈与奖励过优化/4.7.1-RLAIF/4.7.1-RLAIF.md).
+带奖励的在线采样方法见 [04-PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 和 [01-GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md), AI 反馈见 [4.7.1-RLAIF](../../../4.7-AI反馈与奖励过优化/4.7.1-RLAIF/4.7.1-RLAIF.md).
 
 **参考文献**
 

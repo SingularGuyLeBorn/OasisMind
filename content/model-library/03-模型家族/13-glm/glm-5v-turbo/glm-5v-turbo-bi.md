@@ -396,7 +396,7 @@ Vision2Web [14], our benchmark for end-to-end visual website development, is one
 Vision2Web [14] 是我们的端到端视觉网站开发基准, 也是这一看法的具体体现. 每个任务不只基于一条文字指令, 而是基于更丰富的规格, 可能包括 PRD, 视觉稿, 参考页面和资源素材, 让任务定义更完整. 评测上, 我们不把网站开发当成松散的开放问题, 而是用基于工作流的验证, 通过一串受控的, 相互依赖的步骤来评估执行, 而不是只看单一最终状态. 这样更容易比较系统, 归因失败, 并把不同形式的信号分开建模, 比如交互执行中的功能正确性, 以及在更隔离的比较设定下的视觉一致性. 在这个意义上, Vision2Web 不只是一个基准, 也是一次把任务构造, 验证和反馈设计对齐起来, 以更好支撑可靠评测与优化的具体尝试.
 
 > **再看:** Vision2Web 是本团队的基准, GLM-5V-Turbo 在上面排第几?
-> 排最后. 参考文献 [14] 的作者里, 除第一作者 Z. He 无法从缩写确认外, W. Hong, Z. Yang, Z. Pan, M. Liu, X. Gu, J. Tang 都能在第 13 页名单里找到对应的全名 (Wenyi Hong, Zhen Yang, Ziyang Pan, Mingdao Liu, Xiaotao Gu, Jie Tang). 第 11 页图 4 的 Vision2Web 一行: GLM-5V-Turbo 31.0, Kimi K2.5 33.2, Claude Opus 4.6 43.5. 同属多模态编程的 Flame-VLM-Code 上 Claude 也更高 (98.8 对 93.8). 多模态编程三项里 GLM-5V-Turbo 只在 Design2Code 上领先, 第 2 页挑出来讲的也正是这一项.
+> 排最后. 参考文献 [14] 的作者里, 除第一作者 Z. He 的缩写对不上全名外, W. Hong, Z. Yang, Z. Pan, M. Liu, X. Gu, J. Tang 都能在第 13 页名单里找到对应的全名 (Wenyi Hong, Zhen Yang, Ziyang Pan, Mingdao Liu, Xiaotao Gu, Jie Tang). 第 11 页图 4 的 Vision2Web 一行: GLM-5V-Turbo 31.0, Kimi K2.5 33.2, Claude Opus 4.6 43.5. 同属多模态编程的 Flame-VLM-Code 上 Claude 也更高 (98.8 对 93.8). 多模态编程三项里 GLM-5V-Turbo 只在 Design2Code 上领先, 第 2 页挑出来讲的也正是这一项.
 
 ## 5 Evaluation (评测)
 

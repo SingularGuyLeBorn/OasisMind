@@ -16,12 +16,13 @@
 
 ### 提问 vs 动手
 
-| 情况 | 怎么做 |
-|---|---|
+
+| 情况                                                             | 怎么做                                                             |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | 用户需求本身不清楚（目标、范围、成功标准、改 Chat 还是改审批页） | **先问清再动手**。问需求，不要问「Redis 还是内存」这类技术选择题。 |
-| 用户**明确禁止提问**（「不要问」「开始吧」「你理解一下直接做」） | **立刻按最不可能出错的方式写**。禁止停下来列选项。 |
-| 用户明确要求另一种开工方式（先设计、先实验、先出两种方案） | 听用户的。 |
-| 需求已清楚，只剩实现细节 | 技术决策自己拍板（见「自主执行」）。不要把架构选型抛回用户。 |
+| 用户**明确禁止提问**（「不要问」「开始吧」「你理解一下直接做」） | **立刻按最不可能出错的方式写**。禁止停下来列选项。                 |
+| 用户明确要求另一种开工方式（先设计、先实验、先出两种方案）       | 听用户的。                                                         |
+| 需求已清楚，只剩实现细节                                         | 技术决策自己拍板（见「自主执行」）。不要把架构选型抛回用户。       |
 
 ### 「最不可能出错」= 默认开工方式（用户禁止提问，或未指定别的方式时）
 
@@ -59,16 +60,17 @@ const SAVE_TIMEOUT_MS = 8_000;
 
 ## 技术栈
 
-| 层级 | 技术 |
-|---|---|
-| 语言 | TypeScript 5.8、Node（server 用 `tsx`） |
-| 包管理 | pnpm monorepo（`workspace:*`） |
-| 前端 | Next.js 16 + React 19 App Router、Tailwind 4、shadcn、Framer Motion、Three.js |
-| 编辑/渲染 | Milkdown 7；`react-markdown` + remark/rehype |
-| 通信 | tRPC 11 + TanStack Query 5 + superjson |
-| 状态 | 无全局 zustand；Chat 用三层 store hooks |
-| 后端 | Express 5、Prisma 6 + SQLite、Zod（`packages/shared`） |
-| 测试 | Vitest 3；Playwright（本机 Chrome） |
+
+| 层级      | 技术                                                                          |
+| ----------- | ------------------------------------------------------------------------------- |
+| 语言      | TypeScript 5.8、Node（server 用 `tsx`）                                       |
+| 包管理    | pnpm monorepo（`workspace:*`）                                                |
+| 前端      | Next.js 16 + React 19 App Router、Tailwind 4、shadcn、Framer Motion、Three.js |
+| 编辑/渲染 | Milkdown 7；`react-markdown` + remark/rehype                                  |
+| 通信      | tRPC 11 + TanStack Query 5 + superjson                                        |
+| 状态      | 无全局 zustand；Chat 用三层 store hooks                                       |
+| 后端      | Express 5、Prisma 6 + SQLite、Zod（`packages/shared`）                        |
+| 测试      | Vitest 3；Playwright（本机 Chrome）                                           |
 
 `docker-compose.yml` 里的 PostgreSQL 仅作未来扩展；日常用 SQLite（`DATABASE_URL="file:./dev.db"`）。
 
@@ -122,7 +124,7 @@ pnpm validate     # lint → test → build → e2e
 ## 开发约定
 
 - 注释、UI、commit、文档：**中文**；代码标识符：**英文**。
-- 写 / 改中文知识库与文档后，用 `config/skills/shuorenhua/`（说人话）过一遍去 AI 味：技术文按 `docs` 场景 minimal 档，保公式 / 数字 / 术语不漂移；同型句式骨架（如成串的「不是 X，而是 Y」）和「非常」类渲染词扎堆要降密度。改完按它的两步回读清单自查。升级走替换目录（上游：<https://github.com/MrGeDiao/shuorenhua>）。
+- 写 / 改中文知识库与文档后，用 `config/skills/shuorenhua/`（说人话）过一遍去 AI 味：技术文按 `docs` 场景 minimal 档，保公式 / 数字 / 术语不漂移；同型句式骨架（如成串的「不是 X，而是 Y」）和「非常」类渲染词扎堆要降密度。改完按它的两步回读清单自查。升级走替换目录（上游：[https://github.com/MrGeDiao/shuorenhua](https://github.com/MrGeDiao/shuorenhua)）。
 - **技术文章不写审计式元评论**：直接陈述事实，不要写「证据状态」「本篇不展开」「已删除」「流传的」「旧稿」这类词。如果内容没有来源或已被证伪，直接不写，不要写出来再否定它。
 - 图标用 Lucide 或 `apps/web/lib/icons.tsx`；禁止 emoji 当 UI 图标。
 - 前端 class 合并用 `cn()`（`apps/web/lib/utils.ts`）。Chat 动画：`spring 260/26`。
@@ -136,7 +138,7 @@ pnpm validate     # lint → test → build → e2e
 - 提交前：相关包 `lint` + `test` 绿。单测绿 ≠ 运行时无错。
 - 禁止：`git add -A`、`--no-verify`、改 `git config`、force-push master、amend 已推送提交。
 - 按路径 `git add`；误创建的 agent/测试垃圾发现即删；不提交 `.env` / `*.db` / 密钥。
-- PowerShell 无 `&&` / `printf`：用 `;` 与 `` `n `` / 多个 `-m`。
+- PowerShell 无 `&&` / `printf`：用 `;` 与 `` `n`` / 多个 `-m`。
 
 ### tRPC
 
@@ -158,12 +160,13 @@ pnpm validate     # lint → test → build → e2e
 
 ### 单文件收拢（禁止平行第二套）
 
-| 层 | 收拢点 | 禁止 |
-|---|---|---|
-| 实体 Service | `infra/entityServices/<entity>Service.ts` | `services/` 子树、兼容 re-export |
-| 域路由 | `infra/trpcRouters/<domain>Router.ts`；`router.ts` 只聚合 | `trpc/routers/` |
-| 数据 hooks | `apps/web/lib/hooks.ts` | `hooks/` 目录 |
-| 通用 UI | `apps/web/components/shared.tsx` | `components/shared/` |
+
+| 层           | 收拢点                                                    | 禁止                             |
+| -------------- | ----------------------------------------------------------- | ---------------------------------- |
+| 实体 Service | `infra/entityServices/<entity>Service.ts`                 | `services/` 子树、兼容 re-export |
+| 域路由       | `infra/trpcRouters/<domain>Router.ts`；`router.ts` 只聚合 | `trpc/routers/`                  |
+| 数据 hooks   | `apps/web/lib/hooks.ts`                                   | `hooks/` 目录                    |
+| 通用 UI      | `apps/web/components/shared.tsx`                          | `components/shared/`             |
 
 工具域按 `infra/tools/native/{fs,web,shell,…}` 叶子拆分，这不是「平行 Service」。
 
@@ -194,6 +197,7 @@ pnpm validate     # lint → test → build → e2e
 架构层根治 = **把不变量收进 store 的 reducer / action，编排层写错也打不破**。判断标准只有一条：
 
 > **删掉你这段编排层补丁，bug 还会不会复现？**
+>
 > - 会复现 → 你的不变量没收进 store，你打的还是补丁，只是包装得更精致。
 > - 不会复现 → 编排层再怎么写错时序，reducer 都会拒绝非法转移，这才是架构落地。
 
@@ -211,11 +215,11 @@ pnpm validate     # lint → test → build → e2e
 
 改任何状态机 / 编排层 / 多层 store 协作之前，先回答：
 
-- [ ] 这次 bug 的**根因**属于哪一层职责越界 / 不变量缺失？说不清楚就别动手。
-- [ ] 我的修复是改 store 的 reducer / action，还是又加了一段编排层时序猜测？后者一律打回。
-- [ ] 删掉我新加的编排层代码，reducer 还能不能保证正确？不能就是补丁。
-- [ ] 我有没有新增 `await hydrate` / `setTimeout` / `queueMicrotask` / `phase === "xxx"` 守卫？有就是**正在打补丁的信号**，停下来重新设计。
-- [ ] 这个不变量能不能写成一句中文，让半年后的自己 / 别的 AI 看懂？写不出就是没想清楚。
+- [ ]  这次 bug 的**根因**属于哪一层职责越界 / 不变量缺失？说不清楚就别动手。
+- [ ]  我的修复是改 store 的 reducer / action，还是又加了一段编排层时序猜测？后者一律打回。
+- [ ]  删掉我新加的编排层代码，reducer 还能不能保证正确？不能就是补丁。
+- [ ]  我有没有新增 `await hydrate` / `setTimeout` / `queueMicrotask` / `phase === "xxx"` 守卫？有就是**正在打补丁的信号**，停下来重新设计。
+- [ ]  这个不变量能不能写成一句中文，让半年后的自己 / 别的 AI 看懂？写不出就是没想清楚。
 
 #### 本项目已落地的范例（参照执行）
 
@@ -239,18 +243,21 @@ pnpm validate     # lint → test → build → e2e
 
 #### 推拉结合（强制双通道，不是二选一）
 
-| 通道 | 职责 | 不做的后果 |
-|---|---|---|
+
+| 通道           | 职责                                                                                                                                   | 不做的后果                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | **PUSH（推）** | 权威写点**同事务/同调用栈内**推 SSE / hub 内存 /（跨标签）BroadcastChannel；Chat 或管理页订阅后 `invalidate`/`setData`/`reducer patch` | 用户盯着开着的页，库已变、界面假死，只能 F5 → **P0 事故** |
-| **PULL（拉）** | 进页 / 刷新 / 管理页挂载时从权威源再水合；开着的管理页对「进行中」态保留短 `refetchInterval` 作兜底（推是主路径，拉是保险） | F5 丢气泡 / 丢任务 / 丢 cron 状态 → **P0 事故** |
+| **PULL（拉）** | 进页 / 刷新 / 管理页挂载时从权威源再水合；开着的管理页对「进行中」态保留短 `refetchInterval` 作兜底（推是主路径，拉是保险）            | F5 丢气泡 / 丢任务 / 丢 cron 状态 → **P0 事故**           |
 
 **禁止**：
+
 - 只写 `prisma.*.create/update`，不推事件，交付文案写「刷新一下就好」
 - 只靠内存乐观 UI，不落库，刷新变空白
 - 只用 mount 一次 `useQuery`、无 SSE、无 interval，后台改了列表永陈旧
 - 用 `setTimeout` / `useEffect` 猜时序代替推送（那是补丁，打回）
 
 **合法 PUSH 通道（优先从上到下）**：
+
 1. `SessionStreamHub.pushExternalEvent`（`message_upserted` / `cron_job_updated` / `session_list_changed` / `approval_updated` / …）
 2. hub 内存态（`listRunning`、环形缓冲）
 3. 事件驱动的 React Query `invalidate` / `setData`（必须由 1/2 触发，不是用户手刷）
@@ -266,20 +273,21 @@ pnpm validate     # lint → test → build → e2e
 
 #### 前端职责边界（死命令）
 
-| 前端必须 | 前端严禁 |
-|---|---|
-| 订 PUSH + 做 PULL 水合 | 把业务真相 invent 在本地又不同步 |
-| reducer / `setData` 幂等 patch | `useEffect` / `setTimeout` 赌「何时出现」 |
-| 管理页：有 running/pending 就短轮询兜底 | 「刷新当修复」、交付说明教用户按 F5 |
-| 跨标签仍一致 | 只伺候当前焦点页 |
+
+| 前端必须                                | 前端严禁                                  |
+| ----------------------------------------- | ------------------------------------------- |
+| 订 PUSH + 做 PULL 水合                  | 把业务真相 invent 在本地又不同步          |
+| reducer / `setData` 幂等 patch          | `useEffect` / `setTimeout` 赌「何时出现」 |
+| 管理页：有 running/pending 就短轮询兜底 | 「刷新当修复」、交付说明教用户按 F5       |
+| 跨标签仍一致                            | 只伺候当前焦点页                          |
 
 #### 自检清单（改状态机 / SSE / 管理页 / Chat 前必过，打勾才能交）
 
-- [ ] **PUSH**：权威写点之后调了 `uiStateNotify` 或等价 `pushExternalEvent`？
-- [ ] **PULL**：刷新 / 进页能从 DB·list·getById 完整回来？
-- [ ] 用户开着 A 页、在 B 触发变化，A 会不会自己动？不会 → **缺 PUSH**，不准合。
-- [ ] 立刻 F5，信息还在吗？不在 → **缺 PULL/落库**，不准合。
-- [ ] 交付里有没有「刷新一下」？有 → **打回重做**。
+- [ ]  **PUSH**：权威写点之后调了 `uiStateNotify` 或等价 `pushExternalEvent`？
+- [ ]  **PULL**：刷新 / 进页能从 DB·list·getById 完整回来？
+- [ ]  用户开着 A 页、在 B 触发变化，A 会不会自己动？不会 → **缺 PUSH**，不准合。
+- [ ]  立刻 F5，信息还在吗？不在 → **缺 PULL/落库**，不准合。
+- [ ]  交付里有没有「刷新一下」？有 → **打回重做**。
 
 #### 反例（已踩过，再犯按失职论）
 
@@ -377,11 +385,12 @@ E2E 进程由 `apps/web/e2e-global/setup.mjs` 启动（不要再用 Playwright `
 
 ## Swarm 要点
 
-| tier | 权限 |
-|---|---|
-| `super` | 近全能；禁删自己 / 自降 tier；属系统 Root Workspace |
-| `manager` | 本 Workspace CRUD；除向超级报告外不出域 |
-| `sub` | 执行 + `report_back` / `notify_parent` |
+
+| tier      | 权限                                                |
+| ----------- | ----------------------------------------------------- |
+| `super`   | 近全能；禁删自己 / 自降 tier；属系统 Root Workspace |
+| `manager` | 本 Workspace CRUD；除向超级报告外不出域             |
+| `sub`     | 执行 + `report_back` / `notify_parent`              |
 
 关键模块：`swarmPermissionGuard`、`swarmBus`、`heartbeatEngine`、`swarmOrchestrator`、`swarmInitializer`。决策见 `docs/development/design-decisions.md`。
 
@@ -400,23 +409,24 @@ E2E 进程由 `apps/web/e2e-global/setup.mjs` 启动（不要再用 Playwright `
 
 ## 快速导航
 
-| 想做的事 | 先看 |
-|---|---|
-| 产品背景 / 快速开始 | `README.md` |
-| 迁移与同步 | `MIGRATION_PLAN.md` |
-| 模块 / 实体 / CRUD | `docs/development/README.md` |
-| 设计决策（已确认） | `docs/development/design-decisions.md` |
-| Chat 状态机样板 | `docs/development/chat-state-architecture.md` |
-| 场景 / 并发 | `scenarios.md` / `concurrency.md` |
-| UI 推拉 | 本文件「推拉结合」；`infra/uiStateNotify.ts`；`.cursor/rules/ui-state-realtime.mdc` |
-| 战地笔记 | `docs/development/开发心路历程.md` |
-| 未做完的功能 | `docs/development/future-features.md` |
-| Agent 工具 / MCP / Skill | `infra/agentTools.ts`、`infra/tools/`、`infra/loop/` |
-| 改 tRPC | `apps/server/src/router.ts`、`packages/shared/src/schemas.ts` |
-| 改 sync | `apps/server/src/scripts/sync.ts` |
-| 新建知识库或设计领域目录 | `docs/knowledge-base-design.md`；先判断知识库类型与主分类轴，再建目录 |
+
+| 想做的事                 | 先看                                                                                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 产品背景 / 快速开始      | `README.md`                                                                                               |
+| 迁移与同步               | `MIGRATION_PLAN.md`                                                                                       |
+| 模块 / 实体 / CRUD       | `docs/development/README.md`                                                                              |
+| 设计决策（已确认）       | `docs/development/design-decisions.md`                                                                    |
+| Chat 状态机样板          | `docs/development/chat-state-architecture.md`                                                             |
+| 场景 / 并发              | `scenarios.md` / `concurrency.md`                                                                         |
+| UI 推拉                  | 本文件「推拉结合」；`infra/uiStateNotify.ts`；`.cursor/rules/ui-state-realtime.mdc`                       |
+| 战地笔记                 | `docs/development/开发心路历程.md`                                                                        |
+| 未做完的功能             | `docs/development/future-features.md`                                                                     |
+| Agent 工具 / MCP / Skill | `infra/agentTools.ts`、`infra/tools/`、`infra/loop/`                                                      |
+| 改 tRPC                  | `apps/server/src/router.ts`、`packages/shared/src/schemas.ts`                                             |
+| 改 sync                  | `apps/server/src/scripts/sync.ts`                                                                         |
+| 新建知识库或设计领域目录 | `docs/knowledge-base-design.md`；先判断知识库类型与主分类轴，再建目录                                     |
 | 改知识库文章、目录或编号 | `docs/writing-spec.md` §3.5；一级、二级必须使用同名目录与同名首页，只有 `1.1.1` 三级节点允许直接成为叶子 |
-| 测试圣经 / 满分标准 | `docs/development/testing.md` |
+| 测试圣经 / 满分标准      | `docs/development/testing.md`                                                                             |
 
 ---
 
@@ -429,3 +439,6 @@ E2E 进程由 `apps/web/e2e-global/setup.mjs` 启动（不要再用 Playwright `
 ---
 
 最后更新：2026-08-25。本文件只保留助手日常纪律与导航；变更史见 `CHANGELOG.md` / git / `design-decisions.md`。
+
+
+写文章优先看 writingspec

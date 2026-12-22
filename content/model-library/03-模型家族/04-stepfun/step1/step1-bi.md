@@ -208,7 +208,7 @@ We believe OpenAI has been advancing its AGI plan along one main line and two si
 ![Image block](images/p03-image.png)
 
 > **停一下:** page 3 图 「通往 AGI 的路径方向」 与正文点名的 Sora / Q* / Figure01 / GPT-5, 是在宣称阶跃星辰已交付同款产品, 还是在转述 OpenAI 路径?
-> 正文主语是 「OpenAI ... 推进它的 AGI 计划」; 图标题与轴标签也是路径示意. 阶跃自己的产品句在段末, 只点 Step-1 / Step-1V 上的跃问与冒泡鸭. 不要把图中的 GPT-5? / Q* / figure.ai 写成 Step 系列已发布项.
+> 正文主语是 「OpenAI ... 推进它的 AGI 计划」; 图标题与轴标签也是路径示意. 阶跃自己的产品句在段末, 只点 Step-1 / Step-1V 上的跃问与冒泡鸭. 图中的 GPT-5? / Q* / figure.ai 是 OpenAI 路线上的参照物, 不是 Step 系列已发布项.
 
 <u>At StepFun, from the start we have solidly done every node along this evolution path.</u>
 

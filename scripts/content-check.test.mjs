@@ -20,3 +20,11 @@ test("实际知识库可以执行编号标题验收", () => {
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.ok(result.stdout.includes("[frontmatter] 通过"));
 });
+
+test("新建 LoopedTransformer 与 JEPA 通过 hygiene 检查", () => {
+  for (const garden of ["LoopedTransformer", "JEPA"]) {
+    const result = run("hygiene", `--garden=${garden}`);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.ok(result.stdout.includes("[hygiene] 通过"));
+  }
+});

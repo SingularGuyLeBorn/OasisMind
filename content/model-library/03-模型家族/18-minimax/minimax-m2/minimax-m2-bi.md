@@ -571,7 +571,7 @@ The core objective of reasoning data is to equip the model with the ability to e
 
 **Quality Assurance.** Scaling at volume introduces the risk of noise and incorrect data. To maintain correctness, we enforce quality control across every stage of the pipeline. For queries, we apply multi-stage cleaning that combines direct query tagging with cross-comparison of rollout responses to identify ambiguous or ill-formed problems. For verifiers, we conduct systematic case analysis to cover more boundary conditions and edge cases, ensuring verification logic remains accurate across diverse problem types. For answers, we cross-check correctness by comparing performance differentials across multiple models, flagging instances where disagreements indicate potential labeling errors. For responses, we apply a structured rubric-based scoring framework that evaluates reasoning traces along well-defined quality dimensions before inclusion in the training corpus.
 
-**质量保障.** 大规模 Scaling 会带来噪声和错误数据的风险. 为保证正确, 我们在管线的每个阶段都做质量控制. 对查询, 做多阶段清洗, 把直接给查询打标和交叉比对 rollout 回答结合起来, 找出含糊或表述有误的问题. 对验证器, 做系统的案例分析, 覆盖更多边界条件和极端情况, 保证验证逻辑在各种题型上都准确. 对答案, 通过比较多个模型的表现差异来交叉核对正确性, 标出因分歧而可能存在标注错误的实例. 对回答, 用一套结构化的量表打分框架, 在收入训练语料之前沿明确定义的质量维度评估推理过程.
+**质量保障.** 大规模 Scaling 会带来噪声和错误数据的风险. 为保证正确, 我们在管线的每个阶段都做质量控制. 对查询, 做多阶段清洗, 把直接给查询打标和交叉比对 rollout 回答结合起来, 找出含糊或表述有误的问题. 对验证器, 做系统的案例分析, 覆盖更多边界条件和极端情况, 保证验证逻辑在各种题型上都准确. 对答案, 通过比较多个模型的表现差异来交叉比对正确性, 标出因分歧而可能存在标注错误的实例. 对回答, 用一套结构化的量表打分框架, 在收入训练语料之前沿明确定义的质量维度评估推理过程.
 
 ### 4.4. General-Purpose Conversation and Writing (通用对话与写作)
 

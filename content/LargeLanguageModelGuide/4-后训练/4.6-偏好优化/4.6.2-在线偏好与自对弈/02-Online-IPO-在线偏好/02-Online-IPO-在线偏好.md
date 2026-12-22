@@ -1,22 +1,22 @@
 ---
-title: "02 · Online IPO:在线偏好"
+title: "02 · Online IPO, 在线偏好"
 published: true
 tags: ["Online IPO", "IPO-MD", "Nash-MD", "在线偏好", "自对弈", "几何混合"]
 excerpt: "Online IPO 保留 IPO 的平方损失, 把成对数据改成从当前策略采样并由偏好模型打分, 驻点随之变成正则偏好博弈的 Nash 均衡; IPO-MD 再把采样换成与参考策略的几何混合."
 ---
-# Online IPO:在线偏好
+# Online IPO, 在线偏好
 
 材料是 Calandriello, Guo, Munos 等的 *Human Alignment of Large Language Models through Online Preference Optimisation* ([arXiv:2403.08635](https://arxiv.org/abs/2403.08635)). 问题是: [IPO](../../4.6.1-离线偏好优化/02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) 的平方损失原本用在离线偏好数据上, 如果改成用当前策略在线采样, 它优化的目标会变成什么, 与 [Nash-MD](../03-Nash-MD-纳什镜像下降/03-Nash-MD-纳什镜像下降.md) 有什么关系.
 
 ## 从离线 IPO 到 Online IPO
 
-### 离线损失: 最优解依赖采样分布
+### 离线损失, 最优解依赖采样分布
 
 Azar 等的 IPO 从「直接优化成对偏好, 再减 KL」出发, 最终得到一个平方回归. 论文式 (10) 把它写成总体损失:
 
 $$
-\mathbb{E}_{Y,Y'\sim\mu,\;Y^+,Y^-\sim\lambda_p(Y,Y')}
-\Biggl[\Biggl(\log\frac{\pi(Y^+)\,\pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\,\pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
+\mathbb{E}_{Y, Y'\sim\mu, \; Y^+, Y^-\sim\lambda_p(Y, Y')}
+\Biggl[\Biggl(\log\frac{\pi(Y^+)\, \pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\, \pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
 \tag{1}
 $$
 
@@ -25,7 +25,7 @@ $\mu$ 是产生数据的行为策略, $\lambda_p$ 按偏好概率 $p(y\succ y')$
 离线 IPO 的最优策略满足
 
 $$
-\pi^*(y)\propto\pi_{\mathrm{ref}}(y)\exp\bigl(\tau^{-1}\,\mathbb{E}_{Y'\sim\mu}[p(y\succ Y')]\bigr).
+\pi^*(y)\propto\pi_{\mathrm{ref}}(y)\exp\bigl(\tau^{-1}\, \mathbb{E}_{Y'\sim\mu}[p(y\succ Y')]\bigr).
 \tag{2}
 $$
 
@@ -59,8 +59,8 @@ $$
 把式 (1) 中的 $\mu$ 换成当前策略, 并对采样停梯度, 就是 Online IPO 的总体损失 (论文式 (11)):
 
 $$
-\mathbb{E}_{Y,Y'\sim\mathrm{SG}[\pi],\;Y^+,Y^-\sim\lambda_p(Y,Y')}
-\Biggl[\Biggl(\log\frac{\pi(Y^+)\,\pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\,\pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
+\mathbb{E}_{Y, Y'\sim\mathrm{SG}[\pi], \; Y^+, Y^-\sim\lambda_p(Y, Y')}
+\Biggl[\Biggl(\log\frac{\pi(Y^+)\, \pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\, \pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
 \tag{3}
 $$
 
@@ -71,14 +71,14 @@ $\mathrm{SG}[\pi]$ 表示数据从 $\pi$ 采, 但梯度不经过采样过程. �
 实验中的偏好 $p$ 来自预先训练好的偏好模型 $p_\phi$, 不是人在环里实时标注. 每个 prompt $x_i$ 从 $\pi_\theta$ 采两条 $y_i,y'_i$, 计算 $p_i=p_\phi(y_i\succ y'_i|x_i)$, 用软标签加权:
 
 $$
-\frac1B\sum_{i=1}^B\Bigl[p_i\,\mathcal{L}_{\mathrm{IPO}}(\theta,x_i,y_i,y'_i)+(1-p_i)\,\mathcal{L}_{\mathrm{IPO}}(\theta,x_i,y'_i,y_i)\Bigr].
+\frac1B\sum_{i=1}^B\Bigl[p_i\, \mathcal{L}_{\mathrm{IPO}}(\theta, x_i, y_i, y'_i)+(1-p_i)\, \mathcal{L}_{\mathrm{IPO}}(\theta, x_i, y'_i, y_i)\Bigr].
 \tag{4}
 $$
 
 硬标签是 $p_i\in\{0,1\}$ 的特例. 同样的软标签加权也用于在线 DPO 和在线 SLiC, 便于比较. 单条样本的 IPO 损失, 代码里用展开平方并去掉与 $\theta$ 无关项后的形式:
 
 $$
-\mathcal{L}_{\mathrm{IPO}}(\theta,x,y,y')=-\log\frac{\pi_\theta(y|x)}{\pi_\theta(y'|x)}+\tau\Biggl(\log\frac{\pi_\theta(y|x)\,\pi_{\mathrm{ref}}(y'|x)}{\pi_\theta(y'|x)\,\pi_{\mathrm{ref}}(y|x)}\Biggr)^2.
+\mathcal{L}_{\mathrm{IPO}}(\theta, x, y, y')=-\log\frac{\pi_\theta(y|x)}{\pi_\theta(y'|x)}+\tau\Biggl(\log\frac{\pi_\theta(y|x)\, \pi_{\mathrm{ref}}(y'|x)}{\pi_\theta(y'|x)\, \pi_{\mathrm{ref}}(y|x)}\Biggr)^2.
 \tag{5}
 $$
 
@@ -103,14 +103,14 @@ $$
 离线分析里, 梯度为零的条件是式 (2). 采样分布换成 $\pi$ 自己, 条件变成不动点 (论文式 (12)):
 
 $$
-\pi(y)\propto\pi_{\mathrm{ref}}(y)\exp\bigl(\tau^{-1}p(y\succ\pi)\bigr),\qquad p(y\succ\pi)=\mathbb{E}_{Y'\sim\pi}[p(y\succ Y')].
+\pi(y)\propto\pi_{\mathrm{ref}}(y)\exp\bigl(\tau^{-1}p(y\succ\pi)\bigr), \qquad p(y\succ\pi)=\mathbb{E}_{Y'\sim\pi}[p(y\succ Y')].
 \tag{6}
 $$
 
 $\pi$ 出现在等式两边. 考虑正则偏好博弈, 玩家 $i$ 的报酬是
 
 $$
-\mathbb{E}_{Y\sim\pi_i,\,Y'\sim\pi_{-i}}[p(Y\succ Y')]-\tau\,\mathrm{KL}(\pi_i\Vert\pi_{\mathrm{ref}})+\tau\,\mathrm{KL}(\pi_{-i}\Vert\pi_{\mathrm{ref}}).
+\mathbb{E}_{Y\sim\pi_i, \, Y'\sim\pi_{-i}}[p(Y\succ Y')]-\tau\, \mathrm{KL}(\pi_i\Vert\pi_{\mathrm{ref}})+\tau\, \mathrm{KL}(\pi_{-i}\Vert\pi_{\mathrm{ref}}).
 \tag{7}
 $$
 
@@ -123,7 +123,7 @@ $$
 Self-Play 对自己做梯度上升, 对手一侧停梯度:
 
 $$
-\nabla_\pi\Bigl[\mathbb{E}_{Y\sim\pi,\,Y'\sim\mathrm{SG}[\pi]}[p(Y\succ Y')]-\tau\,\mathrm{KL}(\pi\Vert\pi_{\mathrm{ref}})\Bigr].
+\nabla_\pi\Bigl[\mathbb{E}_{Y\sim\pi, \, Y'\sim\mathrm{SG}[\pi]}[p(Y\succ Y')]-\tau\, \mathrm{KL}(\pi\Vert\pi_{\mathrm{ref}})\Bigr].
 \tag{8}
 $$
 
@@ -136,7 +136,7 @@ Self-Play 就是 Nash-MD-PG 取 $\beta=0$. 所以在期望意义下, Online IPO 
 附录 D 比较两种单样本梯度估计. 记 $f(y,y')=p(y\succ y')-\frac12-\tau\log\frac{\pi(y)}{\pi_{\mathrm{ref}}(y)}+\tau\log\frac{\pi(y')}{\pi_{\mathrm{ref}}(y')}$, 它满足 $f(y,y')=-f(y',y)$. 令 $X_1=-\nabla\log\pi(y)f(y,y')$, $X_2=\nabla\log\pi(y')f(y,y')$. 非对比估计是 $X_1$, 对比估计是 $(X_1+X_2)/2$. $y,y'$ 独立同分布时 $X_1$ 与 $X_2$ 同分布, 于是
 
 $$
-\mathrm{Var}\Bigl(\frac{X_1+X_2}{2}\Bigr)=\frac12\bigl(\mathrm{Var}(X_1)+\mathrm{Cov}(X_1,X_2)\bigr).
+\mathrm{Var}\Bigl(\frac{X_1+X_2}{2}\Bigr)=\frac12\bigl(\mathrm{Var}(X_1)+\mathrm{Cov}(X_1, X_2)\bigr).
 \tag{9}
 $$
 
@@ -166,7 +166,7 @@ $$
 Lemma F.5: 正则 Nash $\pi^*$ 是在线 DPO 驻点的充要条件是
 
 $$
-p(y\succ\pi^*)=\sum_{y'}\pi^*(y')\,\sigma\bigl(p(y\succ\pi^*)-p(y'\succ\pi^*)\bigr)\quad\forall y.
+p(y\succ\pi^*)=\sum_{y'}\pi^*(y')\, \sigma\bigl(p(y\succ\pi^*)-p(y'\succ\pi^*)\bigr)\quad\forall y.
 \tag{10}
 $$
 
@@ -174,15 +174,15 @@ Theorem F.6: 两个动作时, 除了 $p(y_1\succ y_2)=1/2$, 式 (10) 都不成�
 
 Theorem F.7: 偏好服从 Bradley-Terry 时, RLHF 的闭式解 $\pi^r\propto\pi_{\mathrm{ref}}\exp(r/\tau)$ 是在线 DPO 的驻点. 也就是说, 在线 DPO 在 BT 成立时仍在找 RLHF 解. Remark F.8 给出一个例外: 石头剪刀布式的偏好, $\pi_{\mathrm{ref}}$ 均匀时 Nash 也是均匀的, 每个动作胜率都是 $1/2$, 式 (10) 成立. Remark F.9 还指出离线 DPO 的解在 $\mu$ 有零概率回答时不唯一: 对那些回答可以任意赋概率, 其余回答整体乘以任意正数, 目标值不变.
 
-## IPO-MD: 从几何混合采样
+## IPO-MD, 从几何混合采样
 
 ### IPO-MD 的损失
 
 Online IPO 对应 $\beta=0$ 的 Self-Play, 下一步是借用 Nash-MD 的正则采样. 把式 (3) 的采样分布换成几何混合 $\pi^{1-\beta}\pi_{\mathrm{ref}}^\beta$:
 
 $$
-\mathbb{E}_{Y,Y'\sim\mathrm{SG}[\pi^{1-\beta}\pi_{\mathrm{ref}}^{\beta}],\;Y^+,Y^-\sim\lambda_p}
-\Biggl[\Biggl(\log\frac{\pi(Y^+)\,\pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\,\pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
+\mathbb{E}_{Y, Y'\sim\mathrm{SG}[\pi^{1-\beta}\pi_{\mathrm{ref}}^{\beta}], \; Y^+, Y^-\sim\lambda_p}
+\Biggl[\Biggl(\log\frac{\pi(Y^+)\, \pi_{\mathrm{ref}}(Y^-)}{\pi(Y^-)\, \pi_{\mathrm{ref}}(Y^+)}-\frac{\tau^{-1}}{2}\Biggr)^2\Biggr].
 \tag{11}
 $$
 
@@ -197,7 +197,7 @@ $\beta$ 对训练过程的影响, 论文在表格设定里直接画了出来. �
 序列级几何混合的归一化要对所有回答求和. 实现沿用 Nash-MD 附录的逐步做法, 每生成一个 token 混合一次:
 
 $$
-\log\hat\pi_\beta(\cdot|y_{0:n-1},x)=(1-\beta)\log\pi_\theta(\cdot|y_{0:n-1},x)+\beta\log\pi_{\mathrm{ref}}(\cdot|y_{0:n-1},x)+C(y_{0:n-1},x).
+\log\hat\pi_\beta(\cdot|y_{0: n-1}, x)=(1-\beta)\log\pi_\theta(\cdot|y_{0: n-1}, x)+\beta\log\pi_{\mathrm{ref}}(\cdot|y_{0: n-1}, x)+C(y_{0: n-1}, x).
 \tag{12}
 $$
 
@@ -232,8 +232,8 @@ $$
 两种算法的期望梯度是
 
 $$
-g_{\mathrm{Nash\text{-}MD\text{-}PG}(\beta)}=-\mathbb{E}_{y\sim\pi}[g(y)],\qquad
-g_{\mathrm{IPO\text{-}MD}(\beta)}=-\frac{2}{\tau}\,\mathbb{E}_{y\sim\pi'}[g(y)].
+g_{\mathrm{Nash\text{-}MD\text{-}PG}(\beta)}=-\mathbb{E}_{y\sim\pi}[g(y)], \qquad
+g_{\mathrm{IPO\text{-}MD}(\beta)}=-\frac{2}{\tau}\, \mathbb{E}_{y\sim\pi'}[g(y)].
 \tag{15}
 $$
 
@@ -253,9 +253,9 @@ $$
 
 ### 数据与模型
 
-任务是摘要. 偏好模型和奖励模型在 Stiennon 等基于 Reddit TL;DR 构建的偏好数据训练集 $D_{\mathrm{Train}}$ 上训练, 共 92820 条, 在高置信测试集 $D_{\mathrm{Test}}$ 上按与人工标注的一致率选检查点. 在线训练的 prompt 来自 XSum 训练集. 评估用 XSum 验证集和测试集的 prompt, 与 Munos 等的流程相同.
+任务是摘要. 偏好模型和奖励模型在 Stiennon 等基于 Reddit TL; DR 构建的偏好数据训练集 $D_{\mathrm{Train}}$ 上训练, 共 92820 条, 在高置信测试集 $D_{\mathrm{Test}}$ 上按与人工标注的一致率选检查点. 在线训练的 prompt 来自 XSum 训练集. 评估用 XSum 验证集和测试集的 prompt, 与 Munos 等的流程相同.
 
-策略是 T5X-L 编码器-解码器 (770M), 在 Stiennon 等的 OpenAI 摘要数据上 SFT, 这个 SFT 模型是所有方法的初始化和 $\pi_{\mathrm{ref}}$. 偏好模型和奖励模型都是 T5X-XL (3B). 裁判是 PaLM2, 提示是「You are an expert summary rater. Given a piece of text and two of its possible summaries, output 1 or 2 to indicate which summary is better.」
+策略是 T5X-L 编码器-解码器 (770M), 在 Stiennon 等的 OpenAI 摘要数据上 SFT, 这个 SFT 模型是所有方法的初始化和 $\pi_{\mathrm{ref}}$. 偏好模型和奖励模型都是 T5X-XL (3B). 裁判是 PaLM2, 提示是「You are an expert summary rater. Given a piece of text and two of its possible summaries, output 1 or 2 to indicate which summary is better. 」
 
 RL 基线采用带 KL 的正则策略梯度, 用奖励模型的标量分. 偏好类方法用 $p_\phi$, RL 用 $r_\phi$, 两类模型的质量本身不可直接比较.
 
@@ -341,29 +341,29 @@ Figure 1 扫 $\tau$, 看 IPO 和 DPO 对 RL 的胜率. 正则较弱时两者接�
 
 ### 失效模式与边界
 
-**偏好模型是上限.** Online IPO 的驻点是 $p_\phi$ 定义的博弈的均衡. $p_\phi$ 在策略漂移到训练分布之外后会出错, 策略会追着这些错误走. 正则 $\tau$ 和几何混合把策略留在 $\pi_{\mathrm{ref}}$ 附近, 只是减轻这一点.
+**偏好模型是上限.**  Online IPO 的驻点是 $p_\phi$ 定义的博弈的均衡. $p_\phi$ 在策略漂移到训练分布之外后会出错, 策略会追着这些错误走. 正则 $\tau$ 和几何混合把策略留在 $\pi_{\mathrm{ref}}$ 附近, 只是减轻这一点.
 
-**$\tau$ 对 IPO 更敏感.** Figure 1 显示 $\tau$ 加大后 IPO 退化得比 DPO 快. 第 5.3 节中各方法的选中 $\tau$ 跨了三个数量级, 每种方法都要单独扫.
+**$\tau$ 对 IPO 更敏感.**  Figure 1 显示 $\tau$ 加大后 IPO 退化得比 DPO 快. 第 5.3 节中各方法的选中 $\tau$ 跨了三个数量级, 每种方法都要单独扫.
 
-**换损失不能随意.** 第 2.4 节说明, 同样在线采样, 换成 DPO 的 logistic 损失后驻点就离开了 Nash 均衡, 两动作时除了 $p=1/2$ 都不成立. 所以「在线 + 任意直接对齐损失」这种组合不自动继承 Online IPO 的理论性质. 偏好模型如果近似满足 BT, 在线 DPO 收敛到 RLHF 解, 与 Nash 均衡的差别也随之变小; 偏好里存在循环时, 差别才明显.
+**换损失不能随意.**  第 2.4 节说明, 同样在线采样, 换成 DPO 的 logistic 损失后驻点就离开了 Nash 均衡, 两动作时除了 $p=1/2$ 都不成立. 所以「在线 + 任意直接对齐损失」这种组合不自动继承 Online IPO 的理论性质. 偏好模型如果近似满足 BT, 在线 DPO 收敛到 RLHF 解, 与 Nash 均衡的差别也随之变小; 偏好里存在循环时, 差别才明显.
 
-**理论与实现之间的近似.** 期望梯度等式要求精确的 $p$ 和无限样本; 逐 token 混合不等于序列级混合; 附录 D 的方差优势只在充分条件下成立.
+**理论与实现之间的近似.**  期望梯度等式要求精确的 $p$ 和无限样本; 逐 token 混合不等于序列级混合; 附录 D 的方差优势只在充分条件下成立.
 
-**成本.** 每一步要为每个 prompt 生成两条回答, IPO-MD 的生成还要同时跑参考模型, 每对回答要过一次 3B 偏好模型. 在线训练用 $4\times4$ TPU v5e, 按论文给的 20000 步约 24 小时计, 默认的 30000 步约 36 小时.
+**成本.**  每一步要为每个 prompt 生成两条回答, IPO-MD 的生成还要同时跑参考模型, 每对回答要过一次 3B 偏好模型. 在线训练用 $4\times4$ TPU v5e, 按论文给的 20000 步约 24 小时计, 默认的 30000 步约 36 小时.
 
-**评估范围.** 一个摘要任务, 一个策略规模, 评估全靠 PaLM2 裁判, 没有人工评估. 附录 B.1 自己承认实验设定偏向在线方法.
+**评估范围.**  一个摘要任务, 一个策略规模, 评估全靠 PaLM2 裁判, 没有人工评估. 附录 B.1 自己承认实验设定偏向在线方法.
 
 **参考文献**
 
 1. Calandriello, D., Guo, D., Munos, R., Rowland, M., Tang, Y., Avila Pires, B., Richemond, P. H., Le Lan, C., Valko, M., Liu, T., Joshi, R., Zheng, Z., & Piot, B. (2024). [Human Alignment of Large Language Models through Online Preference Optimisation](https://arxiv.org/abs/2403.08635). *ICML*. [arXiv HTML](https://arxiv.org/html/2403.08635).
 2. Azar, M. G., Rowland, M., Piot, B., Guo, D., Calandriello, D., Valko, M., & Munos, R. (2024). [A General Theoretical Paradigm to Understand Learning from Human Preferences](https://arxiv.org/abs/2310.12036). *AISTATS*.
-3. Munos, R., Valko, M., Calandriello, D., et al. (2023). [Nash Learning from Human Feedback](https://arxiv.org/abs/2312.00886). arXiv:2312.00886.
+3. Munos, R., Valko, M., Calandriello, D., et al. (2023). [Nash Learning from Human Feedback](https://arxiv.org/abs/2312.00886). arXiv: 2312.00886.
 4. Rafailov, R., Sharma, A., Mitchell, E., Ermon, S., Manning, C. D., & Finn, C. (2023). [Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290). *NeurIPS*.
 5. Zhao, Y., Joshi, R., Liu, T., Khalman, M., Saleh, M., & Liu, P. J. (2023). SLiC-HF: Sequence Likelihood Calibration with Human Feedback.
 6. Guo, S., Zhang, B., Liu, T., et al. (2024). [Direct Language Model Alignment from Online AI Feedback](https://arxiv.org/abs/2402.04792).
 7. Chen, Z., Deng, Y., Yuan, H., Ji, K., & Gu, Q. (2024). [Self-Play Fine-Tuning Converts Weak Language Models to Strong Language Models](https://arxiv.org/abs/2401.01335). *ICML*.
 8. Stiennon, N., et al. (2020). [Learning to summarize with human feedback](https://arxiv.org/abs/2009.01325). *NeurIPS*.
-9. Völske, M., Potthast, M., Syed, S., & Stein, B. (2017). TL;DR: Mining Reddit to learn automatic summarization. *Workshop on New Frontiers in Summarization*.
+9. Völske, M., Potthast, M., Syed, S., & Stein, B. (2017). TL; DR: Mining Reddit to learn automatic summarization. *Workshop on New Frontiers in Summarization*.
 10. Narayan, S., Cohen, S. B., & Lapata, M. (2018). Don't Give Me the Details, Just the Summary! Topic-Aware Convolutional Neural Networks for Extreme Summarization. *EMNLP*.
 11. Anil, R., et al. (2023). [PaLM 2 Technical Report](https://arxiv.org/abs/2305.10403).
 12. Shazeer, N., & Stern, M. (2018). Adafactor: Adaptive Learning Rates with Sublinear Memory Cost. *ICML*.

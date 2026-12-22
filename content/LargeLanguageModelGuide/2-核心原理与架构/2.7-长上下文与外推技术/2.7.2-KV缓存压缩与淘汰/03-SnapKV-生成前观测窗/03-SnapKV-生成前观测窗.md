@@ -1,12 +1,12 @@
 ---
-title: "03 · SnapKV: 用 prompt 末尾的观测窗压缩 KV"
+title: "03 · SnapKV, 用 prompt 末尾的观测窗压缩 KV"
 category: "LLM 指南"
 published: true
 tags: ["SnapKV", "KV-Cache", "Observation-Window", "Prompt-Compression", "NeurIPS 2024"]
 excerpt: "SnapKV 在 prefill 结束, 生成开始之前压缩 prompt 的 KV cache: 用 prompt 最终一段 token (观测窗) 对前面各位置的注意力投票, 一维池化后按头选 top-k, 再拼上整个观测窗. 生成阶段 prompt 侧 KV 数量固定, 不微调."
 ---
 
-# SnapKV: 用 prompt 末尾的观测窗压缩 KV
+# SnapKV, 用 prompt 末尾的观测窗压缩 KV
 
 ## 1. prompt KV 的问题与观测窗的观察
 
@@ -31,9 +31,9 @@ GPT-4, Command-R 支持 128K 上下文, Claude-3 支持 200K, Gemini-Pro-1.5 支
 
 论文用 Ultrachat (140 万条多轮对话) 的样本, 筛选回复长于 512, prompt 长于 3K 的序列, 研究两个问题: prompt 中各 token 的注意力分配模式在生成时是否一致; 这个模式能否在生成前识别出来.
 
-**生成前就能识别.** 把每一层输入序列的注意力按 128 个 token 一个窗口切开, 对最终 20 个窗口分别计算平均注意力权重, 由每个窗口选出它认为重要的 prompt 位置, 再和生成时真正用到的重要位置比较重叠率 (Figure 2). 结果是, 输入序列最终一个窗口选出的位置和生成时的高度相似.
+**生成前就能识别.**  把每一层输入序列的注意力按 128 个 token 一个窗口切开, 对最终 20 个窗口分别计算平均注意力权重, 由每个窗口选出它认为重要的 prompt 位置, 再和生成时真正用到的重要位置比较重叠率 (Figure 2). 结果是, 输入序列最终一个窗口选出的位置和生成时的高度相似.
 
-**生成过程中保持稳定.** 把生成的 token 按 128 个一组分成 4 个窗口, 计算每个窗口和输入最终一个窗口选出的重要位置的重叠率 (Figure 3). 各层的重叠率都很高, 说明最终一个窗口选出的位置在整个生成过程中都重要.
+**生成过程中保持稳定.**  把生成的 token 按 128 个一组分成 4 个窗口, 计算每个窗口和输入最终一个窗口选出的重要位置的重叠率 (Figure 3). 各层的重叠率都很高, 说明最终一个窗口选出的位置在整个生成过程中都重要.
 
 两个观察合起来就是论文标题的意思: 模型在生成之前就「知道」要找什么. 更具体地说, prompt 末尾那一段 token 关注的位置, 和后面生成时关注的位置基本一致.
 
@@ -48,13 +48,13 @@ GPT-4, Command-R 支持 128K 上下文, Claude-3 支持 200K, Gemini-Pro-1.5 支
 把 prompt 分成两段 (论文式 (1)):
 
 $$
-L_{\mathrm{prompt}}=L_{\mathrm{prefix}}+L_{\mathrm{obs}}. \tag{1}
+L_{\mathrm{prompt}}=L_{\mathrm{prefix}}+L_{\mathrm{obs}} \tag{1}
 $$
 
 观测窗 $L_{\mathrm{obs}}$ 是 prompt 的最终一段, prefix 是它前面的部分. 投票是观测窗里每个 query 在每个头上对 prefix 的注意力权重之和 (论文式 (2)(3)):
 
 $$
-\mathbf{C}=\sum_{i=0}^{L_{\mathrm{obs}}}\mathbf{W}_{\mathrm{obs}}[:,i,:],\qquad I=\mathrm{Top}_k(\mathbf{C},k), \tag{2}
+\mathbf{C}=\sum_{i=0}^{L_{\mathrm{obs}}}\mathbf{W}_{\mathrm{obs}}[:, i,:], \qquad I=\mathrm{Top}_k(\mathbf{C}, k) \tag{2}
 $$
 
 其中 $\mathbf{W}_{\mathrm{obs}}\in\mathbb{R}^{N\times L_{\mathrm{obs}}\times L_{\mathrm{prefix}}}$ 是观测窗 query 对 prefix key 的 softmax 注意力, $N$ 是头数. $\mathbf{C}\in\mathbb{R}^{N\times L_{\mathrm{prefix}}}$ 是每个头上每个 prefix 位置的票数, $\mathrm{Top}_k$ 按头分别取最大的 $k$ 个下标. 论文正文把 $k$ 定义为 $\lfloor p\times L_{\mathrm{prefix}}\rfloor$, $p$ 是压缩率; Listing 1 的伪代码则用绝对容量, 见 2.3 节.
@@ -64,11 +64,11 @@ $$
 为了衡量投票的效果, 论文定义了命中率 $H$. 生成时, 当前 query 对 prefix 的注意力记为 $\mathbf{A}_{\mathrm{cur}}\in\mathbb{R}^{N\times L_{\mathrm{prefix}}}$, 超过阈值 $\theta$ 的位置算作重要位置. 命中率是投票选中的重要位置占所有重要位置的比例 (论文式 (4)–(8)):
 
 $$
-\mathbf{M}_{\mathrm{vote\_obs}}[I]=1,\qquad \mathbf{M}_{\mathrm{threshold\_cur}}=\mathbf{1}(\mathbf{A}_{\mathrm{cur}}>\theta), \tag{3}
+\mathbf{M}_{\mathrm{vote\_obs}}[I]=1, \qquad \mathbf{M}_{\mathrm{threshold\_cur}}=\mathbf{1}(\mathbf{A}_{\mathrm{cur}}>\theta) \tag{3}
 $$
 
 $$
-\mathbf{O}=\mathbf{M}_{\mathrm{threshold\_cur}}\land\mathbf{M}_{\mathrm{vote\_obs}},\qquad H=\frac{\sum\mathbf{O}}{\sum\mathbf{M}_{\mathrm{threshold\_cur}}}, \tag{4}
+\mathbf{O}=\mathbf{M}_{\mathrm{threshold\_cur}}\land\mathbf{M}_{\mathrm{vote\_obs}}, \qquad H=\frac{\sum\mathbf{O}}{\sum\mathbf{M}_{\mathrm{threshold\_cur}}} \tag{4}
 $$
 
 $\mathbf{M}_{\mathrm{vote\_obs}}$ 初始化为和 $\mathbf{A}_{\mathrm{cur}}$ 同形的全零张量. 论文把式 (4) 记作 $\mathcal{H}(\mathbf{M}_{\mathrm{threshold\_cur}},\mathbf{M}_{\mathrm{vote\_obs}})$. $H$ 只用于分析, 不参与运行时的选择: 实际压缩只用式 (2), 生成时不计算 $\mathbf{A}_{\mathrm{cur}}$, 也不重新投票. 论文没有给出 $\theta$ 的具体取值.
@@ -85,17 +85,17 @@ SnapKV 分两步: 投票选出重要的 prefix 位置, 并做聚类保留它们�
 
 所以压缩后每个头 prompt 侧正好保留 `max_capacity_prompt` 条 KV: $k$ 条来自 prefix, $L_{\mathrm{obs}}$ 条是观测窗本身. 观测窗既是投票者, 也是一定要保留的部分. 由于每个头单独取 top-k, 同一层不同头保留的 prefix 位置不同.
 
-**手算一例.** 容量 1024, 观测窗 16, prompt 长 10000. prefix 长 9984, 从中按票数选 $1024-16=1008$ 个位置, 加上观测窗 16 个, 共 1024. 压缩率约 $1-1024/10000\approx90\%$. 生成开始后, 新 token 的 KV 照常追加, prompt 部分始终是这 1024 条.
+**手算一例.**  容量 1024, 观测窗 16, prompt 长 10000. prefix 长 9984, 从中按票数选 $1024-16=1008$ 个位置, 加上观测窗 16 个, 共 1024. 压缩率约 $1-1024/10000\approx90\%$. 生成开始后, 新 token 的 KV 照常追加, prompt 部分始终是这 1024 条.
 
-**显存估算.** 以 Mistral-7B 的公开配置为例: 32 层, 8 个 KV 头, 头维度 128, fp16. 每个 token 的 KV 是
+**显存估算.**  以 Mistral-7B 的公开配置为例: 32 层, 8 个 KV 头, 头维度 128, fp16. 每个 token 的 KV 是
 
 $$
-2\times32\times8\times128\times2\ \text{字节}=131072\ \text{字节}=128\ \text{KiB}. \tag{5}
+2\times32\times8\times128\times2\ \text{字节}=131072\ \text{字节}=128\ \text{KiB} \tag{5}
 $$
 
 LongBench 平均输入约 13K token, 完整 KV 约 $13000\times128\ \text{KiB}\approx1.6\ \text{GiB}$; 压到 1024 后是 128 MiB, 和论文给出的 92% 压缩率一致. 解码时每步要从显存读一遍全部 KV, 读取量也按同样比例下降, 这就是解码时延不随输入长度增长的原因. 注意 Mistral 使用 GQA, 32 个 query 头共享 8 个 KV 头, 而 Listing 1 按 query 头数取下标. 同一组的几个 query 头选出的位置不一定相同, 论文没有讨论这种情况下怎么合并, 是把 KV 按 query 头展开存储, 还是在组内汇总票数. 前者会让压缩后的 KV 按组大小放大.
 
-**投票的开销.** 观测窗的注意力是 $L_{\mathrm{obs}}\times L_{\mathrm{prompt}}$ 的矩阵, 每层每头只算一次. 观测窗 32, prompt 13K 时, 这个矩阵有约 42 万个元素, 而 prefill 的完整注意力约有 $13000^2/2\approx8450$ 万个元素, 投票只占约 0.5%. 池化和 top-k 都是在长度为 $L_{\mathrm{prefix}}$ 的向量上做, 开销更小. 所以 SnapKV 几乎不增加 prefill 时间, 但也不减少.
+**投票的开销.**  观测窗的注意力是 $L_{\mathrm{obs}}\times L_{\mathrm{prompt}}$ 的矩阵, 每层每头只算一次. 观测窗 32, prompt 13K 时, 这个矩阵有约 42 万个元素, 而 prefill 的完整注意力约有 $13000^2/2\approx8450$ 万个元素, 投票只占约 0.5%. 池化和 top-k 都是在长度为 $L_{\mathrm{prefix}}$ 的向量上做, 开销更小. 所以 SnapKV 几乎不增加 prefill 时间, 但也不减少.
 
 ### 2.4 为什么要池化
 
@@ -103,10 +103,10 @@ LongBench 平均输入约 13K token, 完整 KV 约 $13000\times128\ \text{KiB}\a
 
 以 kernel 5 的 max pooling 为例: 位置 $j$ 池化后的票数是 $j-2$ 到 $j+2$ 这 5 个位置票数的最大值. 一个高分位置会把左右各 2 个邻居的池化票数都抬到和它一样高, top-k 选中它时, 往往也会选中它两侧的邻居. 平均池化的效果类似, 只是抬得没那么多. 论文说两者在实验中没有明显差别.
 
-**一个小例子.** 设某个头的 prefix 有 8 个位置, 观测窗有 2 个 query, 它们对 prefix 的注意力权重 (只列 prefix 部分) 为
+**一个小例子.**  设某个头的 prefix 有 8 个位置, 观测窗有 2 个 query, 它们对 prefix 的注意力权重 (只列 prefix 部分) 为
 
 $$
-\mathbf{W}_{\mathrm{obs}}=\begin{pmatrix}0.30&0.02&0.05&0.25&0.03&0.02&0.03&0.10\\0.20&0.03&0.04&0.30&0.05&0.02&0.02&0.14\end{pmatrix}. \tag{6}
+\mathbf{W}_{\mathrm{obs}}=\begin{pmatrix}0.30&0.02&0.05&0.25&0.03&0.02&0.03&0.10\\0.20&0.03&0.04&0.30&0.05&0.02&0.02&0.14\end{pmatrix} \tag{6}
 $$
 
 两行相加得票数 $\mathbf{C}=(0.50,0.05,0.09,0.55,0.08,0.04,0.05,0.24)$. 不池化时取 top-3, 选中位置 0, 3, 7. 用 kernel 3 的 max pooling (两端填充位不参与取最大), 池化后是 $(0.50,0.50,0.55,0.55,0.55,0.08,0.24,0.24)$. 这时 top-3 的候选里, 位置 2, 3, 4 并列 0.55, 选中的是位置 3 和它的两个邻居, 位置 0 和 7 反而落选. 这个例子说明池化有两面: 它让高峰附近的一小段整体保留下来, 但在预算很紧时, 也会挤掉另一个独立的高峰. 实际预算是上千条, kernel 是 5 到 13, 各个高峰周围都能留下一段, 这种挤占不明显. 并列时选哪个取决于 top-k 的实现.
@@ -115,13 +115,13 @@ $$
 
 ### 2.5 稳健性分析
 
-论文用 Mistral-7B-Instruct-v0.2 在三个长文档数据集上分析命中率: QMSum (基于查询的多领域会议摘要), Openreview (openreview.net 上的论文), SPACE (观点摘要).
+论文用 Mistral-7B-Instruct-v0.2 在三个长文档数据集上分析命中率: QMSum (基于查询的多领域会议摘要), Openreview (openreview. net 上的论文), SPACE (观点摘要).
 
-**指令不同, 重要位置不同.** 对同一篇文档换不同的指令, 观测窗包含指令和对应的回复, 用 $\mathcal{H}(\mathbf{M}_{\mathrm{vote\_A}},\mathbf{M}_{\mathrm{vote\_B}})$ 计算不同指令选出的重要位置之间的重叠. 结果呈下降趋势 (Figure 4): 不同指令关注的 prefix 位置不同. 论文据此认为, 依赖固定权重或固定策略的静态压缩方法 (StreamingLLM, H2O, FastGen 等) 效果有限, 需要按上下文压缩.
+**指令不同, 重要位置不同.**  对同一篇文档换不同的指令, 观测窗包含指令和对应的回复, 用 $\mathcal{H}(\mathbf{M}_{\mathrm{vote\_A}},\mathbf{M}_{\mathrm{vote\_B}})$ 计算不同指令选出的重要位置之间的重叠. 结果呈下降趋势 (Figure 4): 不同指令关注的 prefix 位置不同. 论文据此认为, 依赖固定权重或固定策略的静态压缩方法 (StreamingLLM, H2O, FastGen 等) 效果有限, 需要按上下文压缩.
 
 这个实验有两处要看清. 第一, 这里的 $\mathcal{H}$ 两个自变量都是投票掩码, 衡量的是两次投票之间的重叠, 和式 (4) 中「投票相对生成时真实高峰的命中率」不是一回事, 只是共用了记号. 第二, 观测窗里包含了指令对应的回复. 运行时回复还没生成, 观测窗只有 prompt 末尾的 token. 所以这个实验说明的是「不同问答对关注的位置不同」, 用来论证压缩要依赖上下文, 不能直接当作运行时投票准确率的证据. 运行时投票是否可靠, 要看第 1.3 节的观察和第 3 节的下游结果.
 
-**指令位置不影响.** 把指令放在长文档前面或后面, 计算回复阶段的平均命中率 (Figure 5). 三个数据集上命中率都很高, 和指令位置无关. 指令在文档后面时, 观测窗本身就含有指令, 投票直接按问题去找; 指令在文档前面时, 观测窗是文档的结尾. 两种情况下命中率都高, 说明观测窗不一定要包含问题本身, 文档末尾的 token 也已经在关注后面生成会用到的位置. 这一点和第 1.3 节的观察一致.
+**指令位置不影响.**  把指令放在长文档前面或后面, 计算回复阶段的平均命中率 (Figure 5). 三个数据集上命中率都很高, 和指令位置无关. 指令在文档后面时, 观测窗本身就含有指令, 投票直接按问题去找; 指令在文档前面时, 观测窗是文档的结尾. 两种情况下命中率都高, 说明观测窗不一定要包含问题本身, 文档末尾的 token 也已经在关注后面生成会用到的位置. 这一点和第 1.3 节的观察一致.
 
 ## 3. 实验
 
@@ -166,7 +166,7 @@ $$
 
 Command-R 是 Cohere 的 35B 开源模型, 支持 128K 上下文, 面向 RAG 等长上下文任务. 所有实验 KV cache 上限 4096, pooling kernel 13, 观测窗 64, 按序列长度不同, 压缩比在 2 到 32 倍之间.
 
-**大海捞针.** 之前有研究指出大海捞针的结果受具体上下文影响很大, 论文对每个长度和深度组合打乱上下文, 跑 8 次. 汇总分数 (Table 2): 基线 9.866, SnapKV 9.819, 相差 -0.5%. 128K 序列时 KV 压缩 32 倍.
+**大海捞针.**  之前有研究指出大海捞针的结果受具体上下文影响很大, 论文对每个长度和深度组合打乱上下文, 跑 8 次. 汇总分数 (Table 2): 基线 9.866, SnapKV 9.819, 相差 -0.5%. 128K 序列时 KV 压缩 32 倍.
 
 **RAG** (Table 3). 文档引用任务用 Cohere 内部基准, 每个 prompt 配 100 篇文档 (含正确答案和负例), 上下文 2 万到 4 万 token, 压缩 5 到 10 倍, F1 相差 -1.2%, 即保留约 98.8% 的性能. 端到端 RAG 用改造过的 HotpotQA, 以维基百科为文档源, 先检索 200 篇, 重排后留 100 篇, 平均长度约 16000 token, 压缩约 4 倍, F1 相差 -2.1%.
 
@@ -190,27 +190,27 @@ SnapKV 和 H2O 都用注意力分数决定保留什么, 区别在时机和打分
 
 ### 4.2 边界
 
-**不改变模型的长上下文能力.** 论文第 6 节写明: SnapKV 只针对生成阶段的 KV cache, 如果模型本身处理长上下文就很差, SnapKV 无法提升它.
+**不改变模型的长上下文能力.**  论文第 6 节写明: SnapKV 只针对生成阶段的 KV cache, 如果模型本身处理长上下文就很差, SnapKV 无法提升它.
 
-**prefill 不加速.** SnapKV 不处理 prompt 的推理. prefill 仍是完整的注意力, 而且要在 prefill 中算出观测窗的注意力权重才能投票. 首 token 时延不变; 系统本身处理不了超长 prompt 的场景, SnapKV 也帮不上.
+**prefill 不加速.**  SnapKV 不处理 prompt 的推理. prefill 仍是完整的注意力, 而且要在 prefill 中算出观测窗的注意力权重才能投票. 首 token 时延不变; 系统本身处理不了超长 prompt 的场景, SnapKV 也帮不上.
 
-**压缩不可逆.** 被丢掉的 prefix KV 生成时不会再投票找回. 生成过程中如果话题转向 prompt 里没被选中的部分, 或者需要多步推理才会用到某段内容, 就可能出错. 第 2.5 节显示不同指令关注的位置不同, 反过来说, 观测窗所代表的「当前问题」决定了保留什么; 多轮对话中下一轮换了问题, 上一轮压缩掉的内容已经不在了.
+**压缩不可逆.**  被丢掉的 prefix KV 生成时不会再投票找回. 生成过程中如果话题转向 prompt 里没被选中的部分, 或者需要多步推理才会用到某段内容, 就可能出错. 第 2.5 节显示不同指令关注的位置不同, 反过来说, 观测窗所代表的「当前问题」决定了保留什么; 多轮对话中下一轮换了问题, 上一轮压缩掉的内容已经不在了.
 
-**需要观测窗的注意力权重.** 投票要拿到观测窗 query 对 prefix 的 softmax 权重. 按算法推算, 使用不输出注意力矩阵的融合 kernel 时, 需要为观测窗单独算一次注意力. 这一步的计算量是 $O(L_{\mathrm{obs}}L_{\mathrm{prompt}})$, 相对完整 prefill 的 $O(L_{\mathrm{prompt}}^2)$ 很小.
+**需要观测窗的注意力权重.**  投票要拿到观测窗 query 对 prefix 的 softmax 权重. 按算法推算, 使用不输出注意力矩阵的融合 kernel 时, 需要为观测窗单独算一次注意力. 这一步的计算量是 $O(L_{\mathrm{obs}}L_{\mathrm{prompt}})$, 相对完整 prefill 的 $O(L_{\mathrm{prompt}}^2)$ 很小.
 
-**摘要类任务对容量敏感.** GovReport 在 1024 时下降约 7 分, 需要覆盖全文的任务不宜把容量压得太低.
+**摘要类任务对容量敏感.**  GovReport 在 1024 时下降约 7 分, 需要覆盖全文的任务不宜把容量压得太低.
 
-**超参因模型而异.** 大海捞针用观测窗 16, kernel 5; LongBench 用 32 和 7; Command-R 用 64 和 13. 论文说明这些都是可调的超参, 没有给出统一的选法.
+**超参因模型而异.**  大海捞针用观测窗 16, kernel 5; LongBench 用 32 和 7; Command-R 用 64 和 13. 论文说明这些都是可调的超参, 没有给出统一的选法.
 
-**长生成本身不受控.** SnapKV 只把 prompt 部分固定下来, 生成的 token 照常追加 KV. 论文的实验生成长度在 512 以内, 回复短于 prompt 时这不是问题; 如果生成很长 (长推理, 长文写作), 生成部分的 KV 会重新成为瓶颈, 需要和 H2O 这类生成期驱逐方法配合.
+**长生成本身不受控.**  SnapKV 只把 prompt 部分固定下来, 生成的 token 照常追加 KV. 论文的实验生成长度在 512 以内, 回复短于 prompt 时这不是问题; 如果生成很长 (长推理, 长文写作), 生成部分的 KV 会重新成为瓶颈, 需要和 H2O 这类生成期驱逐方法配合.
 
-**每层预算相同.** 所有层, 所有头保留同样多的 KV. 按层分配不同预算的改进见 PyramidKV.
+**每层预算相同.**  所有层, 所有头保留同样多的 KV. 按层分配不同预算的改进见 PyramidKV.
 
 **参考文献**
 
-1. Li, Y., Huang, Y., Yang, B., et al. (2024). [SnapKV: LLM Knows What You are Looking for Before Generation](https://arxiv.org/abs/2404.14469). NeurIPS 2024. arXiv:2404.14469. 式 (1)–(8), Listing 1, Table 1–4, Figure 2–10, 第 6 节, 附录 A. 代码: [FasterDecoding/SnapKV](https://github.com/FasterDecoding/SnapKV).
+1. Li, Y., Huang, Y., Yang, B., et al. (2024). [SnapKV: LLM Knows What You are Looking for Before Generation](https://arxiv.org/abs/2404.14469). NeurIPS 2024. arXiv: 2404.14469. 式 (1)–(8), Listing 1, Table 1–4, Figure 2–10, 第 6 节, 附录 A. 代码: [FasterDecoding/SnapKV](https://github.com/FasterDecoding/SnapKV).
 2. Zhang, Z., Sheng, Y., Zhou, T., et al. (2023). [H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models](https://arxiv.org/abs/2306.14048). NeurIPS 2023.
 3. Xiao, G., Tian, Y., Chen, B., Han, S., Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). ICLR 2024.
 4. Ge, S., Zhang, Y., Liu, L., et al. (2024). [Model Tells You What to Discard: Adaptive KV Cache Compression for LLMs](https://arxiv.org/abs/2310.01801). ICLR 2024.
-5. Olsson, C., Elhage, N., Nanda, N., et al. (2022). [In-context Learning and Induction Heads](https://arxiv.org/abs/2209.11895). arXiv:2209.11895.
+5. Olsson, C., Elhage, N., Nanda, N., et al. (2022). [In-context Learning and Induction Heads](https://arxiv.org/abs/2209.11895). arXiv: 2209.11895.
 6. Cai, T., Li, Y., Geng, Z., et al. (2024). [Medusa: Simple LLM Inference Acceleration Framework with Multiple Decoding Heads](https://arxiv.org/abs/2401.10774). ICML 2024.

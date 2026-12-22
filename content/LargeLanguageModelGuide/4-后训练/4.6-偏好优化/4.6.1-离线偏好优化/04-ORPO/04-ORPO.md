@@ -1,10 +1,10 @@
 ---
-title: "04 · ORPO: 无参考模型的几率比"
+title: "04 · ORPO, 无参考模型的几率比"
 published: true
 tags: ["ORPO", "DPO", "偏好优化", "几率比", "无参考模型"]
 excerpt: "ORPO (Odds Ratio Preference Optimization) 在 chosen 的负对数似然上加一项 λ 倍的几率比惩罚, 单阶段从预训练基座完成 SFT 与偏好对齐, 训练时不加载参考模型."
 ---
-# ORPO: 无参考模型的几率比
+# ORPO, 无参考模型的几率比
 
 Hong, Lee, Thorne 的 *ORPO: Monolithic Preference Optimization without Reference Model* ([arXiv:2403.07691](https://arxiv.org/abs/2403.07691)) 处理的问题是: DPO 仍要先做一轮 SFT, 再加载冻结的参考模型, 能否把 SFT 和偏好对齐合成一步, 并且不要参考模型. 公式和数字以 [arXiv HTML](https://arxiv.org/html/2403.07691) 为准, DPO 的推导见 [01-DPO](../01-DPO/01-DPO.md).
 
@@ -33,14 +33,14 @@ Unlikelihood training 在缓解重复, 退化生成时用过类似思路, 给不
 整段回答 $y$ 的序列概率是 token 条件概率的连乘:
 
 $$
-P(y\mid x)=\prod_{t=1}^{m}P_\theta(y_t\mid x,y_{<t}).
+P(y\mid x)=\prod_{t=1}^{m}P_\theta(y_t\mid x, y_{<t}).
 \tag{1}
 $$
 
 长回答的连乘会趋于 0. 论文实际使用的是平均对数似然:
 
 $$
-\log P_\theta(y\mid x)=\frac{1}{m}\sum_{t=1}^{m}\log P_\theta(y_t\mid x,y_{<t}).
+\log P_\theta(y\mid x)=\frac{1}{m}\sum_{t=1}^{m}\log P_\theta(y_t\mid x, y_{<t}).
 \tag{2}
 $$
 
@@ -64,7 +64,7 @@ $\mathrm{odds}=k$ 表示模型生成 $y$ 的可能性是不生成它的 $k$ 倍.
 chosen 对 rejected 的几率比是
 
 $$
-\mathrm{OR}_\theta(y_w,y_l)=\frac{\mathrm{odds}_\theta(y_w\mid x)}{\mathrm{odds}_\theta(y_l\mid x)}.
+\mathrm{OR}_\theta(y_w, y_l)=\frac{\mathrm{odds}_\theta(y_w\mid x)}{\mathrm{odds}_\theta(y_l\mid x)}.
 \tag{4}
 $$
 
@@ -73,7 +73,7 @@ $$
 $$
 \mathcal{L}_{\mathrm{ORPO}}
 =
-\mathbb{E}_{(x,y_w,y_l)}
+\mathbb{E}_{(x, y_w, y_l)}
 \bigl[\mathcal{L}_{\mathrm{SFT}}+\lambda\cdot\mathcal{L}_{\mathrm{OR}}\bigr].
 \tag{5}
 $$
@@ -112,7 +112,7 @@ $\lambda$ 只是两项损失的相对权重. 它和 DPO 的 $\beta$ 含义不同
 - 青绿框是式 (6), 橙框加上 $\mathcal{L}_{\mathrm{SFT}}(y_w)$, 得到式 (5).
 - 走廊上的 monolithic 指单阶段训练. $y_w$ 和 $y_l$ 各自走一遍黄框和蓝框, 在 OR 处汇合.
 
-## 两个设计选择: 去掉参考模型, 改用几率比
+## 两个设计选择, 去掉参考模型, 改用几率比
 
 ### 去掉参考模型省下的计算
 
@@ -147,7 +147,7 @@ DPO 的 KL 约束把策略拉向参考模型, 也就是训练起点. ORPO 里起
 
 第二个设计选择是对比的形式. 概率比 $\mathrm{PR}=P(y_w)/P(y_l)$ 是 DPO, IPO 等方法隐含使用的对比方式, 它们都在 SFT 之后进行. ORPO 在 SFT 同期做对齐, 此时模型还没适应领域, 概率比会把 rejected 压得过狠.
 
-论文 §7.1 从 $\mathrm{Unif}(0,1)$ 中抽 50,000 对 $(X_1,X_2)$, 画出 $\log\mathrm{PR}$ 和 $\log\mathrm{OR}$ 的分布 (Figure 6). 同样的输入, $\log\mathrm{OR}$ 的分布更宽, $\log\mathrm{PR}$ 更集中在 0 附近. 两者都要进 $\log\sigma$, 要得到同样大小的间隔, 概率比需要更极端的概率差. 在领域还没学好的阶段追求极端差距, 会把 rejected 里本身无害的 token 一起压下去, 生成质量随之变差.
+论文 §7.1 从 $\mathrm{Unif}(0,1)$ 中抽 50, 000 对 $(X_1,X_2)$, 画出 $\log\mathrm{PR}$ 和 $\log\mathrm{OR}$ 的分布 (Figure 6). 同样的输入, $\log\mathrm{OR}$ 的分布更宽, $\log\mathrm{PR}$ 更集中在 0 附近. 两者都要进 $\log\sigma$, 要得到同样大小的间隔, 概率比需要更极端的概率差. 在领域还没学好的阶段追求极端差距, 会把 rejected 里本身无害的 token 一起压下去, 生成质量随之变差.
 
 ### 从导数看两者的差别
 
@@ -216,9 +216,9 @@ DPO 的梯度 (见 [01-DPO](../01-DPO/01-DPO.md) 式 (8)) 也是「权重乘以 
 
 评测用三套基准. AlpacaEval 1.0 用 GPT-4 当裁判, 对手是 text-davinci-003; AlpacaEval 2.0 用 GPT-4-turbo 当裁判, 对手是 GPT-4. 表中括号是标准误, 带 `*` 的行取自官方排行榜. MT-Bench 是 80 道多轮题, GPT-4 打分. IFEval 分指令级和 prompt 级, 各有 strict 和 loose 两种口径.
 
-训练这一侧, 主实验数据是二值化 UltraFeedback, 去掉 $y_w=y_l$ 和任一侧为空的样本. HH-RLHF 截断到 1,024 token, UltraFeedback 截断到 2,048. OPT 和 Phi-2 用 DeepSpeed ZeRO 2, Llama-2 和 Mistral 用 FSDP. 7B 模型用四张 A100, 2.7B 用两张 A100, 更小的模型用四张 A6000. 优化器是 AdamW, 7B 上用 paged AdamW, 学习率线性 warmup 后余弦衰减.
+训练这一侧, 主实验数据是二值化 UltraFeedback, 去掉 $y_w=y_l$ 和任一侧为空的样本. HH-RLHF 截断到 1, 024 token, UltraFeedback 截断到 2, 048. OPT 和 Phi-2 用 DeepSpeed ZeRO 2, Llama-2 和 Mistral 用 FSDP. 7B 模型用四张 A100, 2.7B 用两张 A100, 更小的模型用四张 A6000. 优化器是 AdamW, 7B 上用 paged AdamW, 学习率线性 warmup 后余弦衰减.
 
-ORPO 的最大学习率 $8\times10^{-6}$, OPT, Phi-2, Llama-2 训 10 个 epoch, 按验证损失选 checkpoint; Mistral-ORPO 在 UltraFeedback 上只训 1 个 epoch. DPO 对照: $\beta=0.1$, 学习率 $5\times10^{-6}$, 3 个 epoch, 多数情况下第 1 或第 2 个 checkpoint 最好. SFT 对照: 学习率 $1\times10^{-5}$, 1 个 epoch. OPT 实验里 PPO 用 OPT-350M 奖励模型训练, 用 OPT-1.3B 奖励模型评测. PPO 超参在附录 Table 5, 其中 `ppo_epoch` 为 4, horizon 为 2,000.
+ORPO 的最大学习率 $8\times10^{-6}$, OPT, Phi-2, Llama-2 训 10 个 epoch, 按验证损失选 checkpoint; Mistral-ORPO 在 UltraFeedback 上只训 1 个 epoch. DPO 对照: $\beta=0.1$, 学习率 $5\times10^{-6}$, 3 个 epoch, 多数情况下第 1 或第 2 个 checkpoint 最好. SFT 对照: 学习率 $1\times10^{-5}$, 1 个 epoch. OPT 实验里 PPO 用 OPT-350M 奖励模型训练, 用 OPT-1.3B 奖励模型评测. PPO 超参在附录 Table 5, 其中 `ppo_epoch` 为 4, horizon 为 2, 000.
 
 **AlpacaEval (Table 1)**
 
@@ -248,7 +248,7 @@ MT-Bench 上 Mistral-ORPO-$\alpha$ 为 7.23, Mistral-ORPO-$\beta$ 为 7.32. 训�
 IFEval (附录 Table 6):
 
 | 模型 | Prompt-Strict | Prompt-Loose | Inst-Strict | Inst-Loose |
-|------|--------------:|-------------:|------------:|-----------:|
+|------|--------------: |-------------: |------------: |-----------: |
 | Mistral-ORPO-$\alpha$ | 0.5009 | 0.5083 | 0.5995 | 0.6163 |
 | Mistral-ORPO-$\beta$ | 0.5287 | 0.5564 | 0.6355 | 0.6619 |
 
@@ -259,7 +259,7 @@ IFEval (附录 Table 6):
 OPT 系列用 OPT-1.3B 奖励模型给测试集生成打分, 统计 ORPO 对其他方法的平均胜率, 采样温度 1.0, 跑三轮. Table 2 是 HH-RLHF:
 
 | ORPO 对 | SFT | +DPO | +PPO |
-|---------|----:|-----:|-----:|
+|---------|----: |-----: |-----: |
 | OPT-125M | 84.0 (0.62) | 41.7 (0.77) | 66.1 (0.26) |
 | OPT-350M | 82.7 (0.56) | 49.4 (0.54) | 79.4 (0.29) |
 | OPT-1.3B | 78.0 (0.16) | 70.9 (0.52) | 65.9 (0.33) |
@@ -267,7 +267,7 @@ OPT 系列用 OPT-1.3B 奖励模型给测试集生成打分, 统计 ORPO 对其�
 Table 3 是 UltraFeedback:
 
 | ORPO 对 | SFT | +DPO | +PPO |
-|---------|----:|-----:|-----:|
+|---------|----: |-----: |-----: |
 | OPT-125M | 73.2 (0.12) | 48.8 (0.29) | 71.4 (0.28) |
 | OPT-350M | 80.5 (0.54) | 50.5 (0.17) | 85.8 (0.62) |
 | OPT-1.3B | 69.4 (0.57) | 57.8 (0.73) | 65.7 (1.07) |
@@ -283,7 +283,7 @@ Figure 5 画了 UltraFeedback 测试集上各方法的奖励分布. 四种方法
 论文在 AlpacaEval 的 160 条 query 上, 温度 1.0 下每条采 5 个回答, 用 Gemini-Pro 做嵌入, 计算平均余弦相似度, 数值越低越多样.
 
 | | 同一输入内 $\downarrow$ | 跨输入 $\downarrow$ |
-|--|----------------------:|-------------------:|
+|--|----------------------: |-------------------: |
 | Phi-2 + SFT + DPO | 0.8012 | 0.6019 |
 | Phi-2 + ORPO | 0.8909 | 0.5173 |
 | Llama-2 + SFT + DPO | 0.8889 | 0.5658 |
@@ -334,19 +334,19 @@ ORPO 的好处集中在流程和资源上. 手里只有一个预训练基座和�
 
 ### 失效模式
 
-**$\lambda$ 过大.** 附录 E 显示, $\lambda=1.0$ 让开放生成类目变好, 让数学, 抽取, 推理变差. 几率比项把 chosen 和 rejected 拉开得越远, 模型越贴合训练集里 chosen 的风格.
+**$\lambda$ 过大.**  附录 E 显示, $\lambda=1.0$ 让开放生成类目变好, 让数学, 抽取, 推理变差. 几率比项把 chosen 和 rejected 拉开得越远, 模型越贴合训练集里 chosen 的风格.
 
-**没有显式 KL 约束.** 策略离初始模型多远, 只靠 $\lambda$, 学习率和 epoch 数控制, 论文没有给出相应的理论保证. 多 epoch 训练时需要按验证损失选 checkpoint.
+**没有显式 KL 约束.**  策略离初始模型多远, 只靠 $\lambda$, 学习率和 epoch 数控制, 论文没有给出相应的理论保证. 多 epoch 训练时需要按验证损失选 checkpoint.
 
-**需要成对数据.** 式 (5) 要求每个 prompt 有一对 chosen 和 rejected. 只有点赞点踩时更适合 KTO.
+**需要成对数据.**  式 (5) 要求每个 prompt 有一对 chosen 和 rejected. 只有点赞点踩时更适合 KTO.
 
-**离线, 无探索.** 和 DPO 一样只在固定数据集上训练. 需要在线采样和可验证奖励的任务, 更适合 [GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) 一类方法.
+**离线, 无探索.**  和 DPO 一样只在固定数据集上训练. 需要在线采样和可验证奖励的任务, 更适合 [GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md) 一类方法.
 
-**数据覆盖决定能力边界.** MT-Bench 上编程和数学偏弱, 作者归因于 61k 条 UltraFeedback 中这类数据不足. 单阶段方法把 SFT 和对齐放在同一份数据上, SFT 数据的覆盖面直接决定了模型的能力范围.
+**数据覆盖决定能力边界.**  MT-Bench 上编程和数学偏弱, 作者归因于 61k 条 UltraFeedback 中这类数据不足. 单阶段方法把 SFT 和对齐放在同一份数据上, SFT 数据的覆盖面直接决定了模型的能力范围.
 
-**小模型上不占优.** OPT-125M 上 ORPO 对 DPO 的胜率低于 50%, HH-RLHF 上只有 41.7%. 模型容量小时, 同时完成领域适应和偏好区分更困难, 分两阶段做反而更稳.
+**小模型上不占优.**  OPT-125M 上 ORPO 对 DPO 的胜率低于 50%, HH-RLHF 上只有 41.7%. 模型容量小时, 同时完成领域适应和偏好区分更困难, 分两阶段做反而更稳.
 
-**规模.** Limitations 一节写明没有做 7B 以上的实验, 也没有和更多偏好对齐算法比较, 这两项都留给后续工作. 同一节还列了另外两项: 把微调数据扩展到更多领域和质量档位, 在更多下游 NLP 任务上验证泛化; 研究 ORPO 对预训练模型内部的影响. 目前的结论都来自 UltraFeedback 和 HH-RLHF 两份对话数据, 换到代码, 数学等专门领域时需要自己重新验证.
+**规模.**  Limitations 一节写明没有做 7B 以上的实验, 也没有和更多偏好对齐算法比较, 这两项都留给后续工作. 同一节还列了另外两项: 把微调数据扩展到更多领域和质量档位, 在更多下游 NLP 任务上验证泛化; 研究 ORPO 对预训练模型内部的影响. 目前的结论都来自 UltraFeedback 和 HH-RLHF 两份对话数据, 换到代码, 数学等专门领域时需要自己重新验证.
 
 **参考文献**
 

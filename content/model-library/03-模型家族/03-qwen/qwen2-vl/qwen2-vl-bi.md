@@ -514,7 +514,7 @@ In this section, we present ablation studies on image dynamic resolution, M-RoPE
 
 As shown in Table 7, we compare the performance between dynamic resolution and fixed resolution. For fixed resolution, we resize the images to ensure a constant number of image tokens being input to the model, rather than resizing to a specific height and width, as this would distort the original aspect ratio. For dynamic resolution, we only set min\_pixels= 100 × 28 × 28 and max\_pixels= 16384 × 28 × 28, allowing the number of image tokens depend primarily on the image’s native resolution. It can be observed that adjusting image sizes only results in small perturbations in performance, demonstrating the model robustness to varying image sizes. Moreover, dynamic resolution approach is more efficient. We can observe that no single fixed resolution achieves optimal performance across all benchmarks. In contrast, the dynamic resolution approach consistently achieves top-tier performance while consuming fewer tokens on average.
 
-表 7 对比动态 vs 固定分辨率. 固定侧按恒定图像 token 数缩放, 不锁死高宽以免扭曲宽高比. 动态侧只设 min_pixels=100×28×28 与 max_pixels=16384×28×28, token 数主要由原生分辨率决定. 改尺寸只带来小扰动, 说明对尺寸稳健; 动态方案平均更省 token, 且没有单一固定档能在所有榜上最优.
+表 7 对比动态 vs 固定分辨率. 固定侧按恒定图像 token 数缩放, 不固定高宽以免扭曲宽高比. 动态侧只设 min_pixels=100×28×28 与 max_pixels=16384×28×28, token 数主要由原生分辨率决定. 改尺寸只带来小扰动, 说明对尺寸稳健; 动态方案平均更省 token, 且没有单一固定档能在所有榜上最优.
 
 > **拆开:** 动态平均 1924 token, 固定 3136 在 InfoVQA 上反而更高 (77.27 vs 75.89), 动态还谈得上全面更好吗?
 > 报告强调的是「没有单一固定档通吃」且平均更省. OCRBench 上动态 866 明显高于固定各档; 单看 InfoVQA 固定 3136 可以更高, 但代价是 token.

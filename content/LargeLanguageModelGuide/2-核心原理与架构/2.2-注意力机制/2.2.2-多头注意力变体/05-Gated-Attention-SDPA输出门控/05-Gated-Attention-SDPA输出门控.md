@@ -1,10 +1,10 @@
 ---
-title: "05 · Gated Attention: SDPA 输出上的逐头 sigmoid 门"
+title: "05 · Gated Attention, SDPA 输出上的逐头 sigmoid 门"
 published: true
 tags: ["Gated-Attention", "SDPA", "sigmoid", "attention-sink", "Qiu", "NeurIPS-2025"]
 excerpt: "Gated Attention 在每个注意力头的 SDPA 输出之后乘一个由当前 token 隐状态算出的 sigmoid 门. 这一步补上 Value 投影和输出投影之间缺的非线性, 让门值变得稀疏且随 query 变化, 并把首 token 的平均注意力占比从 46.7% 压到 4.8%."
 ---
-# Gated Attention: SDPA 输出上的逐头 sigmoid 门
+# Gated Attention, SDPA 输出上的逐头 sigmoid 门
 
 Qiu, Wang, Zheng, Huang 等人在 [Gated Attention for Large Language Models](https://arxiv.org/abs/2505.06708) (NeurIPS 2025 Oral) 里只改了注意力子层的一处: 每个头做完 Scaled Dot-Product Attention (SDPA) 得到输出 $Y$ 之后, 先乘一个 head-specific 的 sigmoid 门, 再拼头进输出投影 $W_O$. 他们在 15B 总参 / 2.54B 激活的 MoE 和 1.7B dense 模型上比较了 30 多种门控变体, 结论是这个位置效果最好, 额外参数和墙钟时间都很小.
 
@@ -15,7 +15,7 @@ Qiu, Wang, Zheng, Huang 等人在 [Gated Attention for Large Language Models](ht
 标准多头注意力里, 第 $k$ 个头对位置 $i$ 的输出写成
 
 $$
-o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\,X_jW_V^k\Bigr)W_O^k=\sum_{j=0}^{i}S_{ij}^k\,X_j\bigl(W_V^kW_O^k\bigr),
+o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\, X_jW_V^k\Bigr)W_O^k=\sum_{j=0}^{i}S_{ij}^k\, X_j\bigl(W_V^kW_O^k\bigr),
 \tag{1}
 $$
 
@@ -34,7 +34,7 @@ Sun 等人的 [Massive Activations](https://arxiv.org/abs/2402.17762) 在 LLaMA2
 论文把所有变体写成同一个式子:
 
 $$
-Y'=g(Y,X,W_\theta,\sigma)=Y\odot\sigma(XW_\theta).
+Y'=g(Y, X, W_\theta, \sigma)=Y\odot\sigma(XW_\theta).
 \tag{2}
 $$
 
@@ -51,7 +51,7 @@ $Y$ 是被门控的张量, $X$ 是这一层经过 pre-norm 的隐状态, $W_\the
 一个注意力子层从输入到输出依次经过 $X$, $Q/K/V$ 投影, $QK^\top$ logits, softmax 权重, SDPA 输出 $Y$, $W_O$ 输出 $Z$. 论文给其中五个位置编号:
 
 | 编号 | 张量 | 门值随谁变 | 额外参数 | 15A2B PPL | MMLU |
-|---|---|---|---:|---:|---:|
+|---|---|---|---: |---: |---: |
 | 基线 | 无门 | 无 | 0 | 6.026 | 58.79 |
 | $G_1$ | SDPA 输出 $Y$ | 当前 query token | 201M | **5.761** | **60.82** |
 | $G_2$ | Value 投影 $V$ | 被读的 key/value token | 25M | 5.820 | 59.17 |
@@ -65,11 +65,11 @@ $Y$ 是被门控的张量, $X$ 是这一层经过 pre-norm 的隐状态, $W_\the
 
 > 图 1: 注意力子层里五个门控位置. 绿框的 $G_1$ 在 SDPA 和拼头之间.
 
-**图 1 解析**: 主干从左到右是 $Q,K,V$, SDPA, $G_1$ 门, 拼头, $W_O$ 输出投影. $G_1$ 框里写着门的公式, 门分数来自 pre-norm 隐状态 $X$. 右侧虚线框列出其余四个位置, 虚线箭头指向它们在主干上的挂点: $G_4$ 在 $Q$ 后, $G_3$ 在 $K$ 后, $G_2$ 在 $V$ 后, $G_5$ 在 $W_O$ 后. $G_2$ 的注释和位置表一致, 比 $G_3$ 到 $G_5$ 好, 比 $G_1$ 差. $G_5$ 的注释点出它的问题: 门在 $W_O$ 之后, $W_V$ 和 $W_O$ 之间仍没有非线性.
+**图 1 解析**: 主干从左到右是 $Q,K,V$, SDPA, $G_1$ 门, 拼头, $W_O$ 输出投影. $G_1$ 框里写着门的公式, 门分数来自 pre-norm 隐状态 $X$. 右侧虚线框列出其余四个位置, 虚线箭头指向它们在主干上的挂点: $G_4$ 在 $Q$ 后, $G_3$ 在 $K$ 后, $G_2$ 在 $V$ 后, $G_5$ 在 $W_O$ 后. $G_2$ 的注释和位置表一致, 比 $G_3$ 到 $G_5$ 好, 比 $G_1$ 差. $G_5$ 的注释点出它的问题, 门在 $W_O$ 之后, $W_V$ 和 $W_O$ 之间仍没有非线性.
 
 门的参数量取决于张量形状和粒度. 15A2B 基线有 $q=32$ 个 query 头, $k=4$ 个 KV 头, 头维 $d_k=128$. 对长度 $n$ 的输入, $G_1$ elementwise 门的分数形状是 $n\times q\times d_k$, 多出 201M 参数. $G_2$, $G_3$ 门在 KV 头上, 形状 $n\times k\times d_k$, 只多 25M. headwise 门每个头只出一个标量, $G_1$ headwise 的形状是 $n\times q$, 只多 1.6M. elementwise 和 headwise 在 PPL 上相差不大 (5.761 vs 5.792), 后者参数少两个数量级.
 
-## 为什么 G1 有效: 非线性, 稀疏, 没有 sink
+## 为什么 G1 有效, 非线性, 稀疏, 没有 sink
 
 ### 非线性
 
@@ -81,14 +81,14 @@ o_i^k=\Bigl(\sum_{j=0}^{i}S_{ij}^k\cdot\sigma\bigl(X_jW_\theta\bigr)\odot X_jW_V
 $$
 
 $$
-o_i^k=\Bigl[\Bigl(\sum_{j=0}^{i}S_{ij}^k\,X_jW_V^k\Bigr)\odot\sigma\bigl(X_iW_\theta\bigr)\Bigr]W_O^k.
+o_i^k=\Bigl[\Bigl(\sum_{j=0}^{i}S_{ij}^k\, X_jW_V^k\Bigr)\odot\sigma\bigl(X_iW_\theta\bigr)\Bigr]W_O^k.
 \tag{4}
 $$
 
 两式都在 $W_V$ 和 $W_O$ 之间插了一个依赖输入的乘法, 合并 $W_VW_O$ 的条件不再成立. 论文用三组对照说明非线性本身就有用:
 
 | 变体 | PPL |
-|---|---:|
+|---|---: |
 | 基线 | 6.026 |
 | SDPA 输出后接 RMSNorm (不加门) | 5.847 |
 | SDPA 输出后接 SiLU | 5.975 |
@@ -104,7 +104,7 @@ $$
 论文统计了门分数的分布 (Table 4):
 
 | 变体 | 平均门分数 | 最大激活 | 首 token 占比 | PPL |
-|---|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |
 | 基线 | - | 1053 | 0.467 | 6.026 |
 | $G_1$ elementwise, head-specific | 0.116 | 94 | 0.048 | 5.761 |
 | $G_1$ headwise | 0.172 | 98 | 0.073 | 5.792 |
@@ -121,13 +121,13 @@ $$
 - **NS-sigmoid**: 把 sigmoid 换成值域 $[0.5,1]$ 的非稀疏版本, 保留非线性但不能把输出压到 0 附近. 门均值 0.653, 最大激活 892, 首 token 占比 0.451, 和基线接近.
 
 $$
-\text{NS-sigmoid}(x)=0.5+0.5\,\sigma(x).
+\text{NS-sigmoid}(x)=0.5+0.5\, \sigma(x).
 \tag{5}
 $$
 
 NS-sigmoid 那一行最直接: 非线性还在, 门却没法关掉一个头, PPL 增益只剩一半, sink 也基本回来了.
 
-### 一个手算例子: 「这个头这次不需要输出」
+### 一个手算例子, 「这个头这次不需要输出」
 
 下面用两维向量示意 softmax 头为什么会形成 sink, 以及 $G_1$ 怎么绕开它. 数值是为了演示构造的, 不是训练所得.
 
@@ -136,7 +136,7 @@ NS-sigmoid 那一行最直接: 非线性还在, 门却没法关掉一个头, PPL
 **没有门**: softmax 权重和必须为 1, 输出是 $v$ 的凸组合. 要让输出接近 0, 只能把权重集中到一个范数很小的 value 上. 取 $S_3=(0.98,0.01,0.01)$, 输出为
 
 $$
-0.98\,(0.1,0)+0.01\,(2,1)+0.01\,(-1,3)=(0.108,\,0.04).
+0.98\, (0.1, 0)+0.01\, (2, 1)+0.01\, (-1, 3)=(0.108, \, 0.04)
 $$
 
 模型要学会让某个 token 的 value 很小, 同时让许多 query 都把分数集中给它. 首 token 在因果注意力里能被所有位置看到, 最容易被选成这个 token. 这就是 sink.
@@ -166,7 +166,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 **MoE 主表 (Table 1 摘录)**
 
 | 方法 | 额外参数 | PPL | MMLU | GSM8k | C-eval |
-|---|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |
 | 基线 ($q=32$, $k=4$) | 0 | 6.026 | 58.79 | 52.92 | 60.26 |
 | KV 头 $k=8$ | 50M | 5.979 | 59.78 | 52.16 | 62.26 |
 | query 头 $q=48$ | 201M | 5.953 | 58.45 | 53.30 | 59.67 |
@@ -186,7 +186,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 ### dense 模型与训练稳定性 (Table 2 摘录)
 
 | 设置 | 学习率 | 训练量 | PPL | MMLU |
-|---|---|---:|---:|---:|
+|---|---|---: |---: |---: |
 | 28 层基线 | 4.0e-3 | 400B | 7.499 | 50.21 |
 | 28 层 + $G_1$ | 4.0e-3 | 400B | 7.404 | 51.15 |
 | 28 层基线 | 4.5e-3 | 3.5T | 6.180 | 59.10 |
@@ -205,7 +205,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 长上下文实验用 3.5T 训练的模型: 先把 RoPE base 从 10k 改到 1M, 在 32k 序列上续训 80B token, 得到 32k 模型; 再用 YaRN 外推到 128k. RULER 结果:
 
 | 长度 | 32k 基线 | 32k + $G_1$ | YaRN 基线 | YaRN + $G_1$ |
-|---|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |
 | 4k | 88.89 | 90.56 | 82.90 | 88.13 |
 | 8k | 85.88 | 87.11 | 71.52 | 80.01 |
 | 16k | 83.15 | 84.61 | 61.23 | 76.74 |
@@ -217,7 +217,7 @@ Value 门 $G_2$ 和 head-shared 门都能压低 massive activation, sink 却还�
 
 论文的解释是一个假设: 基线模型靠 sink 来调节注意力分数的分布, YaRN 改了 RoPE 之后, 这种分布在不重新训练的情况下难以适应. 加门的模型主要靠输入相关的门分数控制信息流, 对位置编码的改动更不敏感.
 
-### 放进整机: Qwen3-Next
+### 放进整机, Qwen3-Next
 
 Qwen3-Next-80B-A3B 的模型卡给出了布局: 48 层, 写成 `12 * (3 * (Gated DeltaNet -> MoE) -> 1 * (Gated Attention -> MoE))`. 每 4 层里 3 层是线性注意力 Gated DeltaNet, 1 层是带输出门的全注意力. Gated Attention 层有 16 个 Q 头, 2 个 KV 头, 头维 256, 其中 64 维做 RoPE.
 
@@ -246,7 +246,7 @@ Qwen3.5 系列 (如 Qwen3.5-397B-A17B) 的说明里写明沿用 Qwen3-Next 的 G
 
 **图 2 解析**: 四个框分在中间「NOT」的四角. 左上是 $G_1$, 对整个 SDPA 输出 $Y$ 逐元素乘门. 右上是 SwitchHead, NSA, MoSA 这类选择方法, 挑选头, 专家或 token 块参与计算, 不对全部 $Y$ 做调制. 左下是 Gated Residual, $n_r=4$ 条残差分支, 门在读残差的那一步, 去掉了分支混合矩阵 $H_{res}$. 右下是 AttnRes, 对此前各层的输出在深度维上加权, softmax 不沿 token 维做. 四者作用在不同的张量上, 可以同时出现在一个模型里.
 
-### Forgetting Transformer: 门加在 logits 上
+### Forgetting Transformer, 门加在 logits 上
 
 Lin 等人的 [Forgetting Transformer](https://arxiv.org/abs/2503.02130) (FoT) 给每个时间步算一个遗忘门 $f_t=\sigma(w_f^\top x_t+b_f)$, 再把累积的对数遗忘量加到 logits 上:
 
@@ -280,7 +280,7 @@ QT 的解释和 2.3 节一致: 一个头在某些位置不需要更新残差流,
 QT 给出两个改法. 第一个是 clipped softmax, 把 softmax 输出拉伸后裁剪, 允许精确的 0 和 1:
 
 $$
-\text{clipped\_softmax}(x;\zeta,\gamma)=\text{clip}\bigl((\zeta-\gamma)\,\text{softmax}(x)+\gamma,\;0,\;1\bigr).
+\text{clipped\_softmax}(x; \zeta, \gamma)=\text{clip}\bigl((\zeta-\gamma)\, \text{softmax}(x)+\gamma, \; 0, \; 1\bigr).
 \tag{9}
 $$
 
@@ -300,7 +300,7 @@ Qiu 等人的工作在三处扩展了 QT: 规模从 BERT/ViT 扩到 15B MoE 和 
 Ye 等人的 [Differential Transformer](https://arxiv.org/abs/2410.05258) 把 $Q,K$ 各拆成两组, 算两张 softmax 图后相减:
 
 $$
-\text{DiffAttn}(X)=\Bigl(\text{softmax}\Bigl(\frac{Q_1K_1^\top}{\sqrt d}\Bigr)-\lambda\,\text{softmax}\Bigl(\frac{Q_2K_2^\top}{\sqrt d}\Bigr)\Bigr)V,
+\text{DiffAttn}(X)=\Bigl(\text{softmax}\Bigl(\frac{Q_1K_1^\top}{\sqrt d}\Bigr)-\lambda\, \text{softmax}\Bigl(\frac{Q_2K_2^\top}{\sqrt d}\Bigr)\Bigr)V,
 \tag{11}
 $$
 
@@ -332,12 +332,12 @@ $$
 
 这两种方法和 $G_1$ 解决的是同一个问题, 方式是改归一化. $G_1$ 保留 softmax, 在输出上加门, 不需要改 attention kernel.
 
-### 稀疏选头: SwitchHead, NSA, MoSA
+### 稀疏选头, SwitchHead, NSA, MoSA
 
 [SwitchHead](https://arxiv.org/abs/2312.07987) 在每个头内部做 MoE: value 和输出投影各有几个专家, 由路由按 token 选. 设第 $i$ 个头有 $E$ 个 value 专家和输出专家, 输出写成
 
 $$
-y=\sum_{i=1}^{h}\Bigl(\sum_{e\in\mathcal E_S^i}s_{S,e}^i\,W_O^{i,e}\Bigr)^{\!\top}\text{Attn}\Bigl(Q^i,K^i,\sum_{e\in\mathcal E_D^i}s_{D,e}^i\,W_V^{i,e}x\Bigr).
+y=\sum_{i=1}^{h}\Bigl(\sum_{e\in\mathcal E_S^i}s_{S, e}^i\, W_O^{i, e}\Bigr)^{\! \top}\text{Attn}\Bigl(Q^i, K^i, \sum_{e\in\mathcal E_D^i}s_{D, e}^i\, W_V^{i, e}x\Bigr).
 \tag{14}
 $$
 

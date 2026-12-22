@@ -1,23 +1,23 @@
 ---
-title: "08 · VLA-OPD: 把 OPD 搬到机器人策略上"
+title: "08 · VLA-OPD, 把 OPD 搬到机器人策略上"
 published: true
 tags: ["OPD", "VLA", "具身智能", "Reverse KL", "OpenVLA-OFT", "SimpleVLA-RL"]
 excerpt: "VLA-OPD 让学生 VLA 在仿真里自己执行, 由冻结的 SimpleVLA-RL 教师在每个访问到的状态上给 action token 打分, 奖励取负的采样 token log-ratio, 不做组内归一化. LIBERO 上 1 条演示 SFT 的学生从 48.9% 升到 87.4%, 接 GRPO 后 93.4%; RoboTwin2.0 四个双臂任务从 45.2% 升到 71.1%."
 ---
-# VLA-OPD: 把 OPD 搬到机器人策略上
+# VLA-OPD, 把 OPD 搬到机器人策略上
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [03 SDFT](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md)
 
-本文的材料是 Zhong, Yan, Li, He, Zhang, Li (港科大广州) 的 *VLA-OPD: Bridging Offline SFT and Online RL for Vision-Language-Action Models via On-Policy Distillation* (arXiv:2603.26666), 以及它直接依赖的两项工作: 提供动作 token 化方案的 OpenVLA (arXiv:2406.09246) 和提供教师的 SimpleVLA-RL (arXiv:2509.09674). 要回答的问题是: 文本 OPD 的「学生采样, 教师逐 token 打分, reverse KL」能否原样用在机器人操作策略的后训练上, 用了之后和 SFT, GRPO 比各有什么得失.
+本文的材料是 Zhong, Yan, Li, He, Zhang, Li (港科大广州) 的 *VLA-OPD: Bridging Offline SFT and Online RL for Vision-Language-Action Models via On-Policy Distillation* (arXiv: 2603.26666), 以及它直接依赖的两项工作: 提供动作 token 化方案的 OpenVLA (arXiv: 2406.09246) 和提供教师的 SimpleVLA-RL (arXiv: 2509.09674). 要回答的问题是: 文本 OPD 的「学生采样, 教师逐 token 打分, reverse KL」能否原样用在机器人操作策略的后训练上, 用了之后和 SFT, GRPO 比各有什么得失.
 
 ## VLA 后训练的两条路
 
-### SFT: 稠密但 off-policy
+### SFT, 稠密但 off-policy
 
 VLA (Vision-Language-Action) 模型把视觉编码器, 语言模型和动作输出放进同一个 Transformer. 预训练后的 VLA 在具体下游任务上执行精度不够, 需要后训练. 最常见的做法是行为克隆式的 SFT, 在专家演示 $\mathcal D_{\mathrm{demo}}$ 上最大化专家动作的似然:
 
 $$
-\mathcal L_{\mathrm{SFT}}(\theta)=-\mathbb E_{(s,a)\sim\mathcal D_{\mathrm{demo}}}\bigl[\log\pi_\theta(a\mid s)\bigr] \tag{1}
+\mathcal L_{\mathrm{SFT}}(\theta)=-\mathbb E_{(s, a)\sim\mathcal D_{\mathrm{demo}}}\bigl[\log\pi_\theta(a\mid s)\bigr] \tag{1}
 $$
 
 这里状态 $s$ 由视觉观测和语言指令组成, 动作 $a$ 是机械臂的控制量. 每个动作都有监督, 优化稳定, 收敛快. 问题在于训练状态来自专家, 部署时学生却在自己走出来的状态上做决策. 机械臂一步执行偏差, 下一帧画面就是专家数据里没有的样子, 偏差会累积. 论文还把灾难性遗忘归到 SFT 头上: 在固定的, 与预训练分布不相交的数据集上做大幅参数更新, 会覆盖掉预训练时学到的通用能力 (论文 §1 引用了 Chu 等 2025 的「SFT 记忆, RL 泛化」与 Shenfeld 等 2025 的「RL's Razor」).
@@ -27,7 +27,7 @@ $$
 另一条路是在线 RL. VLA 上目前主流的是 GRPO, 原因是它用组内相对归一化算优势, 不需要价值网络, 省掉了在 7B 骨干上再挂一个 critic 的显存. 对一个初始状态, 策略采样 $G$ 条轨迹, 目标是
 
 $$
-\mathcal J_{\mathrm{RL}}(\theta)=\mathbb E\Bigl[\frac1G\sum_{i=1}^{G}\min\Bigl(\frac{\pi_\theta(\tau_i)}{\pi_{\theta_{\mathrm{old}}}(\tau_i)}\hat A_i,\ \mathrm{clip}\Bigl(\frac{\pi_\theta(\tau_i)}{\pi_{\theta_{\mathrm{old}}}(\tau_i)},1-\epsilon,1+\epsilon\Bigr)\hat A_i\Bigr)\Bigr] \tag{2}
+\mathcal J_{\mathrm{RL}}(\theta)=\mathbb E\Bigl[\frac1G\sum_{i=1}^{G}\min\Bigl(\frac{\pi_\theta(\tau_i)}{\pi_{\theta_{\mathrm{old}}}(\tau_i)}\hat A_i, \ \mathrm{clip}\Bigl(\frac{\pi_\theta(\tau_i)}{\pi_{\theta_{\mathrm{old}}}(\tau_i)}, 1-\epsilon, 1+\epsilon\Bigr)\hat A_i\Bigr)\Bigr] \tag{2}
 $$
 
 $\hat A_i$ 由二值结果奖励 $R(\tau)\in\{0,1\}$ 相对组均值算出. 机器人任务一般只在结束时告诉你成没成, 一条几百步的轨迹只有一个比特的反馈, 优化方差大, 样本效率低.
@@ -36,7 +36,7 @@ SimpleVLA-RL 是这条路的代表, 也是 VLA-OPD 的教师. 它在 OpenVLA-OFT
 
 ### 稀疏奖励的门槛
 
-SimpleVLA-RL 自己在 §6.2 报告了这条路的失败条件. 在 RoboTwin2.0 的五个任务上, 它比较了三种起点: 不做任务 SFT 的 OpenVLA-OFT, 每任务 100 条演示 SFT, 每任务 1,000 条演示 SFT, 之后都在 1,000 个训练场景上做 RL.
+SimpleVLA-RL 自己在 §6.2 报告了这条路的失败条件. 在 RoboTwin2.0 的五个任务上, 它比较了三种起点: 不做任务 SFT 的 OpenVLA-OFT, 每任务 100 条演示 SFT, 每任务 1, 000 条演示 SFT, 之后都在 1, 000 个训练场景上做 RL.
 
 | 起点 | Move Can Pot | Place A2B Left | Place A2B Right | Place Phone Stand | Pick Dual Bottles | 平均 |
 |------|-------------|---------------|----------------|------------------|------------------|-----|
@@ -49,7 +49,7 @@ SimpleVLA-RL 自己在 §6.2 报告了这条路的失败条件. 在 RoboTwin2.0 
 
 起点为 0 时, 采样里没有一条成功轨迹, 每条轨迹奖励都是 0, 组内优势全为 0, RL 一步也动不了. 起点很低时也只有边际收益: Pick Dual Bottles 从 1.2% 只升到 4.3%, 而从 29.7% 出发能升到 68.3%. SimpleVLA-RL 的结论是 RL 有一个初始能力门槛, 低于门槛探索无效.
 
-OPD 的奖励式 (5) 不看任务成没成, 只看学生与教师在每个 action token 上的概率差, 一条完全失败的轨迹也能给出逐 token 的信号. 从式子上看, 稀疏奖励的这个门槛不约束 OPD. VLA-OPD 的实验都从 1 条或 1,000 条演示 SFT 的学生出发, 没有测试零成功率起点.
+OPD 的奖励式 (5) 不看任务成没成, 只看学生与教师在每个 action token 上的概率差, 一条完全失败的轨迹也能给出逐 token 的信号. 从式子上看, 稀疏奖励的这个门槛不约束 OPD. VLA-OPD 的实验都从 1 条或 1, 000 条演示 SFT 的学生出发, 没有测试零成功率起点.
 
 SimpleVLA-RL 还报告了一个现象, 它称为 pushcut: RoboTwin2.0 的 Move Can Pot 任务里, 所有演示都是「抓起, 移动, 放下」, RL 之后模型学会了直接把罐子推到目标位置; Place A2B 任务里也出现了把物体 A 推到 B 旁边的做法. 结果奖励对抓和推一视同仁, 演示里没有的策略才有机会被强化. VLA-OPD 用这样的模型当教师, 学生在 on-policy 状态上拟合的是教师的动作分布, 不受演示里只有「抓」的限制. VLA-OPD 没有单独分析学生是否学到了 pushcut.
 
@@ -90,9 +90,9 @@ VLA-OPD 的学生和教师都是这种 token 化的 OpenVLA-OFT. 于是每个动
 论文 Algorithm 1 的循环如下. 学生 $\pi_\theta$ 从 1 条演示的 SFT 初始化, 教师 $\pi_{\mathrm{tea}}$ 冻结.
 
 1. **学生采样**. 对 batch 里每个任务指令, 用当前学生在环境中执行出 $G$ 条轨迹. 状态按学生诱导的分布 $d^{\pi_{\theta_k}}$ 产生:
-   $$
-   \mathcal D_k=\{\tau=(s_0,a_0,s_1,a_1,\dots,s_T)\},\quad a_t\sim\pi_{\theta_k}(\cdot\mid s_t),\ s_{t+1}\sim\mathcal P(\cdot\mid s_t,a_t) \tag{3}
-   $$
+$$
+   \mathcal D_k=\{\tau=(s_0, a_0, s_1, a_1, \dots, s_T)\}, \quad a_t\sim\pi_{\theta_k}(\cdot\mid s_t), \ s_{t+1}\sim\mathcal P(\cdot\mid s_t, a_t) \tag{3}
+$$
    初始化的学生只看过一条演示, 很快就会偏离专家路径, 这些偏离后的状态正是要采集的.
 2. **教师打标**. 对学生访问过的每个状态, 查询教师的动作 logits, $q_t(a)=\pi_{\mathrm{tea}}(a\mid s_t)$. 教师只打分, 不在环境里执行.
 3. **学生更新**. 按下面的奖励做策略梯度.
@@ -104,19 +104,19 @@ VLA-OPD 的学生和教师都是这种 token 化的 OpenVLA-OFT. 于是每个动
 在学生访问的状态上最大化负 reverse KL:
 
 $$
-\max_\theta\mathcal J(\theta)=\mathbb E_{s\sim\pi_\theta}\bigl[-D_{\mathrm{KL}}(\pi_\theta(\cdot\mid s)\,\|\,\pi_{\mathrm{tea}}(\cdot\mid s))\bigr] \tag{4}
+\max_\theta\mathcal J(\theta)=\mathbb E_{s\sim\pi_\theta}\bigl[-D_{\mathrm{KL}}(\pi_\theta(\cdot\mid s)\, \|\, \pi_{\mathrm{tea}}(\cdot\mid s))\bigr] \tag{4}
 $$
 
 逐 token 的内在奖励是负的采样 token log-ratio:
 
 $$
-r_t^{\mathrm{OPD}}(s_t,a_t)=-\bigl(\log\pi_\theta(a_t\mid s_t)-\log\pi_{\mathrm{tea}}(a_t\mid s_t)\bigr) \tag{5}
+r_t^{\mathrm{OPD}}(s_t, a_t)=-\bigl(\log\pi_\theta(a_t\mid s_t)-\log\pi_{\mathrm{tea}}(a_t\mid s_t)\bigr) \tag{5}
 $$
 
 学生给采样到的桶的概率与教师越接近, 奖励越接近 0; 学生比教师自信得多时, 奖励是大的负数. 计算梯度时, 奖励里学生的 log 概率不回传梯度 (论文写作 `stop_gradient`). 梯度在组内平均:
 
 $$
-\nabla_\theta\mathcal J(\theta)\approx\frac1G\sum_{i=1}^{G}\sum_{t=0}^{T}\nabla_\theta\log\pi_\theta(a_{t,i}\mid s_{t,i})\cdot r_t^{\mathrm{OPD}}(s_{t,i},a_{t,i}) \tag{6}
+\nabla_\theta\mathcal J(\theta)\approx\frac1G\sum_{i=1}^{G}\sum_{t=0}^{T}\nabla_\theta\log\pi_\theta(a_{t, i}\mid s_{t, i})\cdot r_t^{\mathrm{OPD}}(s_{t, i}, a_{t, i}) \tag{6}
 $$
 
 与式 (2) 相比有三处不同. 奖励从轨迹级的 0/1 变成每个 action token 一个实数; 不做组内的均值方差归一化, 直接拿原始的 reverse KL 奖励当优势; 式 (6) 里没有重要性比和裁剪, 是纯 on-policy 的 REINFORCE 形式. 分组的作用只剩下用 $G$ 条轨迹平均环境随机性, 降低梯度方差.
@@ -124,7 +124,7 @@ $$
 不归一化有一个直接的理由. 在单个状态上, 对学生采样的动作取期望, 并利用 $\mathbb E_{a\sim\pi_\theta}[\nabla_\theta\log\pi_\theta(a\mid s)]=0$, 有
 
 $$
-\mathbb E_{a\sim\pi_\theta}\bigl[\nabla_\theta\log\pi_\theta(a\mid s)\,r^{\mathrm{OPD}}(s,a)\bigr]=-\nabla_\theta D_{\mathrm{KL}}\bigl(\pi_\theta(\cdot\mid s)\,\|\,\pi_{\mathrm{tea}}(\cdot\mid s)\bigr) \tag{7}
+\mathbb E_{a\sim\pi_\theta}\bigl[\nabla_\theta\log\pi_\theta(a\mid s)\, r^{\mathrm{OPD}}(s, a)\bigr]=-\nabla_\theta D_{\mathrm{KL}}\bigl(\pi_\theta(\cdot\mid s)\, \|\, \pi_{\mathrm{tea}}(\cdot\mid s)\bigr) \tag{7}
 $$
 
 即式 (6) 是 reverse KL 梯度的无偏估计 (只差状态分布随 $\theta$ 变化的那一项). 减去组内均值相当于加基线, 不改变期望; 再除以组内标准差就会按组改变步长, KL 已经很小的组反而被放大. 论文的说法是用原始奖励当优势, 保证一致地收敛到教师的主模式.
@@ -146,7 +146,7 @@ $$
 论文没有给数值, 下面用一个四桶的状态把三种目标对学生 logits 的梯度算出来. 设教师在一个 OOD 状态上拿不准, 学生已经很自信:
 
 $$
-q=(0.30,\ 0.30,\ 0.20,\ 0.20),\qquad p=(0.85,\ 0.05,\ 0.05,\ 0.05)
+q=(0.30, \ 0.30, \ 0.20, \ 0.20), \qquad p=(0.85, \ 0.05, \ 0.05, \ 0.05)
 $$
 
 教师熵 $H(q)\approx1.366$ nats, 学生熵 $H(p)\approx0.588$ nats. 两个方向的 KL:
@@ -179,12 +179,12 @@ $$
 ### 设置
 
 - **LIBERO**: 单臂操作, 用 Spatial, Object, Goal, Long 四个套件, 每个套件 10 个任务. 学生用每个任务 1 条演示做 SFT (即每个套件 10 条), 模拟极度缺数据.
-- **RoboTwin2.0**: 双臂协作, 选四个任务, 按 SimpleVLA-RL 的划分属于短, 中, 长三档 (Pick Dual Bottles 127 步, Place Empty Cup 174 步, Handover Block 283 步, Stack Bowls Two 313 步). 学生用每个任务 1,000 条演示做单任务 SFT.
+- **RoboTwin2.0**: 双臂协作, 选四个任务, 按 SimpleVLA-RL 的划分属于短, 中, 长三档 (Pick Dual Bottles 127 步, Place Empty Cup 174 步, Handover Block 283 步, Stack Bowls Two 313 步). 学生用每个任务 1, 000 条演示做单任务 SFT.
 - 两个基准的细节按 SimpleVLA-RL §4.1: LIBERO 每个任务在 50 个留出场景上算成功率; RoboTwin2.0 共 50 个双臂任务, 731 个物体实例, 对杂物, 光照, 背景, 桌面高度和语言指令做域随机化, 用 Agilex Piper 机械臂, 每个任务在 100 个留出场景上评测. 评测用贪心解码.
 - **教师**: SimpleVLA-RL. **基线**: SFT 初始化的学生 (下界), 稀疏奖励的 GRPO, 在全量演示上 SFT 的模型.
 - 主实验按 SimpleVLA-RL 设 batch 64, $G=8$. 两种变体: Distill 只做蒸馏, Distill + GRPO 在蒸馏后的模型上再做 GRPO.
 
-两个基准的起点并不对称. LIBERO 上学生每任务只看 1 条演示, 初始化后的成功率 (48.9%) 与 SimpleVLA-RL Table 5 的 One-Trajectory SFT 一致; RoboTwin2.0 上用 1,000 条演示, 初始化数字与 SimpleVLA-RL Table 4 一致. 前者测的是演示极少时蒸馏能补多少, 后者从 1.3 节表里「1000 条 SFT」那一档出发, 与 SimpleVLA-RL 的 RL 结果直接可比. 两边都没有从零成功率出发, 所以 1.3 节说的稀疏奖励门槛, 在这组实验里没有被正面检验.
+两个基准的起点并不对称. LIBERO 上学生每任务只看 1 条演示, 初始化后的成功率 (48.9%) 与 SimpleVLA-RL Table 5 的 One-Trajectory SFT 一致; RoboTwin2.0 上用 1, 000 条演示, 初始化数字与 SimpleVLA-RL Table 4 一致. 前者测的是演示极少时蒸馏能补多少, 后者从 1.3 节表里「1000 条 SFT」那一档出发, 与 SimpleVLA-RL 的 RL 结果直接可比. 两边都没有从零成功率出发, 所以 1.3 节说的稀疏奖励门槛, 在这组实验里没有被正面检验.
 
 **LIBERO: 收敛速度与成功率 (Figure 2, Table 2)**
 
@@ -259,13 +259,13 @@ SimpleVLA-RL §5.2 做过设置相近的实验, 可以作为 RL 一侧的参照:
 
 **参考文献**
 
-1. Zhong, Z., Yan, H., Li, J., He, J., Zhang, T., & Li, H. (2026). [VLA-OPD: Bridging Offline SFT and Online RL for Vision-Language-Action Models via On-Policy Distillation.](https://arxiv.org/abs/2603.26666) *arXiv:2603.26666*. §2-4, Algorithm 1, Table 1-3, Figure 2-5. 项目页: [irpn-lab.github.io/VLA-OPD](https://irpn-lab.github.io/VLA-OPD/).
-2. Li, H., Zuo, Y., Yu, J., et al. (2025). [SimpleVLA-RL: Scaling VLA Training via Reinforcement Learning.](https://arxiv.org/abs/2509.09674) *arXiv:2509.09674*. §3, §4.1, Table 1, 4, 5.
-3. Kim, M. J., Pertsch, K., Karamcheti, S., et al. (2024). [OpenVLA: An Open-Source Vision-Language-Action Model.](https://arxiv.org/abs/2406.09246) *arXiv:2406.09246*. §3.2 动作离散化.
-4. Kim, M. J., Finn, C., & Liang, P. (2025). [Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success.](https://arxiv.org/abs/2502.19645) *arXiv:2502.19645*.
+1. Zhong, Z., Yan, H., Li, J., He, J., Zhang, T., & Li, H. (2026). [VLA-OPD: Bridging Offline SFT and Online RL for Vision-Language-Action Models via On-Policy Distillation.](https://arxiv.org/abs/2603.26666) *arXiv: 2603.26666*. §2-4, Algorithm 1, Table 1-3, Figure 2-5. 项目页: [irpn-lab.github.io/VLA-OPD](https://irpn-lab.github.io/VLA-OPD/).
+2. Li, H., Zuo, Y., Yu, J., et al. (2025). [SimpleVLA-RL: Scaling VLA Training via Reinforcement Learning.](https://arxiv.org/abs/2509.09674) *arXiv: 2509.09674*. §3, §4.1, Table 1, 4, 5.
+3. Kim, M. J., Pertsch, K., Karamcheti, S., et al. (2024). [OpenVLA: An Open-Source Vision-Language-Action Model.](https://arxiv.org/abs/2406.09246) *arXiv: 2406.09246*. §3.2 动作离散化.
+4. Kim, M. J., Finn, C., & Liang, P. (2025). [Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success.](https://arxiv.org/abs/2502.19645) *arXiv: 2502.19645*.
 5. Zitkovich, B., Yu, T., Xu, S., et al. (2023). [RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control.](https://arxiv.org/abs/2307.15818) *CoRL*.
 6. Liu, B., Zhu, Y., Gao, C., et al. (2023). [LIBERO: Benchmarking Knowledge Transfer for Lifelong Robot Learning.](https://arxiv.org/abs/2306.03310) *NeurIPS*.
-7. Chen, T., Chen, Z., Chen, B., et al. (2025). [RoboTwin 2.0: A Scalable Data Generator and Benchmark with Strong Domain Randomization for Robust Bimanual Robotic Manipulation.](https://arxiv.org/abs/2506.18088) *arXiv:2506.18088*.
+7. Chen, T., Chen, Z., Chen, B., et al. (2025). [RoboTwin 2.0: A Scalable Data Generator and Benchmark with Strong Domain Randomization for Robust Bimanual Robotic Manipulation.](https://arxiv.org/abs/2506.18088) *arXiv: 2506.18088*.
 8. Kelly, M., Sidrane, C., Driggs-Campbell, K., & Kochenderfer, M. J. (2019). HG-DAgger: Interactive Imitation Learning with Human Experts. *ICRA*.
 9. Gu, Y., Dong, L., Wei, F., & Huang, M. (2024). [MiniLLM: Knowledge Distillation of Large Language Models.](https://arxiv.org/abs/2306.08543) *ICLR*.
-10. Shenfeld, I., Pari, J., & Agrawal, P. (2025). [RL's Razor: Why Online Reinforcement Learning Forgets Less.](https://arxiv.org/abs/2509.04259) *arXiv:2509.04259*.
+10. Shenfeld, I., Pari, J., & Agrawal, P. (2025). [RL's Razor: Why Online Reinforcement Learning Forgets Less.](https://arxiv.org/abs/2509.04259) *arXiv: 2509.04259*.

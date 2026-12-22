@@ -1,10 +1,10 @@
 ---
-title: "03 · Nash-MD:纳什镜像下降"
+title: "03 · Nash-MD, 纳什镜像下降"
 published: true
 tags: ["Nash-MD", "NLHF", "偏好模型", "纳什均衡", "几何混合", "镜像下降", "RLHF"]
 excerpt: "NLHF 先学成对偏好模型, 再求正则偏好博弈的 Nash 均衡; Nash-MD 用当前策略与参考策略的几何混合当对手, 让最终一次迭代以 O(1/T) 收敛."
 ---
-# Nash-MD:纳什镜像下降
+# Nash-MD, 纳什镜像下降
 
 材料是 Munos 等的 *Nash Learning from Human Feedback* (NLHF, [arXiv:2312.00886](https://arxiv.org/abs/2312.00886)). 问题是: 标准 RLHF 把成对偏好压成标量奖励, 如果改为直接学偏好模型 $\mathcal{P}(y\succ y'|x)$, 再找对任何对手胜率都不低于 $1/2$ 的策略, 这个博弈目标在 LLM 上怎么求解.
 
@@ -35,7 +35,7 @@ Elo 更低的策略对 Elo 更高的策略胜率过半. KL 正则在效果上也
 对这份偏好拟合 BT 奖励再做无正则 RLHF, 解是确定性策略: $\varepsilon>0$ 时只输出 $y_1$, $\varepsilon<0$ 时只输出 $y_2$. $\varepsilon$ 从 $+0.01$ 变到 $-0.01$, 人群比例只动了两个百分点, 策略从一个回答整体跳到另一个回答. 同一份偏好的 Nash 均衡在 $|\varepsilon|\le 1/3$ 时是
 
 $$
-\pi^*_\varepsilon=\Bigl(\tfrac13+\tfrac{\varepsilon}{2},\ \tfrac13+\tfrac{\varepsilon}{2},\ \tfrac13-\varepsilon\Bigr),
+\pi^*_\varepsilon=\Bigl(\tfrac13+\tfrac{\varepsilon}{2}, \ \tfrac13+\tfrac{\varepsilon}{2}, \ \tfrac13-\varepsilon\Bigr),
 \tag{2}
 $$
 
@@ -63,7 +63,7 @@ $$
 $$
 \mathcal{P}(\pi\succ\pi')
 =\mathbb{E}_{x\sim\rho}\,
-\mathbb{E}_{y\sim\pi(\cdot|x),\,y'\sim\pi'(\cdot|x)}
+\mathbb{E}_{y\sim\pi(\cdot|x), \, y'\sim\pi'(\cdot|x)}
 \bigl[\mathcal{P}(y\succ y'|x)\bigr].
 \tag{4}
 $$
@@ -86,8 +86,8 @@ $$
 $$
 \mathcal{P}_\tau(\pi\succ\pi')
 =\mathcal{P}(\pi\succ\pi')
--\tau\,\mathrm{KL}_\rho(\pi,\mu)
-+\tau\,\mathrm{KL}_\rho(\pi',\mu),
+-\tau\, \mathrm{KL}_\rho(\pi, \mu)
++\tau\, \mathrm{KL}_\rho(\pi', \mu),
 \tag{6}
 $$
 
@@ -97,7 +97,7 @@ Proposition 1: 正则博弈存在唯一 Nash 均衡 $\pi^*_\tau$. 附录 E 的�
 
 这里的 $\tau$ 是 KL 惩罚的系数. [IPO](../../4.6.1-离线偏好优化/02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) 也用 $\tau$, 出现在离线平方损失的目标值 $\tau^{-1}/2$ 中, 两者作用位置不同, 不能混用数值.
 
-## Nash-MD: 对几何混合做镜像下降
+## Nash-MD, 对几何混合做镜像下降
 
 求 Nash 均衡的经典算法是 fictitious play: 每一步对历史策略的均匀混合 $\bar\pi_t=\frac1t\sum_{s\le t}\pi_s$ 做最佳回应. 常和博弈里 $\bar\pi_t$ 收敛, 当前策略 $\pi_t$ 可以一直振荡. 在线镜像下降 (OMD) 也是平均策略收敛, 平均后悔是 $O(1/\sqrt{T})$. 两种算法给出的保证都落在平均策略上, 不落在当前策略上.
 
@@ -108,21 +108,21 @@ Proposition 1: 正则博弈存在唯一 Nash 均衡 $\pi^*_\tau$. 附录 E 的�
 Nash-MD 每一步先构造当前策略与 $\mu$ 的几何混合 (论文式 (3), 省略 $x$):
 
 $$
-\pi^\mu_t(y)=\frac{\pi_t(y)^{1-\eta_t\tau}\,\mu(y)^{\eta_t\tau}}{\sum_{y'}\pi_t(y')^{1-\eta_t\tau}\,\mu(y')^{\eta_t\tau}},
+\pi^\mu_t(y)=\frac{\pi_t(y)^{1-\eta_t\tau}\, \mu(y)^{\eta_t\tau}}{\sum_{y'}\pi_t(y')^{1-\eta_t\tau}\, \mu(y')^{\eta_t\tau}},
 \tag{7}
 $$
 
 再以 $\pi^\mu_t$ 为对手和 KL 中心做一步镜像下降 (论文式 (4)):
 
 $$
-\pi_{t+1}=\arg\max_\pi\Bigl[\eta_t\,\mathcal{P}(\pi\succ\pi^\mu_t)-\mathrm{KL}(\pi,\pi^\mu_t)\Bigr].
+\pi_{t+1}=\arg\max_\pi\Bigl[\eta_t\, \mathcal{P}(\pi\succ\pi^\mu_t)-\mathrm{KL}(\pi, \pi^\mu_t)\Bigr].
 \tag{8}
 $$
 
 式 (8) 有闭式解 $\pi_{t+1}(y)\propto\pi^\mu_t(y)\exp(\eta_t\,\mathcal{P}(y\succ\pi^\mu_t))$. 取对数 (论文式 (5)):
 
 $$
-\log\pi_{t+1}(y)=(1-\eta_t\tau)\log\pi_t(y)+\eta_t\tau\log\mu(y)+\eta_t\,\mathcal{P}(y\succ\pi^\mu_t)+c,
+\log\pi_{t+1}(y)=(1-\eta_t\tau)\log\pi_t(y)+\eta_t\tau\log\mu(y)+\eta_t\, \mathcal{P}(y\succ\pi^\mu_t)+c,
 \tag{9}
 $$
 
@@ -143,14 +143,14 @@ $c$ 是与 $y$ 无关的归一化常数. 每一步做三件事: 把 $\log\pi_t$ 
 Theorem 1 (论文式 (6)) 给出单步不等式:
 
 $$
-\mathrm{KL}(\pi^*_\tau,\pi_{t+1})\le(1-\eta_t\tau)\,\mathrm{KL}(\pi^*_\tau,\pi_t)+2\eta_t^2.
+\mathrm{KL}(\pi^*_\tau, \pi_{t+1})\le(1-\eta_t\tau)\, \mathrm{KL}(\pi^*_\tau, \pi_t)+2\eta_t^2.
 \tag{10}
 $$
 
 每一步 KL 按 $(1-\eta_t\tau)$ 收缩, 再加上 $2\eta_t^2$ 的步长误差. 取 $\eta_t=2/(\tau(t+2))$, 递推得到
 
 $$
-\mathrm{KL}(\pi^*_\tau,\pi_T)\le\frac{8}{\tau^2(T+1)}.
+\mathrm{KL}(\pi^*_\tau, \pi_T)\le\frac{8}{\tau^2(T+1)}.
 \tag{11}
 $$
 
@@ -160,7 +160,7 @@ $$
 
 式 (10) 的收缩来自对手的选法. OMD (论文式 (7), (8)) 的 KL 中心同样是 $\pi^\mu_t$, 偏好项却是 $\mathcal{P}(\pi\succ\pi_t)$, 对手是当前策略本身. Nash-MD 把偏好项的对手也换成 $\pi^\mu_t$. 只改这一处, 平均后悔 $O(1/\sqrt{T})$ 的保证就变成最终一次迭代的 KL 以 $O(1/T)$ 收敛. 从式 (9) 看, 偏好项和 KL 收缩项都以同一个混合策略为参照, 式 (10) 中 $(1-\eta_t\tau)$ 的收缩因子才能逐步作用在 $\pi_t$ 本身上; OMD 的偏好项以 $\pi_t$ 为参照, 迭代序列可以在均衡附近绕圈.
 
-## Nash-MD-PG: 搬到 LLM 上
+## Nash-MD-PG, 搬到 LLM 上
 
 ### 策略梯度估计
 
@@ -193,7 +193,7 @@ Nash-EMA-PG 换了构造方式: 对手的参数是历史参数的指数滑动平
 附录 F.3 列了两处差别. 第一, Nash-MD-PG 对式 (8) 的内层问题只走一步梯度; 忠实的实现要用双时间尺度, 固定 $\pi_\theta$ 和混合对手, 把内层优化到最优后再更新. 第二, 式 (12) 的 KL 中心是 $\mu$, 表格版的 KL 中心是混合策略. 第二处在单步更新下等价:
 
 $$
-\mathrm{KL}(\pi_\theta,\pi^\beta_\theta)=\beta\,\mathrm{KL}(\pi_\theta,\mu)-\mathbb{E}_{x\sim\rho}[c(x)],
+\mathrm{KL}(\pi_\theta, \pi^\beta_\theta)=\beta\, \mathrm{KL}(\pi_\theta, \mu)-\mathbb{E}_{x\sim\rho}[c(x)],
 \tag{14}
 $$
 
@@ -227,13 +227,13 @@ $$
 - 右侧得到的对手 $\pi^\mu_t$ 只用于采样 $y'$.
 - 最右的虚线框堆着 $\pi_1,\dots,\pi_t$ 和均匀平均 $\bar\pi_t$, 红叉表示这条存储路径不在 Nash-MD 中出现. 内存里始终只有两份模型.
 
-### TL;DR 摘要实验
+### TL; DR 摘要实验
 
 **设置**
 
-附录 G 的任务是 Reddit TL;DR 摘要, 沿用 Stiennon 等的数据. 偏好模型和奖励模型在同一训练集 $D_{\mathrm{Train}}$ 上训练, 共 $92820$ 条. 偏好模型试过 T5X-small (110M), XL (3B), XXL (11B) 三种规模, 3B 到 11B 增益很小, 后续固定用 XL. 偏好模型测试准确率峰值约 $0.78$, 同规模的奖励模型约 $0.76$ (附录 G.1). 奖励模型的输入只有正文加一条摘要, 输出最终位置的 logit 作为标量, 用 BT 交叉熵训练. 偏好模型看到两条摘要, 输入信息更多.
+附录 G 的任务是 Reddit TL; DR 摘要, 沿用 Stiennon 等的数据. 偏好模型和奖励模型在同一训练集 $D_{\mathrm{Train}}$ 上训练, 共 $92820$ 条. 偏好模型试过 T5X-small (110M), XL (3B), XXL (11B) 三种规模, 3B 到 11B 增益很小, 后续固定用 XL. 偏好模型测试准确率峰值约 $0.78$, 同规模的奖励模型约 $0.76$ (附录 G.1). 奖励模型的输入只有正文加一条摘要, 输出最终位置的 logit 作为标量, 用 BT 交叉熵训练. 偏好模型看到两条摘要, 输入信息更多.
 
-策略模型是 T5X-L, 在 OpenAI TL;DR 数据上做过 SFT, 这个 SFT 模型同时是 $\mu$ 和所有方法的初始化. 所有模型训练 $10000$ 步 (附录 G.5). RLHF 基线对 T5X-XL 奖励模型做正则策略梯度, $\tau$ 在 $\{0.01,0.02,0.05,0.1,0.2\}$ 中扫描, 取 $0.05$ (附录 G.3). NLHF 各方法的 $\tau$ 在 $\{0.02,0.01,0.008,0.005\}$ 中扫描, 取 $0.008$; Nash-MD-PG 的 $\beta$ 扫描 $\{0,0.125,\dots,1.0\}$ 共 9 个值; Nash-EMA-PG 的 $\beta$ 扫描 $\{0,0.999,0.9995,0.9999,1.0\}$ (附录 G.4).
+策略模型是 T5X-L, 在 OpenAI TL; DR 数据上做过 SFT, 这个 SFT 模型同时是 $\mu$ 和所有方法的初始化. 所有模型训练 $10000$ 步 (附录 G.5). RLHF 基线对 T5X-XL 奖励模型做正则策略梯度, $\tau$ 在 $\{0.01,0.02,0.05,0.1,0.2\}$ 中扫描, 取 $0.05$ (附录 G.3). NLHF 各方法的 $\tau$ 在 $\{0.02,0.01,0.008,0.005\}$ 中扫描, 取 $0.008$; Nash-MD-PG 的 $\beta$ 扫描 $\{0,0.125,\dots,1.0\}$ 共 9 个值; Nash-EMA-PG 的 $\beta$ 扫描 $\{0,0.999,0.9995,0.9999,1.0\}$ (附录 G.4).
 
 参与对比的模型: SFT, RLHF, SP ($\beta=0$), MD1 到 MD6 ($\beta=0.125,0.25,0.375,0.5,0.625,0.75$), BR ($\beta=1$), EMA1 与 EMA2 (Nash-EMA-PG 最终一次迭代, $\beta=0.999,0.9995$), EMA1* 与 EMA2* (同两组的平均权重策略).
 
@@ -286,27 +286,27 @@ MD1 那一列对每一行都超过 $0.5$: 对 SP $0.592$, 对 MD2 $0.575$, 对 M
 
 [DPO](../../4.6.1-离线偏好优化/01-DPO/01-DPO.md) 的解是 BT 加 KL 的闭式最优策略, 依赖 BT 假设, 偏好对在训练前就采好. Nash-MD-PG 每一步对新对手现场采样, 偏好模型不需要 BT. [IPO](../../4.6.1-离线偏好优化/02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) 去掉了 BT, 仍是离线的; 它的在线版本在 [02-Online IPO](../02-Online-IPO-在线偏好/02-Online-IPO-在线偏好.md) 中被证明期望梯度与 Self-Play 相同, 驻点是正则 Nash 均衡, 加上几何混合采样后得到 IPO-MD, 那里的混合用来生成两条回答, 作用与本文的对手不同. Calandriello 等的 Proposition 5.1 进一步算出: Nash-MD-PG 的期望梯度是 $-\mathbb{E}_{y\sim\pi}[g(y)]$, IPO-MD 是 $-\frac{2}{\tau}\mathbb{E}_{y\sim\pi'}[g(y)]$, 被积函数相同, 差别只在 $y$ 从当前策略采 (on-policy) 还是从混合策略采 (off-policy).
 
-[PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 优化标量奖励, 通常配价值网络. 式 (12) 用 $\mathcal{P}-1/2$ 当优势, 基线是常数. 附录 G.3 的 RLHF 基线也只是带 KL 的正则策略梯度, 对比的重点是「标量奖励」与「成对偏好」两种信号.
+[PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 优化标量奖励, 通常配价值网络. 式 (12) 用 $\mathcal{P}-1/2$ 当优势, 基线是常数. 附录 G.3 的 RLHF 基线也只是带 KL 的正则策略梯度, 对比的重点是「标量奖励」与「成对偏好」两种信号.
 
 [SPIN](../04-SPIN-自对弈微调/04-SPIN-自对弈微调.md) 把人写的回答当正例, 模型自己的回答当负例, 目标分布是人类数据分布 $p_{\mathrm{data}}$. NLHF 的 Self-Play 是 $\beta=0$ 时的对手选择, 胜负由偏好模型判定, 目标是偏好博弈的均衡. 两者名字相近, 训练信号来源不同. [SLiC](../../4.6.1-离线偏好优化/06-SLiC-序列似然校准/06-SLiC-序列似然校准.md) 用排序 hinge 损失加参考摘要的交叉熵, 没有博弈目标.
 
 ### 失效模式与边界
 
-**偏好模型被针对.** BR 的结果说明: 对固定对手做最佳回应时, 策略会钻进偏好模型在该对手附近的误差. 换用更强的裁判 ($\mathcal{P}^*$) 评估, 收益大幅缩水. $\beta$ 越接近 1 越容易出现. 偏好模型本身的过度优化与奖励模型一样存在, 正则 $\tau$ 和适中的 $\beta$ 只是减轻它.
+**偏好模型被针对.**  BR 的结果说明: 对固定对手做最佳回应时, 策略会钻进偏好模型在该对手附近的误差. 换用更强的裁判 ($\mathcal{P}^*$) 评估, 收益大幅缩水. $\beta$ 越接近 1 越容易出现. 偏好模型本身的过度优化与奖励模型一样存在, 正则 $\tau$ 和适中的 $\beta$ 只是减轻它.
 
-**对 $\beta$ 敏感.** 主表里 $\beta$ 从 $0.125$ 到 $0.75$, 对 RLHF 的胜率从 $0.598$ 掉到 $0.284$. $\beta$ 与 $\tau$ 需要联合扫描. 论文第 9 节把「训练中让 $\beta$ 逐渐衰减到 0」列为未来工作, 没有给出结果.
+**对 $\beta$ 敏感.**  主表里 $\beta$ 从 $0.125$ 到 $0.75$, 对 RLHF 的胜率从 $0.598$ 掉到 $0.284$. $\beta$ 与 $\tau$ 需要联合扫描. 论文第 9 节把「训练中让 $\beta$ 逐渐衰减到 0」列为未来工作, 没有给出结果.
 
-**近似链条.** 从 Theorem 1 到实际训练经过了三层近似: 表格策略换成参数化策略, 镜像下降换成单步梯度, 序列级几何混合换成逐 token 混合. 每一层都没有收敛证明. 式 (11) 的 $O(1/T)$ 只对表格版成立.
+**近似链条.**  从 Theorem 1 到实际训练经过了三层近似: 表格策略换成参数化策略, 镜像下降换成单步梯度, 序列级几何混合换成逐 token 混合. 每一层都没有收敛证明. 式 (11) 的 $O(1/T)$ 只对表格版成立.
 
-**成本.** 每个训练样本要生成两条回答, 其中 $y'$ 的每个 token 要同时跑策略和参考模型; 每对回答还要过一次偏好模型 (实验中是 3B 的 T5X-XL), 输入同时包含两条回答. 相比 RLHF 的「一条回答, 一次奖励打分」, 生成和打分的开销都更高.
+**成本.**  每个训练样本要生成两条回答, 其中 $y'$ 的每个 token 要同时跑策略和参考模型; 每对回答还要过一次偏好模型 (实验中是 3B 的 T5X-XL), 输入同时包含两条回答. 相比 RLHF 的「一条回答, 一次奖励打分」, 生成和打分的开销都更高.
 
-**换一组实验, 排序会变.** Calandriello 等在摘要任务上用 T5X-L 策略重新比较了这些方法 (见 [02-Online IPO](../02-Online-IPO-在线偏好/02-Online-IPO-在线偏好.md)), 那里的 Table 2 中在线 IPO 对 Nash-MD-PG 的胜率是 $0.621$, DPO 对 Nash-MD-PG 也有 $0.520$. 任务, 超参搜索范围和裁判提示都不同, 两份结果不能互相否定, 但说明 Nash-MD-PG 的优势依赖具体设置.
+**换一组实验, 排序会变.**  Calandriello 等在摘要任务上用 T5X-L 策略重新比较了这些方法 (见 [02-Online IPO](../02-Online-IPO-在线偏好/02-Online-IPO-在线偏好.md)), 那里的 Table 2 中在线 IPO 对 Nash-MD-PG 的胜率是 $0.621$, DPO 对 Nash-MD-PG 也有 $0.520$. 任务, 超参搜索范围和裁判提示都不同, 两份结果不能互相否定, 但说明 Nash-MD-PG 的优势依赖具体设置.
 
-**实验范围.** 只有一个摘要任务, 策略只有 T5X-L 一种规模, 评估只用 LLM 裁判, 没有人类评测. 偏好模型对奖励模型的准确率优势 ($0.78$ 对 $0.76$) 较小.
+**实验范围.**  只有一个摘要任务, 策略只有 T5X-L 一种规模, 评估只用 LLM 裁判, 没有人类评测. 偏好模型对奖励模型的准确率优势 ($0.78$ 对 $0.76$) 较小.
 
 **参考文献**
 
-1. Munos, R., Valko, M., Calandriello, D., Gheshlaghi Azar, M., Rowland, M., Guo, Z. D., Tang, Y., Geist, M., Mesnard, T., Fiegel, C., Michi, A., Selvi, M., Girgin, S., Momchev, N., Bachem, O., Mankowitz, D. J., Precup, D., & Piot, B. (2023). [Nash Learning from Human Feedback](https://arxiv.org/abs/2312.00886). arXiv:2312.00886. [arXiv HTML](https://arxiv.org/html/2312.00886).
+1. Munos, R., Valko, M., Calandriello, D., Gheshlaghi Azar, M., Rowland, M., Guo, Z. D., Tang, Y., Geist, M., Mesnard, T., Fiegel, C., Michi, A., Selvi, M., Girgin, S., Momchev, N., Bachem, O., Mankowitz, D. J., Precup, D., & Piot, B. (2023). [Nash Learning from Human Feedback](https://arxiv.org/abs/2312.00886). arXiv: 2312.00886. [arXiv HTML](https://arxiv.org/html/2312.00886).
 2. Ouyang, L., et al. (2022). [Training language models to follow instructions with human feedback](https://arxiv.org/abs/2203.02155). *NeurIPS*.
 3. Rafailov, R., Sharma, A., Mitchell, E., Ermon, S., Manning, C. D., & Finn, C. (2023). [Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290). *NeurIPS*.
 4. Azar, M. G., Rowland, M., Piot, B., Guo, D., Calandriello, D., Valko, M., & Munos, R. (2024). [A General Theoretical Paradigm to Understand Learning from Human Preferences](https://arxiv.org/abs/2310.12036). *AISTATS*.

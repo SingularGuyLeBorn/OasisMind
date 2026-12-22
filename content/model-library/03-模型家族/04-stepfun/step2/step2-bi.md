@@ -58,7 +58,7 @@ StepFun
 
 #### Step-2 Trillion-Parameter MoE Language Model
 
-#### Step-2万亿参数MoE语言大模型
+#### Step-2万亿参数 MoE 语言大模型
 
 On math, logic, coding, knowledge, creative writing, and multi-turn dialogue evaluations, results broadly approach mainstream international models.
 

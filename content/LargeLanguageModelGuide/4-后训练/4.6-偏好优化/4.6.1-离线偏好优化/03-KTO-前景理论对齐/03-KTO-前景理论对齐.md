@@ -1,10 +1,10 @@
 ---
-title: "03 · KTO: 前景理论对齐"
+title: "03 · KTO, 前景理论对齐"
 published: true
 tags: ["KTO", "HALO", "前景理论", "二值反馈", "损失厌恶", "对齐"]
 excerpt: "KTO (Kahneman-Tversky Optimization) 用前景理论的价值函数代替偏好似然, 每条样本只需一个 (x, y) 和 desirable / undesirable 标签, 不要求成对."
 ---
-# KTO: 前景理论对齐
+# KTO, 前景理论对齐
 
 Ethayarajh, Xu, Muennighoff, Jurafsky, Kiela 的 *KTO: Model Alignment as Prospect Theoretic Optimization* ([arXiv:2402.01306](https://arxiv.org/abs/2402.01306), ICML 2024) 处理的问题是: 手上只有单条的好坏反馈, 没有同一 prompt 下的成对偏好时, 怎样做偏好对齐. 公式和数字以 [arXiv HTML](https://arxiv.org/html/2402.01306) 为准, DPO 的推导见 [01-DPO](../01-DPO/01-DPO.md).
 
@@ -45,11 +45,11 @@ InstructGPT 的 RLHF 流程 (Ouyang 等, [arXiv:2203.02155](https://arxiv.org/ab
 Kahneman 与 Tversky 的前景理论 (1979; 累积形式见 Tversky & Kahneman 1992) 描述的是人在不确定结果面前的决策方式. 人并不最大化期望收益. 相对某个参考点 $z_0$, 同等幅度的损失比同等幅度的收益感受更强, 这叫损失厌恶; 离参考点越远, 边际感受越弱, 表现为收益一侧凹, 损失一侧凸. 原文对货币赌博实验拟合出的中位形式是
 
 $$
-v(z;\lambda,\alpha,z_0)
+v(z; \lambda, \alpha, z_0)
 =
 \begin{cases}
-(z-z_0)^{\alpha} & z\ge z_0,\\
--\lambda\,(z_0-z)^{\alpha} & z<z_0,
+(z-z_0)^{\alpha} & z\ge z_0, \\
+-\lambda\, (z_0-z)^{\alpha} & z<z_0,
 \end{cases}
 \tag{1}
 $$
@@ -63,7 +63,7 @@ $$
 对齐损失里的「收益」指什么. 预训练和 SFT 都是 next-token 预测, 一个自然的量是策略相对参考模型的对数概率比. 论文把隐式奖励写成
 
 $$
-r_\theta(x,y)=l(y)\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)},
+r_\theta(x, y)=l(y)\log\frac{\pi_\theta(y\mid x)}{\pi_{\mathrm{ref}}(y\mid x)},
 \tag{2}
 $$
 
@@ -76,16 +76,16 @@ $$
 论文把一类损失称为 HALO. 设 $Q(Y'\mid x)$ 是参考点分布, $v$ 是处处不减的价值函数, 则 $(x,y)$ 的「人类价值」是
 
 $$
-v\bigl(r_\theta(x,y)-\mathbb{E}_{Q}[r_\theta(x,y')]\bigr).
+v\bigl(r_\theta(x, y)-\mathbb{E}_{Q}[r_\theta(x, y')]\bigr).
 \tag{3}
 $$
 
 一个函数 $f$ 是 HALO, 当且仅当存在符号 $a_{x,y}\in\{-1,+1\}$ 使得
 
 $$
-f(\pi_\theta,\pi_{\mathrm{ref}})
+f(\pi_\theta, \pi_{\mathrm{ref}})
 =
-\mathbb{E}_{x,y\sim\mathcal{D}}\bigl[a_{x,y}\,v\bigl(r_\theta(x,y)-\mathbb{E}_Q[r_\theta(x,y')]\bigr)\bigr]+C_{\mathcal{D}},
+\mathbb{E}_{x, y\sim\mathcal{D}}\bigl[a_{x, y}\, v\bigl(r_\theta(x, y)-\mathbb{E}_Q[r_\theta(x, y')]\bigr)\bigr]+C_{\mathcal{D}},
 \tag{4}
 $$
 
@@ -114,7 +114,7 @@ SLiC (间隔损失加语言模型正则) 和 CSFT (训练时在输出前加控�
 DPO 的参考点是一条被拒绝的回答. KTO 假设人判断 $y\mid x$ 的好坏时, 是拿它和所有可能的输出作比较. 于是令 $Q(Y'\mid x)$ 就是当前策略, 参考点为
 
 $$
-z_0=\mathrm{KL}\bigl(\pi_\theta(y'\mid x)\,\Vert\,\pi_{\mathrm{ref}}(y'\mid x)\bigr).
+z_0=\mathrm{KL}\bigl(\pi_\theta(y'\mid x)\, \Vert\, \pi_{\mathrm{ref}}(y'\mid x)\bigr).
 \tag{5}
 $$
 
@@ -123,20 +123,20 @@ KL 散度就是 $\mathbb{E}_{y'\sim\pi_\theta}[r_\theta(x,y')]$, 正好是式 (3
 **损失函数**
 
 $$
-L_{\mathrm{KTO}}(\pi_\theta,\pi_{\mathrm{ref}})
+L_{\mathrm{KTO}}(\pi_\theta, \pi_{\mathrm{ref}})
 =
-\mathbb{E}_{x,y\sim\mathcal{D}}\bigl[\lambda_y-v(x,y)\bigr],
+\mathbb{E}_{x, y\sim\mathcal{D}}\bigl[\lambda_y-v(x, y)\bigr],
 \tag{6}
 $$
 
 其中
 
 $$
-v(x,y)
+v(x, y)
 =
 \begin{cases}
-\lambda_D\,\sigma\bigl(\beta(r_\theta(x,y)-z_0)\bigr) & y\text{ 为 desirable},\\
-\lambda_U\,\sigma\bigl(\beta(z_0-r_\theta(x,y))\bigr) & y\text{ 为 undesirable},
+\lambda_D\, \sigma\bigl(\beta(r_\theta(x, y)-z_0)\bigr) & y\text{ 为 desirable}, \\
+\lambda_U\, \sigma\bigl(\beta(z_0-r_\theta(x, y))\bigr) & y\text{ 为 undesirable},
 \end{cases}
 \tag{7}
 $$
@@ -155,7 +155,7 @@ $z_0$ 不参与反向传播, 只用于控制价值饱和的位置, 这样训练�
 
 一条 undesirable 样本的 $r_\theta=-3$: $\beta(z_0-r)=0.5$, 损失 $0.38$. 同样的 $r_\theta=-3$, 对 desirable 样本是坏事, 对 undesirable 样本是好事, 方向由标签决定.
 
-再看 $\lambda$ 如何体现损失厌恶. 若想让模型对「生成了坏回答」比「错过了好回答」更敏感, 可以取 $\lambda_U>\lambda_D$, 比如 $\lambda_U=2$, $\lambda_D=1$. 一条 $r_\theta=7$ 的 undesirable 样本, $\beta(z_0-r)=-0.5$, 原本损失 $0.62$, 现在乘 2 变成 $1.24$, 梯度也翻倍. 按式 (1) 的含义, $\lambda_U/\lambda_D$ 相当于损失厌恶系数 $\lambda$, 但论文实验里用的都是 1:1, 主要靠式 (9) 处理数据比例, 而非刻意模拟 2.25 倍的损失厌恶.
+再看 $\lambda$ 如何体现损失厌恶. 若想让模型对「生成了坏回答」比「错过了好回答」更敏感, 可以取 $\lambda_U>\lambda_D$, 比如 $\lambda_U=2$, $\lambda_D=1$. 一条 $r_\theta=7$ 的 undesirable 样本, $\beta(z_0-r)=-0.5$, 原本损失 $0.62$, 现在乘 2 变成 $1.24$, 梯度也翻倍. 按式 (1) 的含义, $\lambda_U/\lambda_D$ 相当于损失厌恶系数 $\lambda$, 但论文实验里用的都是 1: 1, 主要靠式 (9) 处理数据比例, 而非刻意模拟 2.25 倍的损失厌恶.
 
 ![KTO value versus reference point z0](./images/fig-kto-value-pipeline.png)
 
@@ -175,7 +175,7 @@ $z_0$ 不参与反向传播, 只用于控制价值饱和的位置, 这样训练�
 $$
 \hat z_0
 =
-\max\Biggl(0,\;
+\max\Biggl(0, \;
 \frac{1}{m}\sum_{1\le i\le m}
 \log\frac{\pi_\theta(y_j\mid x_i)}{\pi_{\mathrm{ref}}(y_j\mid x_i)}
 \Biggr).
@@ -186,7 +186,7 @@ $$
 
 这个估计对 batch 有要求. 式 (8) 至少要两条样本才能错配, 所以 microbatch 不能小于 2. 论文所有实验的有效 batch size 都是 32, 一般建议在 8 到 128 之间.
 
-### 消融: 参考点和价值函数形状都重要
+### 消融, 参考点和价值函数形状都重要
 
 Zephyr-$\beta$-SFT 在 UltraFeedback 上训 1 个 epoch (Table 2 中段):
 
@@ -203,13 +203,13 @@ Zephyr-$\beta$-SFT 在 UltraFeedback 上训 1 个 epoch (Table 2 中段):
 默认 $\lambda_D=\lambda_U=1$, 正文实验都用这个设置. 数据不平衡时, 论文建议记 $n_D,n_U$ 为两类样本数, 让
 
 $$
-\frac{\lambda_D n_D}{\lambda_U n_U}\in\Bigl[1,\tfrac{3}{2}\Bigr].
+\frac{\lambda_D n_D}{\lambda_U n_U}\in\Bigl[1, \tfrac{3}{2}\Bigr].
 \tag{9}
 $$
 
-例如 desirable 与 undesirable 是 1:10 时, 取 $\lambda_U=1$, $\lambda_D\in[10,15]$. 这样加权后 desirable 一侧的总权重略高于 undesirable 一侧.
+例如 desirable 与 undesirable 是 1: 10 时, 取 $\lambda_U=1$, $\lambda_D\in[10,15]$. 这样加权后 desirable 一侧的总权重略高于 undesirable 一侧.
 
-按式 (9) 算一组. 有 1,000 条 desirable, 10,000 条 undesirable, $\lambda_U=1$. 比值要落在 $[1,1.5]$, 即 $1000\lambda_D/10000\in[1,1.5]$, 得 $\lambda_D\in[10,15]$. 第 5.3 节用的 13.33 就在这个区间里. 若反过来 desirable 多, 比如 9:1, 取 $\lambda_D=1$, 则 $\lambda_U$ 应在 $[6,9]$ 之间.
+按式 (9) 算一组. 有 1, 000 条 desirable, 10, 000 条 undesirable, $\lambda_U=1$. 比值要落在 $[1,1.5]$, 即 $1000\lambda_D/10000\in[1,1.5]$, 得 $\lambda_D\in[10,15]$. 第 5.3 节用的 13.33 就在这个区间里. 若反过来 desirable 多, 比如 9: 1, 取 $\lambda_D=1$, 则 $\lambda_U$ 应在 $[6,9]$ 之间.
 
 **学习率**
 
@@ -224,7 +224,7 @@ $$
 论文 Table 1 给出了 UltraFeedback 上的推荐设置 (AdamW, 有效 batch 32, 梯度裁剪到范数 10, $\lambda_D=\lambda_U=1$):
 
 | 模型 | 方法 | $\beta$ | AlpacaEval (LC) | BBH | GSM8K |
-|------|------|-------:|----------------:|----:|------:|
+|------|------|-------: |----------------: |----: |------: |
 | Llama-3 8B | SFT+KTO | 0.05 | 10.59 | 65.15 | 60.20 |
 | Llama-3 8B | KTO | 0.10 | 11.25 | 65.26 | 57.92 |
 | Llama-3 8B Instruct | KTO | 0.25 | 18.86 | 64.28 | 76.42 |
@@ -249,7 +249,7 @@ $$
 胜率之外, 论文在 Zephyr 设定上比了下游基准 (Table 2). Zephyr-$\beta$-SFT 在 UltraFeedback 上恰好训 1 个 epoch:
 
 | 方法 | MMLU | GSM8K | HumanEval | BBH |
-|------|-----:|------:|----------:|----:|
+|------|-----: |------: |----------: |----: |
 | SFT | 57.2 | 39.0 | 30.1 | 46.3 |
 | DPO | 58.2 | 40.0 | 30.1 | 44.1 |
 | ORPO ($\lambda=0.1$) | 57.1 | 36.5 | 29.5 | 47.5 |
@@ -263,7 +263,7 @@ $$
 Mistral-7B 在 OpenAssistant 上对齐, 以 GPT-4 判定相对 SFT 目标的胜率 (90% 置信区间):
 
 | 方法 | 胜率 |
-|------|-----:|
+|------|-----: |
 | 未对齐 | $0.525\pm0.037$ |
 | DPO | $0.600\pm0.037$ |
 | KTO (每个 $x$ 用全部 $y$) | $0.652\pm0.036$ |
@@ -276,7 +276,7 @@ one-$y$-per-$x$ 设定下训练数据量少 72%, 胜率仍高于 DPO. 人工评�
 
 ### 数据不平衡, 离线 PPO 与跳过 SFT
 
-在 Llama-7B 上丢弃大部分 desirable 样本, 让 desirable 与 undesirable 从 1:1 降到 1:10, 按式 (9) 把 $\lambda_D$ 设为 13.33, KTO 仍能超过 DPO. 论文的结论是, 最多丢掉 90% 的 desirable 样本, KTO 仍可以与 DPO 相当. 配对结构已经被打乱, 两类样本数量也相差十倍, KTO 的效果只能来自损失形状本身.
+在 Llama-7B 上丢弃大部分 desirable 样本, 让 desirable 与 undesirable 从 1: 1 降到 1: 10, 按式 (9) 把 $\lambda_D$ 设为 13.33, KTO 仍能超过 DPO. 论文的结论是, 最多丢掉 90% 的 desirable 样本, KTO 仍可以与 DPO 相当. 配对结构已经被打乱, 两类样本数量也相差十倍, KTO 的效果只能来自损失形状本身.
 
 回到第 1.2 节的离线 PPO 基线. 它和 KTO 用的是同样的二值信号, 前者在 Llama-30B 上明显落后 DPO, 后者在 30B 上与 DPO 持平或更好. 两者的差别在于损失形状: 离线 PPO 用 $+1/-1$ 当优势, 经过 clip 目标更新, 没有参考点, 也没有饱和的价值函数; KTO 有 KL 参考点, 有 logistic 价值函数. 论文用这组对比说明, 信号强弱之外, 损失的归纳偏置同样决定效果.
 
@@ -304,7 +304,7 @@ ORPO (Hong 等, [arXiv:2403.07691](https://arxiv.org/abs/2403.07691)) 不用参�
 论文命题 4.1: 当 $r_\theta(x,y)\to\pm\infty$ 时, KTO 对该样本的梯度趋于 0. 把式 (6)(7) 对 $\theta$ 求导, 记 $z=r_\theta-z_0$, $s=\sigma(\beta z)$, desirable 样本的梯度是
 
 $$
-\nabla_\theta L=-\lambda_D\,\beta\,s(1-s)\,\nabla_\theta\log\pi_\theta(y\mid x),
+\nabla_\theta L=-\lambda_D\, \beta\, s(1-s)\, \nabla_\theta\log\pi_\theta(y\mid x),
 \tag{10}
 $$
 
@@ -324,21 +324,21 @@ undesirable 样本把 $z$ 换成 $-z$, 符号相反. $s(1-s)$ 在 $|z|$ 很大�
 
 ### 失效模式
 
-**难样本欠拟合.** 第 6.2 节的饱和对标签干净的数据是缺点. 训练集上 desirable 样本的隐式奖励长期为大负值, 应先排查学习率和 $\beta$.
+**难样本欠拟合.**  第 6.2 节的饱和对标签干净的数据是缺点. 训练集上 desirable 样本的隐式奖励长期为大负值, 应先排查学习率和 $\beta$.
 
-**学习率照搬 DPO.** KTO 的奖励尺度小, 用 DPO 的 $5\times10^{-7}$ 容易欠训. 学习率过大的信号是两类样本的隐式奖励同时下降.
+**学习率照搬 DPO.**  KTO 的奖励尺度小, 用 DPO 的 $5\times10^{-7}$ 容易欠训. 学习率过大的信号是两类样本的隐式奖励同时下降.
 
-**不平衡时不调 $\lambda$.** 数据比例偏离 1:1 很远而保持 $\lambda_D=\lambda_U=1$, 少数类的梯度被淹没. 按式 (9) 设置.
+**不平衡时不调 $\lambda$.**  数据比例偏离 1: 1 很远而保持 $\lambda_D=\lambda_U=1$, 少数类的梯度被淹没. 按式 (9) 设置.
 
-**microbatch 为 1.** 式 (8) 没法错配, 参考点估不出来. microbatch 很小时 (比如 2), $\hat z_0$ 只由两条错配样本决定, 方差大, 每一步的参考点会来回跳动, 价值饱和的位置随之不稳. 论文推荐的 batch 范围是 8 到 128, 实验统一用 32; 用梯度累积凑出大的有效 batch 时, 要注意参考点是按 microbatch 估计的, 累积步数多并不会让 $\hat z_0$ 的方差变小.
+**microbatch 为 1.**  式 (8) 没法错配, 参考点估不出来. microbatch 很小时 (比如 2), $\hat z_0$ 只由两条错配样本决定, 方差大, 每一步的参考点会来回跳动, 价值饱和的位置随之不稳. 论文推荐的 batch 范围是 8 到 128, 实验统一用 32; 用梯度累积凑出大的有效 batch 时, 要注意参考点是按 microbatch 估计的, 累积步数多并不会让 $\hat z_0$ 的方差变小.
 
-**价值函数的来源.** KTO 用的 Kahneman-Tversky 价值函数拟合自货币赌博实验. 论文在讨论里承认, 人对文本好坏的感知几乎肯定与之不同. 什么样的价值函数和参考点分布最适合文本, 如何随领域和个人变化, 是开放问题. Future Work 一节还列了四个技术方向: 能用细粒度反馈 (如分数, 尤其是多目标优化时) 的 HALO; 能用于图像等其他模态和扩散模型等不输出显式分布的模型的 HALO; 能按不同的公平定义处理矛盾反馈的 HALO; 能配合在线数据使用的 HALO, 此时反馈方向由 $r_\theta$ 或外部奖励给出. KTO 本身只吃二值标签, 这四类场景都在它的现有设计之外.
+**价值函数的来源.**  KTO 用的 Kahneman-Tversky 价值函数拟合自货币赌博实验. 论文在讨论里承认, 人对文本好坏的感知几乎肯定与之不同. 什么样的价值函数和参考点分布最适合文本, 如何随领域和个人变化, 是开放问题. Future Work 一节还列了四个技术方向: 能用细粒度反馈 (如分数, 尤其是多目标优化时) 的 HALO; 能用于图像等其他模态和扩散模型等不输出显式分布的模型的 HALO; 能按不同的公平定义处理矛盾反馈的 HALO; 能配合在线数据使用的 HALO, 此时反馈方向由 $r_\theta$ 或外部奖励给出. KTO 本身只吃二值标签, 这四类场景都在它的现有设计之外.
 
-**群体偏差.** 论文 Impact Statement 指出, SHP, HH, OASST 等数据的标注者不能代表更广泛的人群. KTO 对矛盾反馈的处理方式是偏向多数人的选择, 这不符合 Rawls 式的公平理论. 用户偏好又会受到所用模型影响, 存在同质化的风险.
+**群体偏差.**  论文 Impact Statement 指出, SHP, HH, OASST 等数据的标注者不能代表更广泛的人群. KTO 对矛盾反馈的处理方式是偏向多数人的选择, 这不符合 Rawls 式的公平理论. 用户偏好又会受到所用模型影响, 存在同质化的风险.
 
-**需要比较信号的场景.** 只想表达「A 比 B 好」而两者都可接受时, 二值标签丢失了这层信息, 成对方法更合适. 例如两条回答都正确, 区别只在详略和语气, 硬把其中一条标成 undesirable, KTO 会去压低一条本身合格的回答.
+**需要比较信号的场景.**  只想表达「A 比 B 好」而两者都可接受时, 二值标签丢失了这层信息, 成对方法更合适. 例如两条回答都正确, 区别只在详略和语气, 硬把其中一条标成 undesirable, KTO 会去压低一条本身合格的回答.
 
-PPO 和组相对的在线 RL 见 [01-GRPO](../../../4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md), 无参考的长度平均方法见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
+PPO 和组相对的在线 RL 见 [01-GRPO](../../../4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md), 无参考的长度平均方法见 [05-SimPO](../05-SimPO-无参考长度平均/05-SimPO-无参考长度平均.md).
 
 **参考文献**
 

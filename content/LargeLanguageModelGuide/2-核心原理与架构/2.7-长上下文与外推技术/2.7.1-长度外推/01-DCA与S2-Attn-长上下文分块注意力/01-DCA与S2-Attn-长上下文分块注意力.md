@@ -1,14 +1,14 @@
 ---
-title: "01 · DCA 与 S²-Attn: 长上下文扩展里的两种分块"
+title: "01 · DCA 与 S²-Attn, 长上下文扩展里的两种分块"
 published: true
 tags: ["DCA", "ChunkLlama", "S2-Attn", "LongLoRA", "长上下文", "RoPE"]
 excerpt: "把 4K 预训练的 Llama2 用到 32K 以上, 坏的有两样: RoPE 遇到没见过的相对距离, 长序列微调的注意力算力按平方增长. DCA 不训练, 把序列切块后重写相对位置矩阵; S²-Attn 在微调时分组算注意力, 半数头移位半组, 推理时回到全注意力."
 ---
-# DCA 与 S²-Attn: 长上下文扩展里的两种分块
+# DCA 与 S²-Attn, 长上下文扩展里的两种分块
 
 把一个 4K 预训练的 Llama2 直接用在 32K 输入上, 坏的有两样东西. 第一样是位置: RoPE 让点积只依赖 query 与 key 的位置差, 超过 4K 的位置差模型从没见过, 困惑度会直接上到三位数. 第二样是算力: 想通过长序列微调让模型适应, 注意力的计算量随长度平方增长, 8192 长度的注意力 FLOPs 是 2048 的 16 倍. DCA 和 S²-Attn 都把序列切成块, 但切块解决的是不同的问题. **DCA** (Dual Chunk Attention, [An et al., 2024](https://arxiv.org/abs/2402.17463)) 不做任何训练, 切块是为了让所有相对位置都落回预训练见过的范围; **S²-Attn** (Shifted Sparse Attention, 出自 LongLoRA, [Chen et al., 2023](https://arxiv.org/abs/2309.12307)) 只在微调时切块, 为的是把注意力算力降到原来的约 $1/4$, 推理时模型照常做全注意力.
 
-两者都不减少推理时的 KV cache, 也不改变推理阶段的注意力计算量. 它们和 [01 MoBA](../../../2.4-稀疏注意力/01-MoBA架构深度解析/01-MoBA架构深度解析.md), [02 NSA](../../../2.4-稀疏注意力/02-原生稀疏注意力机制NSA/02-原生稀疏注意力机制NSA.md) 那种推理时只读部分 KV 的稀疏方法不是一类, 放在本节是因为它们和块状注意力图有直接关系.
+两者都不减少推理时的 KV cache, 也不改变推理阶段的注意力计算量. 它们和 [01 MoBA](../../../2.4-稀疏注意力/2.4.1-MoBA架构深度解析/2.4.1-MoBA架构深度解析.md), [02 NSA](../../../2.4-稀疏注意力/2.4.2-原生稀疏注意力机制NSA/2.4.2-原生稀疏注意力机制NSA.md) 那种推理时只读部分 KV 的稀疏方法不是一类, 放在本节是因为它们和块状注意力图有直接关系.
 
 ---
 
@@ -19,7 +19,7 @@ excerpt: "把 4K 预训练的 Llama2 用到 32K 以上, 坏的有两样: RoPE �
 RoPE 给每个 query 和 key 一个位置号. 记 key 的位置号列表为 $P_{\mathbf{k}}$, query 的为 $P_{\mathbf{q}}$, 标准做法是 $P_{\mathbf{k}}=P_{\mathbf{q}}=[0,1,\ldots,l-1]$. 用 $f(\mathbf{q}, p)$ 表示对向量 $\mathbf{q}$ 按位置 $p$ 施加旋转, 第 $i$ 个 query 和第 $j$ 个 key 的内积只依赖位置差, DCA 论文把这个位置差排成矩阵:
 
 $$
-M[i][j]=P_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], \qquad j\le i. \tag{1}
+M[i][j]=P_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], \qquad j\le i \tag{1}
 $$
 
 标准 RoPE 下 $M[i][j]=i-j$, 是一个 Toeplitz 矩阵, 对角线是 0, 左下角是 $l-1$. 预训练长度 $c$ 的模型只见过 $0$ 到 $c-1$ 的位置差. DCA 论文 §2.2 把外推失败归到这里: 推理长度超过 $c$ 后, 矩阵左下角出现大于 $c-1$ 的位置差, 旋转角度落在训练分布之外.
@@ -31,7 +31,7 @@ Position Interpolation (PI) 和 NTK-aware RoPE 的做法是把 $M$ 的数值缩�
 另一条路是用长序列继续训练. LongLoRA 论文开头给的比例是: 训练长度 8192 时自注意力的计算量是 2048 时的 16 倍. 它的 Table 11 用 torchprofile 统计 Llama2 7B 单条序列 prefill 的 FLOPs, 把注意力核, 投影, FFN 分开:
 
 | 长度 | 注意力 (T) | 投影 (T) | FFN (T) | 合计 (T) | 注意力占比 |
-|---|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |
 | 8192 | 35.2 | 35.2 | 70.9 | 143.5 | 24.5% |
 | 16384 | 140.7 | 70.4 | 141.8 | 357.2 | 39.4% |
 | 32768 | 562.9 | 140.7 | 283.7 | 996.0 | 56.5% |
@@ -41,7 +41,7 @@ Position Interpolation (PI) 和 NTK-aware RoPE 的做法是把 $M$ 的数值缩�
 
 两个方法正好对应两个问题. DCA 处理 1.1, 前提是完全不训练; S²-Attn 处理 1.2, 前提是愿意微调, 只想让微调便宜.
 
-## DCA: 不训练, 重写相对位置矩阵
+## DCA, 不训练, 重写相对位置矩阵
 
 ### 符号
 
@@ -50,7 +50,7 @@ DCA 论文的记号: 预训练长度 $c$, 块大小 $s$ ($s<c$), 局部窗口 $w
 DCA 只改位置号, 不改 query, key, value 向量本身, 也不改模型权重. key 的位置号在块内循环:
 
 $$
-P_{\mathbf{k}}=[0,1,\ldots,l-1] \bmod s. \tag{2}
+P_{\mathbf{k}}=[0, 1, \ldots, l-1] \bmod s \tag{2}
 $$
 
 key 的位置号只有这一套, 所以 KV cache 里的 key 只需要按 $P_{\mathbf{k}}$ 旋转一次存下, 后面不再改动. 论文 §3.2 明确说保留 $P_{\mathbf{k}}$ 不变是为了兼容 KV cache. query 的位置号有三套, 按 query 所在块和 key 所在块的距离选用.
@@ -60,7 +60,7 @@ key 的位置号只有这一套, 所以 KV cache 里的 key 只需要按 $P_{\ma
 同一块内, query 也用块内位置号:
 
 $$
-P^{\text{Intra}}_{\mathbf{q}}=P_{\mathbf{k}}, \qquad M[i][j]=P^{\text{Intra}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j]\quad \text{当}\ \lfloor i/s\rfloor=\lfloor j/s\rfloor. \tag{3}
+P^{\text{Intra}}_{\mathbf{q}}=P_{\mathbf{k}}, \qquad M[i][j]=P^{\text{Intra}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j]\quad \text{当}\ \lfloor i/s\rfloor=\lfloor j/s\rfloor \tag{3}
 $$
 
 块内的位置差和标准 RoPE 相同, 都是 $i-j$, 最大 $s-1$. 如果只用块内注意力, 每个 query 只看自己所在块, 效果等于把输入从左边截断到不超过 $s$ 个 token. 截断的困惑度很低 (StreamingLLM 等工作已经观察到), 但前面块里的信息完全看不到. DCA 论文引言把 LM-Infinite 和 [StreamingLLM](../../2.7.2-KV缓存压缩与淘汰/01-StreamingLLM与Attention-Sink/01-StreamingLLM与Attention-Sink.md) 归为这一类: 只保留局部信息, 困惑度可以维持很低, 长距离依赖却没有了. 困惑度低不代表模型用上了长上下文, 这也是 DCA 论文除困惑度外还要测 passkey 和长文档问答的原因.
@@ -72,13 +72,13 @@ decode 时, 新 token 的 key 按 $P_{\mathbf{k}}$ 旋转后写入 cache, 和标
 要让 query 看到前面的块, 直接用 $P^{\text{Intra}}_{\mathbf{q}}$ 会出问题. 例如第 $s$ 个 query (第二块第一个) 的块内位置是 0, 第 1 个 key 的位置是 1, 位置差是 $-1$, 违反了「query 位置号不小于前面 key」的因果习惯. DCA 的做法是给跨块的 query 一个比所有 key 位置号都大的常数, 取预训练时出现过的最大位置号:
 
 $$
-P^{\text{Inter}}_{\mathbf{q}}=[\underbrace{c-1,\;c-1,\;\ldots,\;c-1}_{l\ \text{个}}]. \tag{4}
+P^{\text{Inter}}_{\mathbf{q}}=[\underbrace{c-1, \; c-1, \; \ldots, \; c-1}_{l\ \text{个}}] \tag{4}
 $$
 
 于是跨块时
 
 $$
-M[i][j]=c-1-P_{\mathbf{k}}[j]\ \ge\ c-s. \tag{5}
+M[i][j]=c-1-P_{\mathbf{k}}[j]\ \ge\ c-s \tag{5}
 $$
 
 式 (5) 说明了远块注意力丢掉的是什么: 位置差只取决于 key 在它自己块内的偏移, 和 query 在哪个块, key 在哪个块都无关. 隔 2 个块的 key 和隔 20 个块的 key, 只要块内偏移相同, 位置差就相同. 块与块之间的距离信息被完全抹掉, 远处 token 只剩「比所有近处 token 都远」这一层顺序.
@@ -90,7 +90,7 @@ $$
 DCA 对相邻块单独定义一套 query 位置号, 让块内前 $w$ 个位置接着上一块的末尾往下数:
 
 $$
-P^{\text{Succ}}_{\mathbf{q}}=[\underbrace{\overbrace{s,\;s+1,\;\ldots,\;s+w-1}^{w\ \text{个}},\;c-1,\;\ldots,\;c-1}_{\text{每个块相同}}]. \tag{6}
+P^{\text{Succ}}_{\mathbf{q}}=[\underbrace{\overbrace{s, \; s+1, \; \ldots, \; s+w-1}^{w\ \text{个}}, \; c-1, \; \ldots, \; c-1}_{\text{每个块相同}}] \tag{6}
 $$
 
 $w$ 取 $c-s$ 时, $s+w-1=c-1$, 前 $w$ 个位置号从 $s$ 递增到 $c-1$, 之后保持 $c-1$. 这样当前块前 $w$ 个 query 看上一块时, 位置差等于真实距离; 第 $w$ 个以后的 query 看上一块, 位置差回到式 (5) 的形式.
@@ -102,8 +102,8 @@ $w$ 取 $c-s$ 时, $s+w-1=c-1$, 前 $w$ 个位置号从 $s$ 递增到 $c-1$, 之
 $$
 M[i][j]=
 \begin{cases}
-P^{\text{Intra}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], & \lfloor i/s\rfloor-\lfloor j/s\rfloor=0,\\
-P^{\text{Succ}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], & \lfloor i/s\rfloor-\lfloor j/s\rfloor=1,\\
+P^{\text{Intra}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], & \lfloor i/s\rfloor-\lfloor j/s\rfloor=0, \\
+P^{\text{Succ}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], & \lfloor i/s\rfloor-\lfloor j/s\rfloor=1, \\
 P^{\text{Inter}}_{\mathbf{q}}[i]-P_{\mathbf{k}}[j], & \lfloor i/s\rfloor-\lfloor j/s\rfloor>1.
 \end{cases} \tag{7}
 $$
@@ -111,7 +111,7 @@ $$
 用论文 Figure 2 的设置手算几项: $s=6$, $c=10$, $w=4$. 为了让三段都出现, 取 $l=18$, 共 3 块. $P_{\mathbf{k}}=[0..5,\,0..5,\,0..5]$; $P^{\text{Succ}}_{\mathbf{q}}$ 在每块内是 $[6,7,8,9,9,9]$; $P^{\text{Inter}}_{\mathbf{q}}$ 全是 9.
 
 | $(i,j)$ | 块距离 | 用哪套 | 计算 | $M[i][j]$ | 真实距离 $i-j$ |
-|---|---|---|---|---:|---:|
+|---|---|---|---|---: |---: |
 | (8, 7) | 0 | Intra | $2-1$ | 1 | 1 |
 | (6, 5) | 1 | Succ | $6-5$ | 1 | 1 |
 | (7, 2) | 1 | Succ | $7-2$ | 5 | 5 |
@@ -138,7 +138,7 @@ $$
 每次调用返回该段的输出 $\mathbf{o}$ 和该段指数和 $Z$, 合并时按指数和加权:
 
 $$
-\mathbf{o}_i=\frac{Z_{\text{intra}}\,\mathbf{o}_{\text{intra}}+Z_{\text{succ}}\,\mathbf{o}_{\text{succ}}+Z_{\text{inter}}\,\mathbf{o}_{\text{inter}}}{Z_{\text{intra}}+Z_{\text{succ}}+Z_{\text{inter}}}. \tag{8}
+\mathbf{o}_i=\frac{Z_{\text{intra}}\, \mathbf{o}_{\text{intra}}+Z_{\text{succ}}\, \mathbf{o}_{\text{succ}}+Z_{\text{inter}}\, \mathbf{o}_{\text{inter}}}{Z_{\text{intra}}+Z_{\text{succ}}+Z_{\text{inter}}} \tag{8}
 $$
 
 式 (8) 和 FlashAttention 分块计算时合并部分结果用的是同一个恒等式, 结果与一次性对全部 key 做 softmax 完全相同. 三段 key 加起来正好是全部历史, 复杂度分别是 $O(i-ns)$, $O(s)$, $O(s(n-1))$, 总和是 $O(i)$. 所以 DCA 的单步 decode 和稠密注意力一样读全部 KV, prefill 一样是 $O(l^2)$. 它解决的是位置外推, 不是计算量.
@@ -149,10 +149,10 @@ $$
 
 DCA 在论文里叫 ChunkLlama2 (Llama2 加 DCA). 它还被套在两个已经做过长上下文训练的模型上: Together-32k (PI 训练) 得到 ChunkTogether, CodeLlama (NTK) 得到 ChunkCodeLlama. 套到已训练模型上时只改块大小, 例如两者都用 24K 的块.
 
-**语言建模.** PG19 验证集困惑度, 不训练 (Table 1, Table 2 节选):
+**语言建模.**  PG19 验证集困惑度, 不训练 (Table 1, Table 2 节选):
 
 | 模型 | 4K | 16K | 32K | 64K | 128K | 192K |
-|---|---:|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |---: |
 | Llama2 7B | 7.87 | > 100 | > 100 | > 100 | > 100 | > 100 |
 | ChunkLlama2 7B | 7.87 | 7.64 | 7.89 | 15.87 | 96.21 | > 100 |
 | ChunkLlama2 70B | 5.24 | 5.21 | 5.30 | 5.59 | 6.12 | 7.05 |
@@ -162,7 +162,7 @@ DCA 在论文里叫 ChunkLlama2 (Llama2 加 DCA). 它还被套在两个已经做
 
 7B 能到 32K, 困惑度只比 4K 高 0.02; 到 64K 开始明显上升, 128K 就失效了. 70B 到 128K 困惑度只比 4K 高 0.88, 到 192K 高 1.81, 超过了论文标红用的「比 4K 高 1.0」阈值. 规模越大的模型越能承受远块位置信息的抹平. 已经训到 32K 的 Together 加 DCA 后撑到 192K, 说明 DCA 可以叠在 PI 或 NTK 上, 两者不冲突. Table 1 里训练过的 LongLoRA-32k 7B 在 65536 上困惑度 91.79, 超出训练长度后同样失效.
 
-**少样本长文档问答** (Table 3, 输入截断到 16K, 四项平均): ChunkLlama2 70B 不训练得到 37.8; Llama2 70B 原始模型 29.5; 训练 1000 步, 支持 32K 的 LongLoRA 70B 37.2; 用 400B token, 100,000 步训练的 Llama2 Long 70B 40.7. DCA 在 70B 上比原模型平均高 8 分以上.
+**少样本长文档问答** (Table 3, 输入截断到 16K, 四项平均): ChunkLlama2 70B 不训练得到 37.8; Llama2 70B 原始模型 29.5; 训练 1000 步, 支持 32K 的 LongLoRA 70B 37.2; 用 400B token, 100, 000 步训练的 Llama2 Long 70B 40.7. DCA 在 70B 上比原模型平均高 8 分以上.
 
 **零样本** (Table 4, L-Eval 四个闭卷任务, 输入 3K 到 27K): ChunkLlama2-Chat 70B 平均 63.20, GPT-3.5-16k-0613 是 67.03, 比值约 94%, 这是摘要里「94% of gpt-3.5-16k」的出处.
 
@@ -170,19 +170,19 @@ DCA 在论文里叫 ChunkLlama2 (Llama2 加 DCA). 它还被套在两个已经做
 
 **Passkey** (附录 A.1): Llama2 13B 加 DCA 在 18K 以内各个深度都是 100% 检索. 失败模式有一个规律: PI 的失败和 passkey 所在深度无关; NTK 在开头附近好, 放在中段时降到 40% 到 80%; DCA 随长度增加, 最先出错的位置是文档开头. 开头的 token 位于最远的块, 正是式 (5) 抹掉距离信息最多的地方.
 
-**后续采用.** DCA 后来进了 Qwen 的长上下文方案. [Qwen2 技术报告](https://arxiv.org/abs/2407.10671) 写明在推理时把 YaRN 和 DCA 一起用, 让 32K 训练的模型处理到约 128K token. [Qwen2.5-1M 报告](https://arxiv.org/abs/2501.15383) 同样用 DCA 重映射相对位置, 把 256K 训练的模型推到 1M, 并配合 MInference 一类的稀疏注意力降低 prefill 成本. 这两处用法和论文一致: DCA 只负责位置外推, 计算量另由别的方法处理.
+**后续采用.**  DCA 后来进了 Qwen 的长上下文方案. [Qwen2 技术报告](https://arxiv.org/abs/2407.10671) 写明在推理时把 YaRN 和 DCA 一起用, 让 32K 训练的模型处理到约 128K token. [Qwen2.5-1M 报告](https://arxiv.org/abs/2501.15383) 同样用 DCA 重映射相对位置, 把 256K 训练的模型推到 1M, 并配合 MInference 一类的稀疏注意力降低 prefill 成本. 这两处用法和论文一致: DCA 只负责位置外推, 计算量另由别的方法处理.
 
 ### 边界
 
-**不省计算, 不省 KV.** 式 (8) 说明 DCA 仍是全注意力. 高并发加超长输入下 KV cache 照样放不下, 需要另配 KV 压缩或驱逐.
+**不省计算, 不省 KV.**  式 (8) 说明 DCA 仍是全注意力. 高并发加超长输入下 KV cache 照样放不下, 需要另配 KV 压缩或驱逐.
 
-**远块之间没有距离.** 这是 DCA 不训练能工作的前提, 也是它的上限. 需要比较两个远处事件先后的任务, 模型只能依赖内容, 不能依赖位置.
+**远块之间没有距离.**  这是 DCA 不训练能工作的前提, 也是它的上限. 需要比较两个远处事件先后的任务, 模型只能依赖内容, 不能依赖位置.
 
-**小模型在 $16c$ 附近失效.** 7B 在 64K (预训练长度 16 倍) 困惑度已到 15.87. 70B 在 32 倍 (128K) 时增幅仍在 1 以内, 但这是实验观察, 不是由式 (7) 推出的保证.
+**小模型在 $16c$ 附近失效.**  7B 在 64K (预训练长度 16 倍) 困惑度已到 15.87. 70B 在 32 倍 (128K) 时增幅仍在 1 以内, 但这是实验观察, 不是由式 (7) 推出的保证.
 
-**块大小需要和 $c$ 配套.** $s$ 太接近 $c$ 时 $w=c-s$ 很小, 相邻块的局部窗口变窄; $s$ 太小时块数增多, 越来越多的 key 进入远块. 论文统一用 $3c/4$, 没有给块大小扫描.
+**块大小需要和 $c$ 配套.**  $s$ 太接近 $c$ 时 $w=c-s$ 很小, 相邻块的局部窗口变窄; $s$ 太小时块数增多, 越来越多的 key 进入远块. 论文统一用 $3c/4$, 没有给块大小扫描.
 
-**只适用于 RoPE 这类只看位置差的编码.** DCA 依赖「内积只依赖 $P_{\mathbf{q}}[i]-P_{\mathbf{k}}[j]$」, 绝对位置编码或 ALiBi 需要另行设计.
+**只适用于 RoPE 这类只看位置差的编码.**  DCA 依赖「内积只依赖 $P_{\mathbf{q}}[i]-P_{\mathbf{k}}[j]$」, 绝对位置编码或 ALiBi 需要另行设计.
 
 ## S²-Attn 及两种分块的对比
 
@@ -199,7 +199,7 @@ LoRA+ 解决了质量, 没有解决算力. 算力问题由 S²-Attn 处理.
 LongLoRA Table 1 用全参微调, PI 位置编码, PG19 验证集比较了三种训练注意力 (测试都用目标长度):
 
 | 训练注意力 | 8192 | 16384 | 32768 |
-|---|---:|---:|---:|
+|---|---: |---: |---: |
 | 全注意力 | 8.02 | 8.05 | 8.04 |
 | 分组 (不移位) | 8.29 | 8.83 | 9.47 |
 | S²-Attn (分组 + 半数头移位) | 8.04 | 8.03 | 8.08 |
@@ -225,14 +225,14 @@ out = cat(out.chunk(2, 2)[0], out.chunk(2, 2)[1].roll(G/2, 1))
 
 折进 batch 维之后, 每组就是一条长度 $G$ 的独立序列, 可以直接调 FlashAttention-2. 第三行把后一半头的输出 roll 回原位置.
 
-**移位造成的越界.** pattern 2 把序列末尾 1024 个 token 移到开头, 和最前 1024 个 token 同组. 因果掩码按组内顺序施加, 于是最前面的 token 会看到最终面的 token, 这是信息泄漏. 论文附录 B.3 的 Table 8 比较了三个变体 (8192 长度, PG19): 原方案 8.04; 改移位方向 8.04; 把移过来的 token 单独成组 8.03; 交换移位 token 和开头 token 8.05; 全注意力 8.02. 差异在 0.01 量级. 论文的解释是越界的 token 原本相距很远, 而且这种注意力只在微调时使用, 推理时用标准因果掩码.
+**移位造成的越界.**  pattern 2 把序列末尾 1024 个 token 移到开头, 和最前 1024 个 token 同组. 因果掩码按组内顺序施加, 于是最前面的 token 会看到最终面的 token, 这是信息泄漏. 论文附录 B.3 的 Table 8 比较了三个变体 (8192 长度, PG19): 原方案 8.04; 改移位方向 8.04; 把移过来的 token 单独成组 8.03; 交换移位 token 和开头 token 8.05; 全注意力 8.02. 差异在 0.01 量级. 论文的解释是越界的 token 原本相距很远, 而且这种注意力只在微调时使用, 推理时用标准因果掩码.
 
 **为什么训练稀疏, 推理可以稠密**
 
 S²-Attn 训出的模型推理时用标准全注意力. 这依赖一个前提: 训练用的稀疏图和预训练时的全注意力足够接近, 模型权重适应了长度和位置分布, 而没有过拟合到某一种稀疏图. 论文 Table 6 用 Llama2 7B, LoRA+, 32768 长度, 在同等算力下比较了几种训练注意力, 每种分别用训练时的稀疏图和全注意力测试:
 
 | 训练注意力 | 稀疏图测试 | 全注意力测试 |
-|---|---:|---:|
+|---|---: |---: |
 | S²-Attn, 跨头混合 (默认) | 8.64 | 8.12 |
 | S²-Attn, 跨层交替移位 | 8.63 | 9.70 |
 | 只用 pattern 1 | 9.17 | 8.39 |
@@ -248,7 +248,7 @@ S²-Attn 训出的模型推理时用标准全注意力. 这依赖一个前提: �
 **组大小** (附录 Table 7, Llama2 7B, PG19):
 
 | 目标长度 | 全注意力 | $n/2$ | $n/4$ | $n/6$ | $n/8$ |
-|---|---:|---:|---:|---:|---:|
+|---|---: |---: |---: |---: |---: |
 | 8192 | 8.02 | 8.04 | 8.04 | 8.10 | 8.16 |
 | 16384 | 7.82 | 7.84 | 7.86 | 7.94 | 7.98 |
 
@@ -281,13 +281,13 @@ Passkey (Figure 4): 训到 32768 的 7B 在 33K 到 34K 以内保持正确检索
 
 **边界**
 
-**只省训练.** 推理时是标准全注意力, decode 读全部 KV, prefill 仍是 $O(n^2)$. 想降低推理成本需要别的方法.
+**只省训练.**  推理时是标准全注意力, decode 读全部 KV, prefill 仍是 $O(n^2)$. 想降低推理成本需要别的方法.
 
-**位置外推仍靠 PI.** S²-Attn 不处理位置问题, LongLoRA 所有实验都用 PI 缩放位置. PI 的已知副作用在 Table 4 里能看到: 扩展后的模型在短长度上困惑度比原模型高.
+**位置外推仍靠 PI.**  S²-Attn 不处理位置问题, LongLoRA 所有实验都用 PI 缩放位置. PI 的已知副作用在 Table 4 里能看到: 扩展后的模型在短长度上困惑度比原模型高.
 
-**节省有上限.** 组大小低于 $n/4$ 质量开始下降, 所以注意力 FLOPs 最多省到 $1/4$ 附近. 显存在有 FlashAttention-2 时几乎不变.
+**节省有上限.**  组大小低于 $n/4$ 质量开始下降, 所以注意力 FLOPs 最多省到 $1/4$ 附近. 显存在有 FlashAttention-2 时几乎不变.
 
-**只在同层跨头混合时有效.** Table 6 里换成跨层交替, 或全部头用同一种 pattern, 全注意力测试都会变差.
+**只在同层跨头混合时有效.**  Table 6 里换成跨层交替, 或全部头用同一种 pattern, 全注意力测试都会变差.
 
 ### 两种分块放在一起比
 
@@ -306,6 +306,6 @@ Passkey (Figure 4): 训到 32768 的 7B 在 33K 到 34K 以内保持正确检索
 
 **参考文献**
 
-1. An, C., Huang, F., Zhang, J., Gong, S., Qiu, X., Zhou, C., & Kong, L. (2024). [Training-Free Long-Context Scaling of Large Language Models](https://arxiv.org/abs/2402.17463). *ICML 2024*. arXiv:2402.17463. 式 (1)–(9), Figure 2–4, Table 1–4, 附录 A.1, A.3 Algorithm 1. 代码: [HKUNLP/ChunkLlama](https://github.com/HKUNLP/ChunkLlama).
-2. Chen, Y., Qian, S., Tang, H., Lai, X., Liu, Z., Han, S., & Jia, J. (2023). [LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models](https://arxiv.org/abs/2309.12307). *ICLR 2024*. arXiv:2309.12307. Algorithm 1, Table 1–8, 11–13, Figure 4–5. 代码: [dvlab-research/LongLoRA](https://github.com/dvlab-research/LongLoRA).
-3. Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). [Extending Context Window of Large Language Models via Positional Interpolation](https://arxiv.org/abs/2306.15595). arXiv:2306.15595.
+1. An, C., Huang, F., Zhang, J., Gong, S., Qiu, X., Zhou, C., & Kong, L. (2024). [Training-Free Long-Context Scaling of Large Language Models](https://arxiv.org/abs/2402.17463). *ICML 2024*. arXiv: 2402.17463. 式 (1)–(9), Figure 2–4, Table 1–4, 附录 A.1, A.3 Algorithm 1. 代码: [HKUNLP/ChunkLlama](https://github.com/HKUNLP/ChunkLlama).
+2. Chen, Y., Qian, S., Tang, H., Lai, X., Liu, Z., Han, S., & Jia, J. (2023). [LongLoRA: Efficient Fine-tuning of Long-Context Large Language Models](https://arxiv.org/abs/2309.12307). *ICLR 2024*. arXiv: 2309.12307. Algorithm 1, Table 1–8, 11–13, Figure 4–5. 代码: [dvlab-research/LongLoRA](https://github.com/dvlab-research/LongLoRA).
+3. Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). [Extending Context Window of Large Language Models via Positional Interpolation](https://arxiv.org/abs/2306.15595). arXiv: 2306.15595.

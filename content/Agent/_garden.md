@@ -1,12 +1,12 @@
 ---
-title: "Agent: 从行动循环到可验证系统"
+title: "Agent, 从行动循环到可验证系统"
 category: "Agent"
 published: true
 excerpt: "沿行动, 工具, 状态, 规划, 运行时, 训练, 评测与代表性系统八条主线, 建立 LLM Agent 的完整知识地图."
 tags: ["Agent", "Tool Use", "Memory", "Planning", "Runtime", "Training", "Evaluation"]
 ---
 
-# Agent: 从行动循环到可验证系统
+# Agent, 从行动循环到可验证系统
 
 适合工程分析的 Agent 定义是: 系统围绕一个目标读取当前状态, 由模型或其他策略提出动作, 经接口校验后作用于外部环境, 再把观察与验证结果写回状态, 直到完成, 失败或预算耗尽. 一次模型生成或若干次无环境反馈的重复调用不构成这样的闭环. 模型只是闭环中的决策部件; 工具, 环境, 状态, 权限, 验证器和停止条件共同决定系统能否完成任务.
 
@@ -36,7 +36,7 @@ tags: ["Agent", "Tool Use", "Memory", "Planning", "Runtime", "Training", "Evalua
 
 [5-Runtime可靠性与安全](./5-Runtime可靠性与安全/5-Runtime可靠性与安全.md)覆盖状态机, 沙箱, 权限, 恢复和 trace. [6-Agent训练](./6-Agent训练/6-Agent训练.md)区分工具监督微调与基于环境结果的 agentic RL. [7-Agent评测](./7-Agent评测/7-Agent评测.md)从终局, 轨迹, 成本和安全四个层面建立口径. [8-代表性系统](./8-代表性系统/8-代表性系统.md)用 coding, web 和 research 三类系统检验前述框架.
 
-## 2. 阅读路线
+## 2. 三种进入方式, 从零, 从故障, 从研究
 
 ### 2.1. 从零建立系统观
 

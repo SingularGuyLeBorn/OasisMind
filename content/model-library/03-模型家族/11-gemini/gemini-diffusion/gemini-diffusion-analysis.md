@@ -9,7 +9,7 @@ excerpt: "这份材料是 Google DeepMind 官网上 Gemini Diffusion 的介绍�
 
 # Gemini Diffusion: 实验性文本扩散模型介绍页解读
 
-来源: 同目录 `gemini-diffusion.md` (页标记 `page 1 of 9` 到 `page 9 of 9`) 与 `gemini-diffusion.pdf`. 逐段双语对照和逐条疑问在 `gemini-diffusion-bi.md`, 疑问紧跟在对应段落之后, 本文不重复原句. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.
+来源: 同目录 `gemini-diffusion.md` (页标记 `page 1 of 9` 到 `page 9 of 9`) 与 `gemini-diffusion.pdf`. 逐段双语对照和逐条疑问在 `gemini-diffusion-bi.md`, 疑问紧跟在对应段落之后.
 
 ## 1. 材料性质: 一张产品介绍页
 

@@ -21,7 +21,7 @@ excerpt: "GLM-5.3 和 GLM-5.2 用同一个基座, 提升全部来自后训练: �
 
 博客把 GLM-5.2 时搭好的栈列为三项, 每项都挂了链接. 第一是 IndexShare (arXiv 2603.12201, 论文名 IndexCache): 相邻层的 top-k 下标高度重合, 所以只让少数层算 indexer, 其余层直接继承下标, 1M 处单 token FLOPs 降到约 1/2.9. 第二是 SAO (arXiv 2607.07508): 每个提示只采一条 rollout, 跑完立刻进训练, 用 critic 估 token 级优势, 用 rollout 引擎记下的对数概率做双侧屏蔽的重要性采样, GAE 跳过环境反馈 token. SAO 论文摘要明说它部署在 GLM-5.2 的智能体 RL 流水线里, GLM-5.2 博客里「从按组优化改成基于 critic 的 PPO」讲的就是它. 第三是 slime, 下面第 3 节单讲.
 
-GLM-5.3 博客说沿用了 GLM-5.2 的 RL 策略, 「including SAO with compaction」, 理由是让收益在长程任务上也站得住, 不只体现在短任务上. compaction 是长程轨迹的压缩: 一条长轨迹被切成几段子轨迹, 每段都当作可训练样本. 按组比较奖励的算法在这种情况下没法对齐同一提示下的多条 rollout, SAO 不需要分组, 所以能直接接上. 两种算法的推导分别见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md) 和 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+GLM-5.3 博客说沿用了 GLM-5.2 的 RL 策略, 「including SAO with compaction」, 理由是让收益在长程任务上也站得住, 不只体现在短任务上. compaction 是长程轨迹的压缩: 一条长轨迹被切成几段子轨迹, 每段都当作可训练样本. 按组比较奖励的算法在这种情况下没法对齐同一提示下的多条 rollout, SAO 不需要分组, 所以能直接接上. 两种算法的推导分别见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 和 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 ### 1.3. SAO 的几个关键部件
 

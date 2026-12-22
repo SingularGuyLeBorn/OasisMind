@@ -107,7 +107,7 @@ IndexCache (arXiv 2603.12201) 的作者是 Z.ai 和清华的 GLM 团队, 这是�
 
 怎么决定哪些层保留, 论文给了两种. 不改权重的做法用贪心搜索, 在校准集上每次把一个 F 层翻成 S 层, 挑语言模型 loss 涨得最少的那个; 论文指出均匀间隔 (每 4 层留 1 层) 会掉点, 因为前部和过渡区的层对去掉 indexer 更敏感. 改权重的做法加一个多层蒸馏 loss, 让每个保留的 indexer 去拟合它服务的所有层的平均注意力分布, 这样均匀间隔也能追平原始 DSA. 实验模型是从 GLM-4.7-Flash (30B-A3B, 47 层 MLA) 改出来的 DSA 版, 在 200K 长度的 SFT 数据上先稠密预热 1000 步, 再稀疏训练 4000 步. 在这个模型上只留 1/4 的 indexer, 200K 上下文下 prefill 最多快 1.82 倍, decode 快 1.48 倍. 在 744B 的 GLM-5 上做的初步实验, 图 1 写去掉一半 indexer 端到端约 1.2 倍, 正文写至少 1.3 倍. GLM-5.2 的 IndexShare 在 78 层里只给 21 层留 indexer ([GLM-5.3-Flash 篇](../../13-glm/glm-5-3-flash/glm-5-3-flash-analysis.md)). Hy4 preview 留了几层, 用哪种方式定, 模型卡没写.
 
-同一问题还有别的解法. Qwen 的 QSA 不减 indexer 层数, 改成在层内把 indexer 要扫的序列变短, 理由是混合架构里全局层之间隔着几层线性注意力, 跨层共享的前提变弱 ([QSA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/05-QSA-Qwen稀疏注意力/05-QSA-Qwen稀疏注意力.md)). Hy4 preview 是 78 层全注意力的纯 Transformer, 相邻层相似的前提更容易成立, 选跨层复用是顺理成章的.
+同一问题还有别的解法. Qwen 的 QSA 不减 indexer 层数, 改成在层内把 indexer 要扫的序列变短, 理由是混合架构里全局层之间隔着几层线性注意力, 跨层共享的前提变弱 ([QSA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4.5-QSA-Qwen稀疏注意力/2.4.5-QSA-Qwen稀疏注意力.md)). Hy4 preview 是 78 层全注意力的纯 Transformer, 相邻层相似的前提更容易成立, 选跨层复用是顺理成章的.
 
 ### 3.4. 长上下文的两条路与名字里的「Gated」
 

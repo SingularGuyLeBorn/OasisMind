@@ -1,15 +1,15 @@
 ---
-title: "09 · MOPD: 多教师在线蒸馏"
+title: "09 · MOPD, 多教师在线蒸馏"
 category: "后训练"
 published: true
 tags: ["MOPD", "OPD", "多教师", "On-Policy Distillation", "DeepSeek-V4", "Kimi K3", "MiMo-V2-Flash"]
 excerpt: "分域 RL 训出一排专家, 再让学生在自己的 rollout 上按题目找对应教师做 reverse KL, 把多份专家并进一份权重. DeepSeek-V4 用全词表 logit, Kimi K3 与 MiMo-V2-Flash 用 sampled-token 的对数比当优势. Ma 等在 Qwen3-30B-A3B 上的对照里, MOPD 归一化分 0.937, 高于 Mix-RL 的 0.882 与参数平均的 0.328."
 ---
-# MOPD: 多教师在线蒸馏
+# MOPD, 多教师在线蒸馏
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [07 OPD 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [10 OPD 报告落地对照](../10-OPD-报告落地对照/10-OPD-报告落地对照.md)
 
-本文的材料是三份技术报告和一篇方法论文: DeepSeek-V4 技术报告 §5.1-5.2, Kimi K3 技术报告 §4.1, MiMo-V2-Flash 技术报告 (arXiv:2601.02780) §4.1 与 §4.4, 以及 Xiaomi 的 Ma 等人的 *MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training* (arXiv:2606.30406). 要回答的问题是: 分域 RL 已经训出一排专家之后, 怎样把它们并进一份权重而不掉分, 几家的做法在损失, 裁剪和工程上各差在哪.
+本文的材料是三份技术报告和一篇方法论文: DeepSeek-V4 技术报告 §5.1-5.2, Kimi K3 技术报告 §4.1, MiMo-V2-Flash 技术报告 (arXiv: 2601.02780) §4.1 与 §4.4, 以及 Xiaomi 的 Ma 等人的 *MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training* (arXiv: 2606.30406). 要回答的问题是: 分域 RL 已经训出一排专家之后, 怎样把它们并进一份权重而不掉分, 几家的做法在损失, 裁剪和工程上各差在哪.
 
 记号沿用 [01](../01-OPD基础原理/01-OPD基础原理.md): 学生 $\pi_\theta$, 提示 $x$, 学生自己采样的回答 $y$, 第 $t$ 个位置的前缀 $y_{<t}$, $\mathrm{sg}[\cdot]$ 为 stop-gradient.
 
@@ -46,7 +46,7 @@ DeepSeek-V4 的后训练流程沿用 V3.2, 关键替换一处: 混合 RL 阶段�
 给定 $N$ 个专家 $\{\pi_{E_1},\dots,\pi_{E_N}\}$, 报告式 (29) 是
 
 $$
-\mathcal L_{\mathrm{OPD}}(\theta)=\sum_{i=1}^{N}w_i\cdot D_{\mathrm{KL}}\bigl(\pi_\theta\,\|\,\pi_{E_i}\bigr) \tag{1}
+\mathcal L_{\mathrm{OPD}}(\theta)=\sum_{i=1}^{N}w_i\cdot D_{\mathrm{KL}}\bigl(\pi_\theta\, \|\, \pi_{E_i}\bigr) \tag{1}
 $$
 
 $w_i$ 是各专家的权重, 报告只写「通常由专家的相对重要性决定」. reverse KL 要求轨迹从学生采样. 报告的解释是统一策略按当前任务语境对齐相应专家, 数学题对数学专家, 代码题对代码专家; 在实现上, 这相当于与当前任务无关的专家权重为 0. 这一阶段用了十余个覆盖不同领域的教师.
@@ -56,7 +56,7 @@ $w_i$ 是各专家的权重, 报告只写「通常由专家的相对重要性决
 报告批评了先前工作的常见简化: 把全词表 KL 收成每个位置只看已采样 token 的估计, 复用 RL 框架, 把
 
 $$
-\mathrm{sg}\Bigl[\log\frac{\pi_{E_i}(y_t\mid x,y_{<t})}{\pi_\theta(y_t\mid x,y_{<t})}\Bigr] \tag{2}
+\mathrm{sg}\Bigl[\log\frac{\pi_{E_i}(y_t\mid x, y_{<t})}{\pi_\theta(y_t\mid x, y_{<t})}\Bigr] \tag{2}
 $$
 
 当作逐 token 的优势. 这样省资源, 但梯度估计方差高, 训练常常不稳. V4 因此采用全词表 logit 蒸馏, 每个位置保留完整分布计算 reverse KL. 式 (2) 正是后面 K3 与 MiMo 使用的形式 (各自再加裁剪), 两条路线的分歧就在这里. 各种 KL 估计器的方差比较见 [07](../07-OPD-失败模式/07-OPD-失败模式.md) 第 1 节.
@@ -72,7 +72,7 @@ $$
 
 报告 §5.1.2 没有给「蒸馏前学生 / 教师 / 蒸馏后学生」的对照表, 系列评测里的分数不能当作 OPD 的消融结果.
 
-## Kimi K3: 九个专家, 裁剪过的对数比
+## Kimi K3, 九个专家, 裁剪过的对数比
 
 ### 九个专家怎么来
 
@@ -93,7 +93,7 @@ K3 的后训练也是三段: SFT 冷启动, 分域分推理力度的 RL, 再用 
 训练时给定域 $d$ 与采样到的力度 $e$, 由九个专家中对应的 $\pi_{\mathrm{teacher}}^{(d,e)}$ 指导. 报告式 (15):
 
 $$
-r^{d}_{\mathrm{opd}}(y_t\mid e,x,y_{<t})=\mathrm{clip}\Bigl(\mathrm{sg}\Bigl(\log\frac{\pi_{\mathrm{teacher}}^{(d,e)}(y_t\mid x,y_{<t})}{\pi_\theta(y_t\mid e,x,y_{<t})}\Bigr),-R_{\max},R_{\max}\Bigr) \tag{3}
+r^{d}_{\mathrm{opd}}(y_t\mid e, x, y_{<t})=\mathrm{clip}\Bigl(\mathrm{sg}\Bigl(\log\frac{\pi_{\mathrm{teacher}}^{(d, e)}(y_t\mid x, y_{<t})}{\pi_\theta(y_t\mid e, x, y_{<t})}\Bigr), -R_{\max}, R_{\max}\Bigr) \tag{3}
 $$
 
 $R_{\max}>0$ 是裁剪阈值, 用来约束极端的优势信号. 式中学生的条件里带着 $e$, 教师没有: 力度既决定选哪位教师, 也作为输入进了学生. 每个位置的奖励只依赖一位教师, 九个教师不会对同一条 $y$ 加权求和.
@@ -102,7 +102,7 @@ $R_{\max}>0$ 是裁剪阈值, 用来约束极端的优势信号. 式中学生的
 
 报告还写了一句消融结论: 试过更细的 top-$k$ 蒸馏目标, 在他们的设定下收敛速度和最终表现都没有明显优势. K3 没有给出「MOPD 前 / 教师 / MOPD 后」的数字表.
 
-## MiMo-V2-Flash: 裁剪训推比, 叠加结果奖励
+## MiMo-V2-Flash, 裁剪训推比, 叠加结果奖励
 
 ### 三段流程
 
@@ -119,25 +119,25 @@ MiMo-V2-Flash 是 309B 总参数, 15B 激活的 MoE. 后训练三段 (报告 Fig
 记 $\pi_\theta$ 为训练引擎里优化的学生, $\mu_\theta$ 为推理引擎里采样的学生, $\pi_{\mathrm{domain}_x}$ 为提示 $x$ 所属域的教师. 报告式 (5) 的 reverse KL 损失
 
 $$
-\mathcal L_{\mathrm{reverse\text{-}KL}}(\theta)=-\mathbb E_{x\sim\mathcal D,\,y_t\sim\pi_\theta(\cdot\mid x,y_{<t})}\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x,y_{<t})}{\pi_\theta(y_t\mid x,y_{<t})} \tag{4}
+\mathcal L_{\mathrm{reverse\text{-}KL}}(\theta)=-\mathbb E_{x\sim\mathcal D, \, y_t\sim\pi_\theta(\cdot\mid x, y_{<t})}\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x, y_{<t})}{\pi_\theta(y_t\mid x, y_{<t})} \tag{4}
 $$
 
 梯度 (报告式 (6)) 是对数比乘 $\nabla_\theta\log\pi_\theta(y_t\mid x,y_{<t})$, 即 REINFORCE 形式, 对数比充当优势. 实际优化的 surrogate (报告式 (7)(8)) 按 Zhao 等 (2025) 加训推重要性采样, 并丢掉训推差异过大的 token:
 
 $$
-\mathcal L_{\mathrm{MOPD}}(\theta)=-\mathbb E_{x\sim\mathcal D,\,y\sim\mu_\theta(\cdot\mid x)}\Bigl[\frac{1}{|y|}\sum_{t=1}^{|y|}w_t\,\hat A_{\mathrm{MOPD},t}\log\pi_\theta(y_t\mid x,y_{<t})\Bigr] \tag{5}
+\mathcal L_{\mathrm{MOPD}}(\theta)=-\mathbb E_{x\sim\mathcal D, \, y\sim\mu_\theta(\cdot\mid x)}\Bigl[\frac{1}{|y|}\sum_{t=1}^{|y|}w_t\, \hat A_{\mathrm{MOPD}, t}\log\pi_\theta(y_t\mid x, y_{<t})\Bigr] \tag{5}
 $$
 
 $$
-w_t(\theta)=\begin{cases}\mathrm{sg}\bigl[\pi_\theta(y_t\mid x,y_{<t})/\mu_\theta(y_t\mid x,y_{<t})\bigr], & \epsilon_{\mathrm{low}}\le\pi_\theta/\mu_\theta\le\epsilon_{\mathrm{high}}\\ 0, & \text{其他}\end{cases}
+w_t(\theta)=\begin{cases}\mathrm{sg}\bigl[\pi_\theta(y_t\mid x, y_{<t})/\mu_\theta(y_t\mid x, y_{<t})\bigr], & \epsilon_{\mathrm{low}}\le\pi_\theta/\mu_\theta\le\epsilon_{\mathrm{high}}\\ 0, & \text{其他}\end{cases}
 \qquad
-\hat A_{\mathrm{MOPD},t}=\mathrm{sg}\Bigl[\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x,y_{<t})}{\pi_\theta(y_t\mid x,y_{<t})}\Bigr] \tag{6}
+\hat A_{\mathrm{MOPD}, t}=\mathrm{sg}\Bigl[\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x, y_{<t})}{\pi_\theta(y_t\mid x, y_{<t})}\Bigr] \tag{6}
 $$
 
 默认再加上 ORM (含 GRPO) 算出的优势 $\hat A_{\mathrm{ORM}}$ (报告式 (9)):
 
 $$
-\hat A_{\mathrm{MOPD},t}=\mathrm{sg}\Bigl[\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x,y_{<t})}{\pi_\theta(y_t\mid x,y_{<t})}\Bigr]+\alpha\,\hat A_{\mathrm{ORM}} \tag{7}
+\hat A_{\mathrm{MOPD}, t}=\mathrm{sg}\Bigl[\log\frac{\pi_{\mathrm{domain}_x}(y_t\mid x, y_{<t})}{\pi_\theta(y_t\mid x, y_{<t})}\Bigr]+\alpha\, \hat A_{\mathrm{ORM}} \tag{7}
 $$
 
 与 K3 对比, MiMo 的裁剪位置不同: $w_t$ 裁的是训练引擎与推理引擎之间的概率比, 越界的 token 权重直接为 0; 优势 $\hat A_{\mathrm{MOPD},t}$ 本身没有对称裁剪. $\epsilon_{\mathrm{low}},\epsilon_{\mathrm{high}},\alpha$ 报告没有给数值. 训推两套引擎为什么分布不一致, 见 [6.1.7](../../../../6-训练与推理优化/6.1-训练基础设施/6.1.7-训练稳定性与训推不一致/6.1.7-训练稳定性与训推不一致.md). 基础设施上, MiMo 的 RL 与 MOPD 用 SGLang 做推理引擎, Megatron-LM 做训练引擎, 训推都用 FP8.
@@ -147,7 +147,7 @@ $$
 报告 Table 7 给出 MOPD 前后的学生与各项最强教师. 教师类型标注为 RL, SFT 或 Self (学生自己).
 
 | Benchmark | MOPD 前学生 | 最强教师 | MOPD 后学生 | 学生减教师 |
-|-----------|------------:|---------:|-----------:|----------:|
+|-----------|------------: |---------: |-----------: |----------: |
 | AIME 2025 | 89.3 | 93.9 (RL) | 94.1 | +0.2 |
 | HMMT Feb. 2025 | 76.9 | 82.6 (RL) | 84.4 | +1.8 |
 | LiveCodeBench | 77.5 | 82.6 (RL) | 83.2 | +0.6 |
@@ -172,7 +172,7 @@ MiMo-V2-Flash 报告只给了 MOPD 在 Flash 上的结果. 同团队的 Ma 等�
 论文把流程分成三个阶段, 前两个阶段产出学生初始化和各域教师. 第三阶段每步: 采一批提示; 学生为每条提示生成轨迹并记录逐 token 分布; 按任务域把轨迹派给对应教师, 教师在轨迹上 prefill 得到逐 token 分布; 最小化学生与该教师沿轨迹的逐 token reverse KL:
 
 $$
-\mathcal L_{\mathrm{rev\text{-}KL}}=\mathbb E_{x,\,y\sim\pi_\theta}\Bigl[\frac{1}{|y|}\sum_t\sum_v\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_{\phi_d}(v)}\Bigr] \tag{8}
+\mathcal L_{\mathrm{rev\text{-}KL}}=\mathbb E_{x, \, y\sim\pi_\theta}\Bigl[\frac{1}{|y|}\sum_t\sum_v\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_{\phi_d}(v)}\Bigr] \tag{8}
 $$
 
 $\pi_{\phi_d}$ 是派给提示 $x$ 的教师, $\pi_\theta(v)$ 与 $\pi_{\phi_d}(v)$ 都以 $(x,y_{<t})$ 为条件.
@@ -182,7 +182,7 @@ $\pi_{\phi_d}$ 是派给提示 $x$ 的教师, $\pi_\theta(v)$ 与 $\pi_{\phi_d}(
 **top-$k$ 实现** (原文式 (5)) 在教师 top-$k$ 集合 $\mathcal T^{d}_t$ 上算
 
 $$
-\mathcal L^{\mathrm{TopK}}_{\mathrm{MOPD}}=\mathbb E_{x,y}\Bigl[\frac{1}{|y|}\sum_t\sum_{v\in\mathcal T^d_t}\Bigl(\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_{\phi_d}(v)}-\pi_\theta(v)+\pi_{\phi_d}(v)\Bigr)\Bigr] \tag{9}
+\mathcal L^{\mathrm{TopK}}_{\mathrm{MOPD}}=\mathbb E_{x, y}\Bigl[\frac{1}{|y|}\sum_t\sum_{v\in\mathcal T^d_t}\Bigl(\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_{\phi_d}(v)}-\pi_\theta(v)+\pi_{\phi_d}(v)\Bigr)\Bigr] \tag{9}
 $$
 
 多出来的 $\pi_{\phi_d}(v)-\pi_\theta(v)$ 用来修正截断带来的偏置. 把每个 $\pi_\theta(v)$ 看成独立变量求导可以看出原因: 单项 $p\log(p/q)$ 对 $p$ 的导数是 $\log(p/q)+1$, 在 $p=q$ 处等于 1, 不为零; 加上 $-p+q$ 后导数变成 $\log(p/q)$, 在 $p=q$ 处为零. 完整词表上概率和为 1 的约束会吸收那个常数 1, 截断到 top-$k$ 后约束不再成立, 所以要显式修正. 论文还指出 top-$k$ 形式让教师 prefill 的回传量小到可以像奖励信号一样传输, 全词表蒸馏则每个 token 要传整张分布.
@@ -194,7 +194,7 @@ $$
 所有方法从同一个 SFT 检查点出发. 三个域: 数学 (AIME25, AIME26), 指令跟随 (IFBench, IFEval), 软件工程 (SWE-bench Verified). 各域的绝对提升空间不同, 论文用归一化分: 域 $d$ 上 $\tilde s_d=(s_d-s^{\mathrm s}_d)/(s^{\mathrm t}_d-s^{\mathrm s}_d)$, SFT 学生为 0, 该域专家教师为 1, 再对三个域取平均.
 
 | 方法 | AIME25 | AIME26 | IFBench | IFEval | SWE-bench Verified | 归一化分 |
-|------|-------:|-------:|--------:|-------:|-------------------:|------:|
+|------|-------: |-------: |--------: |-------: |-------------------: |------: |
 | Student (SFT-only) | 45.42 | 54.48 | 42.69 | 84.17 | 35.80 | 0.0000 |
 | RL Teacher | 54.79 | 63.65 | 78.40 | 95.50 | 51.20 | 1.0000 |
 | Mix-RL | 52.71 | 63.75 | 75.00 | 94.58 | 48.80 | 0.8818 |
@@ -204,7 +204,7 @@ $$
 | Param-Merge (Task Arith.) | 49.38 | 63.96 | 78.23 | 95.81 | 48.80 | 0.8574 |
 | MOPD | 51.46 | 65.31 | 77.89 | 93.84 | 50.40 | 0.9373 |
 
-超参按附录 A. 分域 RL 用 on-policy GRPO 加动态采样, 学习率 $3\times10^{-6}$; 数学与 IF 的 batch 144, 每题 8 条, 约 175K 条序列; SWE 的 batch 80, 每题 8 条, 约 150K 条序列, 最长 65,536 token, 最多 50 轮交互. Mix-RL 学习率 $4\times10^{-6}$, batch 256, 每题 8 条, 每个 batch 按 Math : IF : SWE $=0.35:0.35:0.3$ 混合. MOPD 不用动态采样, batch 2048, 每题只采 1 条, 域比例同 Mix-RL; 策略梯度形式的 $A_{\max}$ 默认取 5, top-$k$ 形式默认 $k=64$. 数学基准每题采 32 次取平均 (avg@32).
+超参按附录 A. 分域 RL 用 on-policy GRPO 加动态采样, 学习率 $3\times10^{-6}$; 数学与 IF 的 batch 144, 每题 8 条, 约 175K 条序列; SWE 的 batch 80, 每题 8 条, 约 150K 条序列, 最长 65, 536 token, 最多 50 轮交互. Mix-RL 学习率 $4\times10^{-6}$, batch 256, 每题 8 条, 每个 batch 按 Math : IF : SWE $=0.35:0.35:0.3$ 混合. MOPD 不用动态采样, batch 2048, 每题只采 1 条, 域比例同 Mix-RL; 策略梯度形式的 $A_{\max}$ 默认取 5, top-$k$ 形式默认 $k=64$. 数学基准每题采 32 次取平均 (avg@32).
 
 论文的逐域分析:
 
@@ -221,7 +221,7 @@ $$
 论文在 Flash 上用覆盖数学, 代码, 指令跟随, SWE, 工具使用的域教师, 全部是 RL 教师:
 
 | | AIME25 | HMMT25 | LCB | IFBench | SWE-Bench V. | $\tau^2$-Bench | $\tau^2$-Telecom |
-|---|------:|------:|----:|-------:|------------:|--------------:|----------------:|
+|---|------: |------: |----: |-------: |------------: |--------------: |----------------: |
 | 学生 | 89.3 | 76.9 | 77.5 | 55.4 | 67.8 | 75.9 | 92.7 |
 | 教师 | 93.9 | 82.6 | 82.6 | 68.9 | 74.2 | 79.6 | 95.0 |
 | MOPD | 94.1 | 84.4 | 83.2 | 66.7 | 73.4 | 80.3 | 95.3 |
@@ -238,7 +238,7 @@ $$
 **多轮迭代** (Table 4). 第一轮 MOPD 之后, 以学生为初始化重新训数学与 IF 教师 (SWE 本轮不训也不蒸馏), 再做第二轮 MOPD:
 
 | 轮次 | AIME25 | AIME26 | IFBench | IFEval | SWE-bench Verified | 归一化分 |
-|------|-------:|-------:|--------:|-------:|-------------------:|------:|
+|------|-------: |-------: |--------: |-------: |-------------------: |------: |
 | 第 1 轮 MOPD | 51.46 | 65.31 | 77.89 | 93.84 | 50.40 | 0.937 |
 | 第 2 轮 RL 教师 | 54.27 | 65.52 | 81.46 | 95.65 | 50.40 | 1.030 |
 | 第 2 轮 MOPD | 53.44 | 64.90 | 79.76 | 95.44 | 50.20 | 0.986 |
@@ -247,7 +247,7 @@ $$
 
 第二轮只重训了数学与 IF 两个教师, SWE 教师原样不动, 这种做法依赖论文 §5 强调的一点: MOPD 把「产出能力」(分域 RL) 和「整合能力」(蒸馏) 拆开. 各域教师互相独立, 各团队可以同时迭代自己的奖励, 沙箱和数据, 不必排先后; 每个域可以自选 RL 算法, rollout 方式, 奖励函数和超参; RL 调参常需要重启, 联合多域 RL 重启意味着整条训练回到起点, 并行开发教师时重启只影响出问题的那个域.
 
-### 后续: MiMo-V2.6 的 MOPD2
+### 后续, MiMo-V2.6 的 MOPD2
 
 Xiaomi 在 MiMo-V2.6 报告 §5.6 把这条路线扩展为 MOPD2 (Multi-Prefix Multi-Teacher On-Policy Distillation), 放在混合 RL 之后, 目的是把难以验证的任务也并进来. 教师分两类: 可验证任务上用 MixRL 训出的 RL 教师, 开放域任务上用高质量合成演示训出的 SFT 教师. 有合适 RL 教师的域保留原来的做法 (Standard MOPD), 由学生自主生成完整 rollout. 另加一种前缀条件的单轮 rollout: 前缀取自教师 rollout (Teacher-Prefix OPD) 或 SFT 数据 (SFT-Prefix OPD). 一条有 $k$ 个 assistant 轮的轨迹给出 $k$ 个完整的历史前缀, 学生从每个前缀只采样新的一轮, 不重新生成之前的交互, 预先指定的教师在同一历史和学生已生成的 token 上给逐 token 监督.
 
@@ -285,10 +285,10 @@ SFT-Prefix 的理由与 SFT 教师的覆盖范围有关. 报告认为 SFT 教师
 
 1. DeepSeek-AI. (2026). DeepSeek-V4 技术报告. §5.1.1 专家训练, §5.1.2 式 (29), §5.2.2 教师调度. 库内: [DeepSeek-V4](../../../../../model-library/03-模型家族/01-deepseek/deepseek-v4/deepseek-v4-bi.md).
 2. Moonshot AI. (2026). Kimi K3 技术报告. §4.1.2 推理力度 RL, §4.1.3 式 (15). 库内: [Kimi K3](../../../../../model-library/03-模型家族/02-kimi/kimi-k3/kimi-k3-bi.md).
-3. Xiaomi LLM-Core. (2026). [MiMo-V2-Flash Technical Report.](https://arxiv.org/abs/2601.02780) *arXiv:2601.02780*. §4.1, §4.4 式 (5)-(9), Table 7, Figure 6. 库内: [MiMo-V2-Flash](../../../../../model-library/03-模型家族/05-mimo/mimo-v2-flash/mimo-v2-flash-bi.md).
-4. Ma, W., Wei, J., Zhao, L., Zhang, H., Xiao, B., Li, L., Yang, Q., Gao, B., Wang, Y., Li, R., Dong, J., Sui, Z., & Luo, F. (2026). [MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training.](https://arxiv.org/abs/2606.30406) *arXiv:2606.30406*. Table 1-4, §3, §4.4, §5.
+3. Xiaomi LLM-Core. (2026). [MiMo-V2-Flash Technical Report.](https://arxiv.org/abs/2601.02780) *arXiv: 2601.02780*. §4.1, §4.4 式 (5)-(9), Table 7, Figure 6. 库内: [MiMo-V2-Flash](../../../../../model-library/03-模型家族/05-mimo/mimo-v2-flash/mimo-v2-flash-bi.md).
+4. Ma, W., Wei, J., Zhao, L., Zhang, H., Xiao, B., Li, L., Yang, Q., Gao, B., Wang, Y., Li, R., Dong, J., Sui, Z., & Luo, F. (2026). [MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training.](https://arxiv.org/abs/2606.30406) *arXiv: 2606.30406*. Table 1-4, §3, §4.4, §5.
 5. Xiaomi LLM-Core. (2026). MiMo-V2.6 技术报告. §5.6 MOPD2, Figure 13. 库内: [MiMo-V2.6](../../../../../model-library/03-模型家族/05-mimo/mimo-v2-6/mimo-v2-6-bi.md).
 6. Gu, Y., Dong, L., Wei, F., & Huang, M. (2024). [MiniLLM: Knowledge Distillation of Large Language Models.](https://arxiv.org/abs/2306.08543) *ICLR*.
 7. Agarwal, R., Vieillard, N., Zhou, Y., Stanczyk, P., Ramos, S., Geist, M., & Bachem, O. (2024). [On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes.](https://arxiv.org/abs/2306.13649) *ICLR*.
 8. Lu, K., & Thinking Machines Lab. (2025). [On-Policy Distillation.](https://thinkingmachines.ai/blog/on-policy-distillation/) *Thinking Machines Lab: Connectionism*.
-9. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv:2604.13016*.
+9. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv: 2604.13016*.

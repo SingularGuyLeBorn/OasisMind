@@ -1,10 +1,10 @@
 ---
-title: "02 · MQA 与 GQA: 让多个 Query 头共享 Key/Value"
+title: "02 · MQA 与 GQA, 让多个 Query 头共享 Key/Value"
 published: true
 tags: ["MQA", "GQA", "Multi-Query Attention", "Grouped-Query Attention", "KV-Cache"]
 excerpt: "MQA 让所有 Query 头共用一组 Key/Value, 把每 token 每层的 KV Cache 从 $2Hd_h$ 降到 $2d_h$; GQA 把 $H$ 个 Query 头分成 $G$ 组, 每组共用一组 KV, 在 $G=H$ (MHA) 与 $G=1$ (MQA) 之间取中间值. 两者都只改缓存的份数, 不改每份的维度."
 ---
-# MQA 与 GQA: 让多个 Query 头共享 Key/Value
+# MQA 与 GQA, 让多个 Query 头共享 Key/Value
 
 MQA (Multi-Query Attention) 让所有 Query 头共用同一组 Key 和 Value, GQA (Grouped-Query Attention) 把 Query 头分成 $G$ 组, 每组共用一组 Key 和 Value. 两者处理的是同一个瓶颈: Decode 每生成一个 token, 都要把整份 KV Cache 从显存读一遍, 而 MHA 的缓存里每个头各有一份. 本篇沿用 [01 MHA](../01-MHA-多头注意力的标准形式/01-MHA-多头注意力的标准形式.md) 的记号: $H$ 个 Query 头, 每头维度 $d_h$, 隐藏维 $d$, 行向量写法 $xW$.
 
@@ -19,7 +19,7 @@ MQA 和 GQA 只改缓存的份数: MHA 存 $H$ 份, GQA 存 $G$ 份, MQA 存 1 �
 01 篇第 4.3 节引过 Shazeer (2019) §2.4.1 的分析: batch 为 $b$, 生成 $n$ 个 token, 隐藏维 $d$, MHA 逐步解码的访存与计算之比是
 
 $$
-\Theta\!\left(\frac{n}{d}+\frac{1}{b}\right) \tag{1}
+\Theta\! \left(\frac{n}{d}+\frac{1}{b}\right) \tag{1}
 $$
 
 $1/b$ 一项可以靠加大 batch 压低; $n/d$ 一项来自每步重读形状为 $[b, H, n, d_h]$ 的 $K$ 和 $V$, 共 $bnd$ 个元素. 序列长度 $n$ 接近 $d$ 时, 这一项接近 1, 加速器大部分时间在等数据.
@@ -33,12 +33,12 @@ $1/b$ 一项可以靠加大 batch 压低; $n/d$ 一项来自每步重读形状�
 MHA 的三个投影都带头下标 $h$. MQA 只保留 $W_Q^{(h)}$ 的头下标, $W_K$ 和 $W_V$ 只有一份:
 
 $$
-Q^{(h)} = XW_Q^{(h)},\quad K = XW_K,\quad V = XW_V,\qquad W_K, W_V\in\mathbb{R}^{d\times d_h} \tag{2}
+Q^{(h)} = XW_Q^{(h)}, \quad K = XW_K, \quad V = XW_V, \qquad W_K, W_V\in\mathbb{R}^{d\times d_h} \tag{2}
 $$
 
 $$
-\mathrm{head}^{(h)} = \mathrm{softmax}\!\left(\frac{Q^{(h)}K^\top}{\sqrt{d_h}}+M\right)V,\qquad
-\mathrm{MQA}(X) = \mathrm{Concat}\big(\mathrm{head}^{(1)},\dots,\mathrm{head}^{(H)}\big)\,W_O \tag{3}
+\mathrm{head}^{(h)} = \mathrm{softmax}\! \left(\frac{Q^{(h)}K^\top}{\sqrt{d_h}}+M\right)V, \qquad
+\mathrm{MQA}(X) = \mathrm{Concat}\big(\mathrm{head}^{(1)}, \dots, \mathrm{head}^{(H)}\big)\, W_O \tag{3}
 $$
 
 与 01 篇式 (3)–(4) 相比, 式 (3) 里的 $K, V$ 不随 $h$ 变化. $H$ 个注意力矩阵仍然各不相同, 因为 $Q^{(h)}$ 不同; 它们乘的是同一个 $V$. Shazeer 论文里的描述是: 代码与 MHA 完全相同, 只是在 einsum 里把 $K, V, P_k, P_v$ 的 `h` 去掉.
@@ -48,23 +48,23 @@ $$
 Query 的第 $i$ 维仍按头计算, Key 和 Value 没有头下标:
 
 $$
-q_{t,i}^{(h)} = \sum_{p=1}^{d} x_{t,p}\, W^{(h)}_{Q,p,i},\qquad
-k_{s,i} = \sum_{p=1}^{d} x_{s,p}\, W_{K,p,i},\qquad
-v_{s,u} = \sum_{p=1}^{d} x_{s,p}\, W_{V,p,u} \tag{4}
+q_{t, i}^{(h)} = \sum_{p=1}^{d} x_{t, p}\, W^{(h)}_{Q, p, i}, \qquad
+k_{s, i} = \sum_{p=1}^{d} x_{s, p}\, W_{K, p, i}, \qquad
+v_{s, u} = \sum_{p=1}^{d} x_{s, p}\, W_{V, p, u} \tag{4}
 $$
 
 打分与 01 篇式 (7) 一样可以写成双线性型:
 
 $$
-S_{t,s}^{(h)} = \sum_{i=1}^{d_h} q_{t,i}^{(h)} k_{s,i}
+S_{t, s}^{(h)} = \sum_{i=1}^{d_h} q_{t, i}^{(h)} k_{s, i}
 = x_t \underbrace{W_Q^{(h)} W_K^\top}_{B^{(h)}} x_s^\top \tag{5}
 $$
 
 MHA 里 $B^{(h)}=W_Q^{(h)}(W_K^{(h)})^\top$, 两个因子都随头变化; MQA 里第二个因子固定, 所有 $B^{(h)}$ 的行空间都落在 $W_K$ 的 $d_h$ 维列空间里. 也就是说, 各头仍然可以有不同的打分函数, 但它们在 Key 一侧只能看到同一组 $d_h$ 个特征. 输出侧同理:
 
 $$
-o_{t,u}^{(h)} = \sum_{s\le t} \alpha_{t,s}^{(h)} v_{s,u}
-= \sum_{p=1}^{d} W_{V,p,u}\left(\sum_{s\le t}\alpha_{t,s}^{(h)} x_{s,p}\right) \tag{6}
+o_{t, u}^{(h)} = \sum_{s\le t} \alpha_{t, s}^{(h)} v_{s, u}
+= \sum_{p=1}^{d} W_{V, p, u}\left(\sum_{s\le t}\alpha_{t, s}^{(h)} x_{s, p}\right) \tag{6}
 $$
 
 各头取回的内容都在 $W_V$ 的同一个 $d_h$ 维子空间里, 头间差别只剩权重 $\alpha_{t,\cdot}^{(h)}$. $W_O$ 仍按头分块, 01 篇式 (11) 的 $y_t=\sum_h o_t^{(h)}W_O^{(h)}$ 不变; 不同头取回的同一子空间内容, 经过不同的 $W_O^{(h)}$ 写进残差流的不同方向.
@@ -74,7 +74,7 @@ $$
 Shazeer 论文 §3.1 重新做了访存分析. 生成 $n$ 个 token 的总计算量仍是 $\Theta(bnd^2)$, 总访存变成 $\Theta(bnd + bn^2k + nd^2)$, 其中 $k=d_h=d/H$. 两者之比:
 
 $$
-\Theta\!\left(\frac{1}{d}+\frac{n}{dH}+\frac{1}{b}\right) \tag{7}
+\Theta\! \left(\frac{1}{d}+\frac{n}{dH}+\frac{1}{b}\right) \tag{7}
 $$
 
 与式 (1) 相比, 难压的 $n/d$ 一项小了 $H$ 倍. 换成单步看: 第 $t$ 步每层读 $t\times d_h$ 的 $K$ 和 $V$, $H$ 个头都用这份数据各做一遍打分和聚合. 每读一个缓存元素, 做 $H$ 次乘加, 而 MHA 只做 1 次. 计算量没变, 读的数据少了 $H$ 倍.
@@ -107,7 +107,7 @@ WMT14 英德翻译, 6 层编码器-解码器 Transformer, $d_{model}=1024$, $d_{
 Table 1 (WMT14 英德, dev 为 newstest2013, test 为 newstest2014):
 
 | 注意力 | $H$ | $d_k,d_v$ | 每 token KV 宽度 | ln(PPL) dev | BLEU dev | BLEU test (beam 1 / 4) |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
+|---|: ---: |: ---: |: ---: |: ---: |: ---: |: ---: |
 | multi-head | 8 | 128 | $2\times1024$ | 1.424 | 26.7 | 27.7 / 28.4 |
 | multi-query | 8 | 128 | $2\times128$ | 1.439 | 26.5 | 27.5 / 28.5 |
 | multi-head | 1 | 128 | $2\times128$ | 1.518 | 25.8 | – |
@@ -124,7 +124,7 @@ Billion-Word 语言建模 (6 层 decoder-only, $d_{model}=1024$, $d_{ff}=8192$) 
 Table 2, TPUv2 (8 核) 上每个输出 token 的摊销时间, 单位 μs:
 
 | 注意力 | 训练 | 推理 (编码器 + 解码器) | beam-4 (编码器 + 解码器) |
-|---|:---:|:---:|:---:|
+|---|: ---: |: ---: |: ---: |
 | multi-head | 13.2 | 1.7 + 46 | 2.0 + 203 |
 | multi-query | 13.0 | 1.5 + 3.8 | 1.6 + 32 |
 
@@ -140,11 +140,11 @@ Table 2, TPUv2 (8 核) 上每个输出 token 的摊销时间, 单位 μs:
 
 Shazeer 的实验在 2.11 亿参数的模型上, 质量损失很小. 后来的工作在更大的模型上看到了三个问题.
 
-**第一, 质量下降与训练不稳定.** GQA 论文附录 A 报告: 他们从头训练了多个 MQA 版本的 T5-Large, 预训练中频繁出现 loss 尖峰, 在长输入任务上微调时立即发散. 从 MHA checkpoint uptrain 得到的 MQA 稳定一些, 但方差仍大, 论文对不稳定任务报告的是三次微调的平均.
+**第一, 质量下降与训练不稳定.**  GQA 论文附录 A 报告: 他们从头训练了多个 MQA 版本的 T5-Large, 预训练中频繁出现 loss 尖峰, 在长输入任务上微调时立即发散. 从 MHA checkpoint uptrain 得到的 MQA 稳定一些, 但方差仍大, 论文对不稳定任务报告的是三次微调的平均.
 
-**第二, 大模型上压缩得过狠.** GQA 论文 §2.2 指出, 大模型通常靠增加头数加宽, 头数越多, MQA 把 $H$ 份压成 1 份的力度越大. 64 头的模型用 MQA, 缓存缩小 64 倍, 每份 K/V 要服务 64 个 Query 头. 同时, 每 token 的 KV Cache 与 $d$ 成正比, 而参数和计算与 $d^2$ 成正比, 所以大模型本来就没那么受带宽限制. 两头一算, 大模型上 MQA 的性价比在下降.
+**第二, 大模型上压缩得过狠.**  GQA 论文 §2.2 指出, 大模型通常靠增加头数加宽, 头数越多, MQA 把 $H$ 份压成 1 份的力度越大. 64 头的模型用 MQA, 缓存缩小 64 倍, 每份 K/V 要服务 64 个 Query 头. 同时, 每 token 的 KV Cache 与 $d$ 成正比, 而参数和计算与 $d^2$ 成正比, 所以大模型本来就没那么受带宽限制. 两头一算, 大模型上 MQA 的性价比在下降.
 
-**第三, 张量并行时要复制.** 01 篇第 5.2 节讲过, MHA 在张量并行下按头切到 $P$ 张卡上, 每张卡只存自己那几个头的 K/V. MQA 只有一个 K/V 头, 切不开, 标准做法是在每张卡上复制一份 (GQA 论文引 [Pope et al., 2022](https://arxiv.org/abs/2211.05102)). 8 卡张量并行时, MQA 的 KV Cache 总量是 8 份, 显存上的收益被抵掉一大部分.
+**第三, 张量并行时要复制.**  01 篇第 5.2 节讲过, MHA 在张量并行下按头切到 $P$ 张卡上, 每张卡只存自己那几个头的 K/V. MQA 只有一个 K/V 头, 切不开, 标准做法是在每张卡上复制一份 (GQA 论文引 [Pope et al., 2022](https://arxiv.org/abs/2211.05102)). 8 卡张量并行时, MQA 的 KV Cache 总量是 8 份, 显存上的收益被抵掉一大部分.
 
 这三条都指向同一个调整: 不要压到 1 份, 保留几份.
 
@@ -157,17 +157,17 @@ Shazeer 的实验在 2.11 亿参数的模型上, 质量损失很小. 后来的�
 把 $H$ 个 Query 头均分成 $G$ 组 ($H$ 能被 $G$ 整除), 每组共用一组 K/V. 头 $h$ ($h=0,\dots,H-1$) 所属的组为
 
 $$
-g(h) = \left\lfloor \frac{h\,G}{H} \right\rfloor \tag{8}
+g(h) = \left\lfloor \frac{h\, G}{H} \right\rfloor \tag{8}
 $$
 
 例如 $H=8$, $G=4$ 时, 头 0, 1 属于组 0, 头 2, 3 属于组 1, 依此类推. 投影与注意力为:
 
 $$
-Q^{(h)} = XW_Q^{(h)},\qquad K^{(g)} = XW_K^{(g)},\qquad V^{(g)} = XW_V^{(g)},\qquad g=0,\dots,G-1 \tag{9}
+Q^{(h)} = XW_Q^{(h)}, \qquad K^{(g)} = XW_K^{(g)}, \qquad V^{(g)} = XW_V^{(g)}, \qquad g=0, \dots, G-1 \tag{9}
 $$
 
 $$
-\mathrm{head}^{(h)} = \mathrm{softmax}\!\left(\frac{Q^{(h)}\big(K^{(g(h))}\big)^\top}{\sqrt{d_h}}+M\right)V^{(g(h))} \tag{10}
+\mathrm{head}^{(h)} = \mathrm{softmax}\! \left(\frac{Q^{(h)}\big(K^{(g(h))}\big)^\top}{\sqrt{d_h}}+M\right)V^{(g(h))} \tag{10}
 $$
 
 输出投影与 MHA, MQA 相同. 式 (10) 与式 (3) 的唯一差别是把全局 $K, V$ 换成本组的 $K^{(g(h))}, V^{(g(h))}$.
@@ -190,7 +190,7 @@ GQA 论文的记法是 GQA-$G$. 两个端点退化成已知方法:
 RoPE 作用在每组的 Key 上: 组 $g$ 的历史 Key 在写入缓存时旋转一次, 得到 $R_s k_s^{(g)}$; 每个 Query 头在当前位置旋转自己的 $q_t^{(h)}$:
 
 $$
-S_{t,s}^{(h)} = \big(R_t q_t^{(h)}\big)^\top \big(R_s k_s^{(g(h))}\big) = \big(q_t^{(h)}\big)^\top R_{s-t}\, k_s^{(g(h))} \tag{11}
+S_{t, s}^{(h)} = \big(R_t q_t^{(h)}\big)^\top \big(R_s k_s^{(g(h))}\big) = \big(q_t^{(h)}\big)^\top R_{s-t}\, k_s^{(g(h))} \tag{11}
 $$
 
 共享 K/V 对 RoPE 没有影响, 位置信息写在每组 Key 的相位里, 同组各头用各自的 Query 去读. MQA 是 $G=1$ 的特例, 全层只有一条旋转后的 Key 序列. MLA 遇到的 RoPE 冲突在这里不存在, 因为 MQA/GQA 的缓存里存的就是完整的 Key, 不需要再经过一个上投影矩阵.
@@ -203,83 +203,83 @@ $G$ 受三个约束. 第一, $G$ 必须整除 $H$, 否则各组头数不等, 式
 
 ---
 
-### 手算: $H=4$, $G=2$
+### 手算, $H=4$, $G=2$
 
 取 $d=4$, $d_h=2$, $T=3$, 保留 $\sqrt{d_h}=\sqrt{2}$ 缩放, 省略 RoPE. 头 0, 1 属于组 0, 头 2, 3 属于组 1. 输入:
 
 $$
-x_1=[1,0,0,0],\quad x_2=[0,1,0,0],\quad x_3=[1,1,0,0]
+x_1=[1, 0, 0, 0], \quad x_2=[0, 1, 0, 0], \quad x_3=[1, 1, 0, 0]
 $$
 
 两组 K/V 投影 (只写前两行, 后两行全为 0):
 
 $$
-W_K^{(0)}=\begin{bmatrix}1&0\\0&1\end{bmatrix},\quad
-W_V^{(0)}=\begin{bmatrix}0&1\\1&0\end{bmatrix},\qquad
-W_K^{(1)}=\begin{bmatrix}0&1\\1&0\end{bmatrix},\quad
+W_K^{(0)}=\begin{bmatrix}1&0\\0&1\end{bmatrix}, \quad
+W_V^{(0)}=\begin{bmatrix}0&1\\1&0\end{bmatrix}, \qquad
+W_K^{(1)}=\begin{bmatrix}0&1\\1&0\end{bmatrix}, \quad
 W_V^{(1)}=\begin{bmatrix}1&0\\0&1\end{bmatrix}
 $$
 
 得到两组缓存:
 
 | $s$ | $k_s^{(0)}$ | $v_s^{(0)}$ | $k_s^{(1)}$ | $v_s^{(1)}$ |
-|:---:|:---:|:---:|:---:|:---:|
+|: ---: |: ---: |: ---: |: ---: |: ---: |
 | 1 | $[1,0]$ | $[0,1]$ | $[0,1]$ | $[1,0]$ |
 | 2 | $[0,1]$ | $[1,0]$ | $[1,0]$ | $[0,1]$ |
 | 3 | $[1,1]$ | $[1,1]$ | $[1,1]$ | $[1,1]$ |
 
 看位置 $t=3$, 可见 $s\in\{1,2,3\}$.
 
-**头 0 (组 0).** 设 $q_3^{(0)}=[1,1]$. 分数 $q\cdot k_s^{(0)}=[1,1,2]$, 除以 $\sqrt{2}$ 得 $[0.7071,\ 0.7071,\ 1.4142]$, 指数为 $[2.0281,\ 2.0281,\ 4.1133]$, 和为 8.1695:
+**头 0 (组 0).**  设 $q_3^{(0)}=[1,1]$. 分数 $q\cdot k_s^{(0)}=[1,1,2]$, 除以 $\sqrt{2}$ 得 $[0.7071,\ 0.7071,\ 1.4142]$, 指数为 $[2.0281,\ 2.0281,\ 4.1133]$, 和为 8.1695:
 
 $$
-\alpha^{(0)}_{3,\cdot}=[0.248,\ 0.248,\ 0.503],\qquad
-o_3^{(0)} = 0.248\,[0,1]+0.248\,[1,0]+0.503\,[1,1]=[0.752,\ 0.752]
+\alpha^{(0)}_{3, \cdot}=[0.248, \ 0.248, \ 0.503], \qquad
+o_3^{(0)} = 0.248\, [0, 1]+0.248\, [1, 0]+0.503\, [1, 1]=[0.752, \ 0.752]
 $$
 
-**头 1 (组 0).** 设 $q_3^{(1)}=[0,1]$. 分数 $[0,1,1]$, 缩放后 $[0,\ 0.7071,\ 0.7071]$, 指数 $[1,\ 2.0281,\ 2.0281]$, 和为 5.0562:
+**头 1 (组 0).**  设 $q_3^{(1)}=[0,1]$. 分数 $[0,1,1]$, 缩放后 $[0,\ 0.7071,\ 0.7071]$, 指数 $[1,\ 2.0281,\ 2.0281]$, 和为 5.0562:
 
 $$
-\alpha^{(1)}_{3,\cdot}=[0.198,\ 0.401,\ 0.401],\qquad
-o_3^{(1)} = 0.198\,[0,1]+0.401\,[1,0]+0.401\,[1,1]=[0.802,\ 0.599]
+\alpha^{(1)}_{3, \cdot}=[0.198, \ 0.401, \ 0.401], \qquad
+o_3^{(1)} = 0.198\, [0, 1]+0.401\, [1, 0]+0.401\, [1, 1]=[0.802, \ 0.599]
 $$
 
 头 0 和头 1 读的是同一份 $k^{(0)}, v^{(0)}$, 因为 Query 不同, 权重和输出都不同.
 
-**头 2 (组 1).** 设 $q_3^{(2)}=[1,0]$. 用组 1 的 Key: 分数 $[0,1,1]$, 权重与头 1 相同, 为 $[0.198,\ 0.401,\ 0.401]$, 但聚合的是组 1 的 Value:
+**头 2 (组 1).**  设 $q_3^{(2)}=[1,0]$. 用组 1 的 Key: 分数 $[0,1,1]$, 权重与头 1 相同, 为 $[0.198,\ 0.401,\ 0.401]$, 但聚合的是组 1 的 Value:
 
 $$
-o_3^{(2)} = 0.198\,[1,0]+0.401\,[0,1]+0.401\,[1,1]=[0.599,\ 0.802]
+o_3^{(2)} = 0.198\, [1, 0]+0.401\, [0, 1]+0.401\, [1, 1]=[0.599, \ 0.802]
 $$
 
 头 2 和头 1 的权重一样, 输出不同, 因为它们读的是不同组的 Value. 头 3 同理.
 
-**缓存.** 每个 token 存 2 组 $(k, v)$, 共 $2\times2\times2=8$ 个元素. MHA 要存 4 组, 16 个元素; MQA 只存 1 组, 4 个元素, 此时头 2, 3 也只能读 $k^{(0)}, v^{(0)}$.
+**缓存.**  每个 token 存 2 组 $(k, v)$, 共 $2\times2\times2=8$ 个元素. MHA 要存 4 组, 16 个元素; MQA 只存 1 组, 4 个元素, 此时头 2, 3 也只能读 $k^{(0)}, v^{(0)}$.
 
 ---
 
 ## 从 MHA 转换与从头训练
 
-### 从 MHA checkpoint 转换: mean pool 加 uptrain
+### 从 MHA checkpoint 转换, mean pool 加 uptrain
 
 GQA 论文的第一个贡献不是分组, 而是一个转换配方: 已经训练好的 MHA 模型, 不必从头训练一个 MQA/GQA 版本.
 
-**第一步, 转换.** 组 $g$ 的 K/V 投影取组内原有各头投影的平均:
+**第一步, 转换.**  组 $g$ 的 K/V 投影取组内原有各头投影的平均:
 
 $$
-W_K^{(g)} = \frac{G}{H}\sum_{h:\,g(h)=g} W_K^{(h)},\qquad
-W_V^{(g)} = \frac{G}{H}\sum_{h:\,g(h)=g} W_V^{(h)} \tag{12}
+W_K^{(g)} = \frac{G}{H}\sum_{h: \, g(h)=g} W_K^{(h)}, \qquad
+W_V^{(g)} = \frac{G}{H}\sum_{h: \, g(h)=g} W_V^{(h)} \tag{12}
 $$
 
 $G=1$ 时就是对全部 $H$ 个头取平均, 得到 MQA. $W_Q^{(h)}$ 和 $W_O$ 原样保留.
 
-**第二步, uptrain.** 用原来的预训练配方和数据, 再训练原预训练步数的 $\alpha$ 倍. 主实验取 $\alpha=0.05$, 在 T5-XXL 上约 600 TPUv3 chip-days. 论文的出发点是: 为了推理快而单独从头训练一个模型往往不现实, 而已有的大量公开 checkpoint (T5, LLaMA) 都是 MHA. 用 5% 的预训练算力换一个推理更快的版本, 原来的 MHA checkpoint 也还在, 两者可以按场景分别部署.
+**第二步, uptrain.**  用原来的预训练配方和数据, 再训练原预训练步数的 $\alpha$ 倍. 主实验取 $\alpha=0.05$, 在 T5-XXL 上约 600 TPUv3 chip-days. 论文的出发点是: 为了推理快而单独从头训练一个模型往往不现实, 而已有的大量公开 checkpoint (T5, LLaMA) 都是 MHA. 用 5% 的预训练算力换一个推理更快的版本, 原来的 MHA checkpoint 也还在, 两者可以按场景分别部署.
 
 几个消融结果:
 
-- **初始化方式 (Figure 4, T5-Large 转 MQA, $\alpha=0.05$).** 平均池化最好, 取第一个头次之, 随机初始化最差. 论文的解释是排序与从预训练模型保留下来的信息量一致.
-- **uptrain 比例 (Figure 5, T5-XXL).** GQA 转换后不训练就有不错的效果, MQA 必须 uptrain 才能用. 两者在 5% 时都有明显收益, 到 10% 收益递减.
-- **组数 (Figure 6, T5-XXL, 输入 2048, 输出 512).** 从 1 组 (MQA) 加到 8 组, 每样本耗时只增加一点; 再往上加, 耗时随组数明显增长, 逐渐接近 MHA. 论文选了 8 组.
+- **初始化方式 (Figure 4, T5-Large 转 MQA, $\alpha=0.05$).**  平均池化最好, 取第一个头次之, 随机初始化最差. 论文的解释是排序与从预训练模型保留下来的信息量一致.
+- **uptrain 比例 (Figure 5, T5-XXL).**  GQA 转换后不训练就有不错的效果, MQA 必须 uptrain 才能用. 两者在 5% 时都有明显收益, 到 10% 收益递减.
+- **组数 (Figure 6, T5-XXL, 输入 2048, 输出 512).**  从 1 组 (MQA) 加到 8 组, 每样本耗时只增加一点; 再往上加, 耗时随组数明显增长, 逐渐接近 MHA. 论文选了 8 组.
 
 式 (12) 只在组内平均, 所以组的划分必须和 MHA checkpoint 里的头序一致. 用式 (8) 的连续分块, 就是假设相邻编号的头放在一组; 这只是约定, 论文没有讨论按头的相似度重新分组.
 
@@ -290,7 +290,7 @@ $G=1$ 时就是对全部 $H$ 个头取平均, 得到 MQA. $W_Q^{(h)}$ 和 $W_O$ 
 Table 1, T5.1.1 架构, uptrain 比例 5%. 平均分是 CNN/Daily Mail, arXiv, PubMed, MediaSum, MultiNews 五个摘要任务 (ROUGE-1), WMT 英德翻译 (BLEU), TriviaQA (F1) 七项的平均; $T_{infer}$ 是在 TPUv4 上每样本每芯片的时间:
 
 | 模型 | $T_{infer}$ (s) | 平均 | CNN | arXiv | PubMed | MediaSum | MultiNews | WMT | TriviaQA |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+|---|: ---: |: ---: |: ---: |: ---: |: ---: |: ---: |: ---: |: ---: |: ---: |
 | MHA-Large | 0.37 | 46.0 | 42.9 | 44.6 | 46.2 | 35.5 | 46.6 | 27.7 | 78.2 |
 | MHA-XXL | 1.51 | 47.2 | 43.8 | 45.6 | 47.5 | 36.4 | 46.9 | 28.4 | 81.9 |
 | MQA-XXL | 0.24 | 46.6 | 43.0 | 45.0 | 46.9 | 36.1 | 46.5 | 28.5 | 81.3 |
@@ -307,7 +307,7 @@ Table 1, T5.1.1 架构, uptrain 比例 5%. 平均分是 CNN/Daily Mail, arXiv, P
 [DeepSeek-V2](https://arxiv.org/abs/2405.04434) 附录 D.1 给了一组从头训练的对照: 三个 7B 稠密模型, 都训练 1.33T token, 除注意力外架构相同, 通过调整层数把参数量对齐到 7B 左右. 在四个较难的基准上 (Table 8):
 
 | 基准 | shot | MQA (7.1B) | GQA-8 (6.9B) | MHA (6.9B) |
-|---|:---:|:---:|:---:|:---:|
+|---|: ---: |: ---: |: ---: |: ---: |
 | BBH (EM) | 3 | 33.2 | 35.6 | 37.0 |
 | MMLU (Acc.) | 5 | 37.9 | 41.2 | 45.2 |
 | C-Eval (Acc.) | 5 | 30.0 | 37.7 | 42.9 |
@@ -326,14 +326,14 @@ Llama 2 论文附录 A.2.1 是另一组从头训练的对照, 结论偏向 GQA. 
 全模型 $N$ 层, batch $B$, 序列长 $T$, 每元素 $s$ 字节, 三种机制的缓存统一写成
 
 $$
-\text{KV Cache 字节数} = 2 \times N \times B \times T \times G \times d_h \times s,\qquad
+\text{KV Cache 字节数} = 2 \times N \times B \times T \times G \times d_h \times s, \qquad
 G=\begin{cases} H & \text{MHA}\\ G & \text{GQA} \\ 1 & \text{MQA}\end{cases} \tag{13}
 $$
 
 两组配置的数值 ($B=1$, $T=4096$, FP16):
 
 | 配置 | MHA | GQA | MQA |
-|---|:---:|:---:|:---:|
+|---|: ---: |: ---: |: ---: |
 | $N=32$, $H=32$, $d_h=128$, GQA 取 $G=8$ | 2 GiB | 512 MiB | 64 MiB |
 | $N=80$, $H=64$, $d_h=128$, GQA 取 $G=8$ | 10 GiB | 1.25 GiB | 160 MiB |
 
@@ -343,7 +343,7 @@ $$
 
 ---
 
-### 实现: 不要把 K/V 复制 $H/G$ 份
+### 实现, 不要把 K/V 复制 $H/G$ 份
 
 最直接的实现是把 $G$ 组 K/V 沿头维度重复 $H/G$ 次, 变成 $H$ 份, 然后调用 MHA 的 kernel. 这在数学上正确, 但如果重复后的张量真的被写出来, Decode 每步读的数据量又回到了 MHA 的水平, GQA 在带宽上的收益就没了. 正确的做法是让 kernel 按组读: 每组 K/V 读一次, 在片上给 $H/G$ 个 Query 头用. 用 PyTorch 表达时, 可以把 Query 的头维度拆成 `[G, H/G]`, 让 K/V 的 `[G, 1]` 靠广播参与矩阵乘:
 
@@ -390,7 +390,7 @@ def gqa_decode_step(x, Wq, Wk, Wv, Wo, k_cache, v_cache, H, G):
 
 转换带 RoPE 的模型时, 式 (12) 对 $W_K$ 取平均不会和位置编码冲突. RoPE 在投影之后施加, 同一位置上所有头用同一个旋转矩阵 $R_j$, 旋转是线性的, 先对各头的 Key 取平均再旋转, 与先旋转再取平均结果相同. 所以只需平均投影矩阵, 不必改动 RoPE 的实现.
 
-MQA 和 GQA 在同一条轴上: 份数从 $H$ 往 1 减, 缓存和带宽线性下降, 质量随之下降, 下降多少取决于模型规模, 训练方式和任务. 这条轴上不管选哪个 $G$, 每份 K/V 都是完整的 $d_h$ 维向量. [03 MLA](../03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md) 保留 $H$ 个头各自的 Key 和 Value, 改为只缓存一个低维潜变量, 在 DeepSeek-V2 的配置下缓存量相当于 2.25 组的 GQA. GQA/MQA 的 PyTorch 和 CUDA 源码对照见 [2.3 的 05 Attention 实现路径对比](../../../2.3-注意力的高效实现/05-Attention实现路径对比/05-Attention实现路径对比.md).
+MQA 和 GQA 在同一条轴上: 份数从 $H$ 往 1 减, 缓存和带宽线性下降, 质量随之下降, 下降多少取决于模型规模, 训练方式和任务. 这条轴上不管选哪个 $G$, 每份 K/V 都是完整的 $d_h$ 维向量. [03 MLA](../03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md) 保留 $H$ 个头各自的 Key 和 Value, 改为只缓存一个低维潜变量, 在 DeepSeek-V2 的配置下缓存量相当于 2.25 组的 GQA. GQA/MQA 的 PyTorch 和 CUDA 源码对照见 [2.3 的 05 Attention 实现路径对比](../../../2.3-注意力的高效实现/2.3.5-Attention实现路径对比/2.3.5-Attention实现路径对比.md).
 
 ---
 

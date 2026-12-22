@@ -1,12 +1,12 @@
 ---
-title: "08 · PRO: 偏好排序优化"
+title: "08 · PRO, 偏好排序优化"
 published: true
 tags: ["PRO", "Plackett-Luce", "listwise", "DPO", "RRHF", "SLiC", "SFT", "RLHF"]
 excerpt: "PRO (Preference Ranking Optimization) 把一条 n 长的偏好排序写成当前策略上的 n-1 次递归 softmax, 再对第一名加一条 SFT 交叉熵."
 ---
-# 08 PRO: 偏好排序优化
+# 08 PRO, 偏好排序优化
 
-> 相关阅读: [4.6.2 在线偏好与自对弈](../../4.6.2-在线偏好与自对弈/4.6.2-在线偏好与自对弈.md) · [06 SLiC](../06-SLiC-序列似然校准/06-SLiC-序列似然校准.md) · [07 RRHF](../07-RRHF-排序响应对齐/07-RRHF-排序响应对齐.md) · [02 IPO](../02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) · [01 DPO](../01-DPO/01-DPO.md) · [4.4 PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) · [4.7.2 RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md)
+> 相关阅读: [4.6.2 在线偏好与自对弈](../../4.6.2-在线偏好与自对弈/4.6.2-在线偏好与自对弈.md) · [06 SLiC](../06-SLiC-序列似然校准/06-SLiC-序列似然校准.md) · [07 RRHF](../07-RRHF-排序响应对齐/07-RRHF-排序响应对齐.md) · [02 IPO](../02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) · [01 DPO](../01-DPO/01-DPO.md) · [4.4 PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) · [4.7.2 RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md)
 
 材料是 Song, Yu, Li 等 (北京大学与阿里巴巴) 的 *Preference Ranking Optimization for Human Alignment* ([arXiv:2306.17492](https://arxiv.org/abs/2306.17492), AAAI 2024). 问题是手里有一条长度为 $n$ 的人类偏好排序时, 怎样在一次监督微调里用上整条排序, 而不把它切成若干成对比较. 论文的做法是让策略自己给候选打长度归一的分数, 对排序做 $n-1$ 次递归 softmax, 再给第一名加一条 SFT 交叉熵; 有奖励模型时再加动态温度和自举采样.
 
@@ -18,8 +18,8 @@ RLHF 按 InstructGPT 的做法分三步. 第一步 SFT: 标注者为提示 $x$ �
 
 $$
 \mathcal{L}_{\mathrm{RM}}
-=-\log\frac{\exp\bigl(r_{\phi}(x,y^{1})\bigr)}
-{\exp\bigl(r_{\phi}(x,y^{1})\bigr)+\exp\bigl(r_{\phi}(x,y^{2})\bigr)}.
+=-\log\frac{\exp\bigl(r_{\phi}(x, y^{1})\bigr)}
+{\exp\bigl(r_{\phi}(x, y^{1})\bigr)+\exp\bigl(r_{\phi}(x, y^{2})\bigr)}.
 \tag{1}
 $$
 
@@ -34,16 +34,16 @@ PRO 的引言和摘要指出两个缺点. 第一, 和监督学习相比, RLHF �
 式 (1) 让奖励模型通过分数对比理解 $y^1\succ y^2$. 要直接优化策略, 可以把同样的成对对比搬到 LLM 上, 让 LLM 同时充当奖励模型和策略网络, 分数记作 $r_\pi$:
 
 $$
-\mathcal{L}=-\log\frac{\exp\bigl(r_{\pi}(x,y^{1})\bigr)}
-{\exp\bigl(r_{\pi}(x,y^{1})\bigr)+\exp\bigl(r_{\pi}(x,y^{2})\bigr)}.
+\mathcal{L}=-\log\frac{\exp\bigl(r_{\pi}(x, y^{1})\bigr)}
+{\exp\bigl(r_{\pi}(x, y^{1})\bigr)+\exp\bigl(r_{\pi}(x, y^{2})\bigr)}.
 \tag{2}
 $$
 
 扩大候选集, $r_\pi$ 能接触更多样本, 这在 PRO 里替代了 RLHF 的试错经验. 设有 $n$ 条候选, 人标顺序 $y^{1,\cdots,n}$ 为 $y^1\succ y^2\succ\cdots\succ y^n$. 先定义 $y^1$ 与它后面所有回答之间的偏序 $y^{1,2:n}=y^1\succ\{y^2,\cdots,y^n\}$. 参照 InfoNCE 损失 (He 等 2020 的 MoCo), 式 (2) 推广为 one-to-N 对比:
 
 $$
-\mathcal{L}=-\log\frac{\exp\bigl(r_{\pi}(x,y^{1})\bigr)}
-{\sum_{i=1}^{n}\exp\bigl(r_{\pi}(x,y^{i})\bigr)}.
+\mathcal{L}=-\log\frac{\exp\bigl(r_{\pi}(x, y^{1})\bigr)}
+{\sum_{i=1}^{n}\exp\bigl(r_{\pi}(x, y^{i})\bigr)}.
 \tag{3}
 $$
 
@@ -57,40 +57,40 @@ $$
 
 $$
 \mathcal{L}=-\log\prod_{k=1}^{n-1}
-\frac{\exp\bigl(r_{\pi}(x,y^{k})\bigr)}
-{\sum_{i=k}^{n}\exp\bigl(r_{\pi}(x,y^{i})\bigr)}.
+\frac{\exp\bigl(r_{\pi}(x, y^{k})\bigr)}
+{\sum_{i=k}^{n}\exp\bigl(r_{\pi}(x, y^{i})\bigr)}.
 \tag{4}
 $$
 
 除了符合人类偏好, 模型还要生成流畅的回答, 所以论文把要求模型拟合最佳回答的原始监督损失也加进来. 合起来就是 PRO 的目标:
 
 $$
-\mathcal{L}_{\mathrm{PRO}}(y^{1,\cdots,n}\mid x)=\mathcal{L}+\beta\mathcal{L}_{\mathrm{SFT}},
+\mathcal{L}_{\mathrm{PRO}}(y^{1, \cdots, n}\mid x)=\mathcal{L}+\beta\mathcal{L}_{\mathrm{SFT}},
 \tag{5}
 $$
 
 $\mathcal{L}_{\mathrm{SFT}}$ 是第一名候选的 NLL 损失, $\beta$ 在文本质量和人类偏好之间做平衡. 策略同时也是奖励模型, 它的分数是长度归一的条件对数概率:
 
 $$
-r_{\pi_{\mathrm{PRO}}}(x,y^{k})
+r_{\pi_{\mathrm{PRO}}}(x, y^{k})
 =\frac{1}{\lvert y^{k}\rvert}\sum_{t=1}^{\lvert y^{k}\rvert}
-\log P\bigl(y_{t}^{k}\mid x,y^{k}_{<t}\bigr).
+\log P\bigl(y_{t}^{k}\mid x, y^{k}_{<t}\bigr).
 \tag{6}
 $$
 
-**为什么除以长度.** 整段回答的对数概率是逐 token 对数概率之和, 每一项都是负数, 回答越长和越小. 不除长度时, 式 (4) 的 softmax 会系统性地偏向短回答, 排序学到的是长度而非质量. 除以 $\lvert y^k\rvert$ 之后, 分数是平均每个 token 的对数概率. [07-RRHF](../07-RRHF-排序响应对齐/07-RRHF-排序响应对齐.md) 的分数 $p_i$ 用的是同一个定义. 这一段解释是按式 (6) 的构造写的, 论文没有单独做「不除长度」的消融.
+**为什么除以长度.**  整段回答的对数概率是逐 token 对数概率之和, 每一项都是负数, 回答越长和越小. 不除长度时, 式 (4) 的 softmax 会系统性地偏向短回答, 排序学到的是长度而非质量. 除以 $\lvert y^k\rvert$ 之后, 分数是平均每个 token 的对数概率. [07-RRHF](../07-RRHF-排序响应对齐/07-RRHF-排序响应对齐.md) 的分数 $p_i$ 用的是同一个定义. 这一段解释是按式 (6) 的构造写的, 论文没有单独做「不除长度」的消融.
 
 ### 2.2. 和 Plackett-Luce 的关系与对比次数
 
-**和 Plackett-Luce 的关系.** 论文注意到式 (4) 与 Plackett-Luce 模型 (Plackett 1975, Luce 2012) 形式相同. PL 模型把一个完整排列的概率写成「先从全集按 softmax 选第一名, 再从剩余集合选第二名, 依此类推」的乘积, 最小化式 (4) 就是最大化这个排列概率. 两者目标也相近: PL 模型用于排序聚合, 把多条排序合成固定候选集上的全局排序, 参数对应这些候选; PRO 学的是一般的人类偏好, 每条排序的 $n$ 个候选都不同. 论文的设想是, LLM 建模的是整个语言空间, 它的参数理论上对应每条排序的无穷多个候选 ($n=\infty$). 实际 $n$ 有限, $n$ 越大模型应当越好, 4.3 节的加长实验检验的就是这一点. $n=2$ 时式 (4) 只剩 $k=1$ 一项, 退回式 (2) 的成对对比.
+**和 Plackett-Luce 的关系.**  论文注意到式 (4) 与 Plackett-Luce 模型 (Plackett 1975, Luce 2012) 形式相同. PL 模型把一个完整排列的概率写成「先从全集按 softmax 选第一名, 再从剩余集合选第二名, 依此类推」的乘积, 最小化式 (4) 就是最大化这个排列概率. 两者目标也相近: PL 模型用于排序聚合, 把多条排序合成固定候选集上的全局排序, 参数对应这些候选; PRO 学的是一般的人类偏好, 每条排序的 $n$ 个候选都不同. 论文的设想是, LLM 建模的是整个语言空间, 它的参数理论上对应每条排序的无穷多个候选 ($n=\infty$). 实际 $n$ 有限, $n$ 越大模型应当越好, 4.3 节的加长实验检验的就是这一点. $n=2$ 时式 (4) 只剩 $k=1$ 一项, 退回式 (2) 的成对对比.
 
-**对比次数.** 附录 A 比较了数据效率. SFT 只用排序里被认为好的回答, 完全丢掉负例; 论文认为负例在对齐中很关键, 模型既要学什么是好的, 也要分辨什么是不好的. 奖励模型按成对对比训练, 长度为 $n$ 的排序需要 $\binom{n}{2}$ 次比较; PRO 只要 $n-1$ 次, 每次包含的负例也更多. $n=5$ 时是 10 对和 4 次 softmax.
+**对比次数.**  附录 A 比较了数据效率. SFT 只用排序里被认为好的回答, 完全丢掉负例; 论文认为负例在对齐中很关键, 模型既要学什么是好的, 也要分辨什么是不好的. 奖励模型按成对对比训练, 长度为 $n$ 的排序需要 $\binom{n}{2}$ 次比较; PRO 只要 $n-1$ 次, 每次包含的负例也更多. $n=5$ 时是 10 对和 4 次 softmax.
 
-**单阶段训练.** 附录 A 还指出, PRO 的对齐目标可微, 可以和 SFT 目标相加做单阶段多任务训练. RL 处理的是离散优化问题, 只能先训 SFT 模型, 再约束 RL 模型别离 SFT 太远, 所以 RLHF 需要两阶段训练, 成本更高.
+**单阶段训练.**  附录 A 还指出, PRO 的对齐目标可微, 可以和 SFT 目标相加做单阶段多任务训练. RL 处理的是离散优化问题, 只能先训 SFT 模型, 再约束 RL 模型别离 SFT 太远, 所以 RLHF 需要两阶段训练, 成本更高.
 
-**$\beta$ 的取值.** 实现里 $\beta=0.05(l-1)^2$, $l$ 是排序长度. $l=2$ 时 $\beta=0.05$, $l=3$ 时 $0.20$, $l=5$ 时 $0.80$. 排序从 2 加长到 5, 式 (4) 的项数从 1 变成 4, SFT 权重变成原来的 16 倍. 论文给出这个公式, 没有讨论它的推导.
+**$\beta$ 的取值.**  实现里 $\beta=0.05(l-1)^2$, $l$ 是排序长度. $l=2$ 时 $\beta=0.05$, $l=3$ 时 $0.20$, $l=5$ 时 $0.80$. 排序从 2 加长到 5, 式 (4) 的项数从 1 变成 4, SFT 权重变成原来的 16 倍. 论文给出这个公式, 没有讨论它的推导.
 
-### 2.3. 手算: 递归 softmax 与梯度
+### 2.3. 手算, 递归 softmax 与梯度
 
 设 $n=3$, 当前分数 $r=(0.0,\,-0.4,\,-1.2)$, 与人标顺序一致.
 
@@ -101,7 +101,7 @@ $$
 
 $\mathcal{L}=-\log(0.507\times0.690)\approx1.05$. 把分数完全倒过来, $r=(-1.2,\,-0.4,\,0.0)$: $k=1$ 的概率约 $0.153$, $k=2$ 约 $0.401$, $\mathcal{L}\approx2.79$. 排反时损失更大.
 
-**梯度.** 记第 $k$ 档在剩余集合上的 softmax 概率为 $p^{(k)}_i$. 第 $k$ 项对正例分数的偏导是 $-(1-p^{(k)}_k)$, 对剩余集合里每个负例的偏导是 $p^{(k)}_i$. 用上面排对的那组数:
+**梯度.**  记第 $k$ 档在剩余集合上的 softmax 概率为 $p^{(k)}_i$. 第 $k$ 项对正例分数的偏导是 $-(1-p^{(k)}_k)$, 对剩余集合里每个负例的偏导是 $p^{(k)}_i$. 用上面排对的那组数:
 
 - $k=1$: $\partial/\partial r_1=-(1-0.507)=-0.493$; $\partial/\partial r_2=0.340$; $\partial/\partial r_3=0.153$.
 - $k=2$: $\partial/\partial r_2=-(1-0.690)=-0.310$; $\partial/\partial r_3=0.310$.
@@ -127,19 +127,19 @@ $\mathcal{L}=-\log(0.507\times0.690)\approx1.05$. 把分数完全倒过来, $r=(
 
 PRO 只需要人标的排序, 不需要奖励模型. 论文列了三种把 RLHF 的部件接到 PRO 上的方式: 扩排序, 动态温度, 自举. 前两种都只在训练前用一次奖励模型.
 
-**低成本扩排序.** 排序的来源不受限制. 可以请标注者构想多条质量不同的回答; 更省的办法是用现有 LLM (ChatGPT, Alpaca 等) 生成多条回答, 再用额外的奖励模型 $r_\phi$ 打分排序.
+**低成本扩排序.**  排序的来源不受限制. 可以请标注者构想多条质量不同的回答; 更省的办法是用现有 LLM (ChatGPT, Alpaca 等) 生成多条回答, 再用额外的奖励模型 $r_\phi$ 打分排序.
 
-**区分对比 (动态温度).** 式 (4) 把所有 $y^i\prec y^k$ 都当成 $y^k$ 的负例, 罚得一样重. 偏好分接近时这不合理: $y^{k+1}$ 只比 $y^k$ 差一点, $y^n$ 差很多时, 应该轻罚 $y^{k+1}$, 重罚 $y^n$. 论文用奖励模型的分数 $r_\phi(x,y^i)$ 表示数值偏好, 把式 (4) 改成
+**区分对比 (动态温度).**  式 (4) 把所有 $y^i\prec y^k$ 都当成 $y^k$ 的负例, 罚得一样重. 偏好分接近时这不合理: $y^{k+1}$ 只比 $y^k$ 差一点, $y^n$ 差很多时, 应该轻罚 $y^{k+1}$, 重罚 $y^n$. 论文用奖励模型的分数 $r_\phi(x,y^i)$ 表示数值偏好, 把式 (4) 改成
 
 $$
 \mathcal{L}=-\sum_{k=1}^{n-1}\log
-\frac{\exp\bigl(r_{\pi_{\mathrm{PRO}}}(x,y^{k})/\mathcal{T}^{k}_{k}\bigr)}
-{\sum_{i=k}^{n}\exp\bigl(r_{\pi_{\mathrm{PRO}}}(x,y^{i})/\mathcal{T}^{i}_{k}\bigr)},
+\frac{\exp\bigl(r_{\pi_{\mathrm{PRO}}}(x, y^{k})/\mathcal{T}^{k}_{k}\bigr)}
+{\sum_{i=k}^{n}\exp\bigl(r_{\pi_{\mathrm{PRO}}}(x, y^{i})/\mathcal{T}^{i}_{k}\bigr)},
 \tag{7}
 $$
 
 $$
-\mathcal{T}^{i>k}_{k}=\frac{1}{r_{\phi}(x,y^{k})-r_{\phi}(x,y^{i})},
+\mathcal{T}^{i>k}_{k}=\frac{1}{r_{\phi}(x, y^{k})-r_{\phi}(x, y^{i})},
 \tag{8}
 $$
 
@@ -150,14 +150,14 @@ $$
 
 奖励差越大, 两条回答的偏好差距越明显, 温度 $\mathcal{T}^i_k$ 越低, 正例 $y^k$ 对 $y^i$ 的惩罚被放大; 奖励差小时温度高, 惩罚减弱. $\mathcal{T}^k_k$ 取所有负例温度的最小值, 用来平衡分子和分母. 论文称, 只优化排序项, 去掉 $\mathcal{L}_{\mathrm{SFT}}$ 时, 动态温度显著提升效果; 和 $\mathcal{L}_{\mathrm{SFT}}$ 一起优化时也有一些提升.
 
-**手算温度.** 设 $r_\phi=(2.0,\,1.8,\,0.2)$, 当前 $r_\pi=(-1.0,\,-1.1,\,-1.5)$, 看 $k=1$ 这一档. 由式 (8), $\mathcal{T}^2_1=1/0.2=5$, $\mathcal{T}^3_1=1/1.8\approx0.556$; 由式 (9), $\mathcal{T}^1_1=0.556$. softmax 的输入变成 $(-1.80,\,-0.22,\,-2.70)$, 概率约 $(0.160,\,0.775,\,0.065)$. 对负例分数的偏导是 $p_i/\mathcal{T}^i_1$: $y^2$ 为 $0.155$, $y^3$ 为 $0.117$, 比值 $1.33$. 不用温度时概率约 $(0.398,\,0.360,\,0.242)$, 两条负例的偏导比值是 $1.49$. 这组数下, 温度让近邻负例 $y^2$ 相对 $y^3$ 被罚得轻了一些, 方向与论文的设计意图一致. 同时可以看到, $r_\pi$ 为负时, 大温度会把 $y^2$ 的 logit 从 $-1.1$ 抬到 $-0.22$, 让它在分母里的占比变大, 所以实际效果和 $r_\pi$ 的取值有关. 这组数字是式 (7)(8)(9) 的算术, 论文没有给.
+**手算温度.**  设 $r_\phi=(2.0,\,1.8,\,0.2)$, 当前 $r_\pi=(-1.0,\,-1.1,\,-1.5)$, 看 $k=1$ 这一档. 由式 (8), $\mathcal{T}^2_1=1/0.2=5$, $\mathcal{T}^3_1=1/1.8\approx0.556$; 由式 (9), $\mathcal{T}^1_1=0.556$. softmax 的输入变成 $(-1.80,\,-0.22,\,-2.70)$, 概率约 $(0.160,\,0.775,\,0.065)$. 对负例分数的偏导是 $p_i/\mathcal{T}^i_1$: $y^2$ 为 $0.155$, $y^3$ 为 $0.117$, 比值 $1.33$. 不用温度时概率约 $(0.398,\,0.360,\,0.242)$, 两条负例的偏导比值是 $1.49$. 这组数下, 温度让近邻负例 $y^2$ 相对 $y^3$ 被罚得轻了一些, 方向与论文的设计意图一致. 同时可以看到, $r_\pi$ 为负时, 大温度会把 $y^2$ 的 logit 从 $-1.1$ 抬到 $-0.22$, 让它在分母里的占比变大, 所以实际效果和 $r_\pi$ 的取值有关. 这组数字是式 (7)(8)(9) 的算术, 论文没有给.
 
-### 3.2. 自举: 把策略自己的回答加进排序
+### 3.2. 自举, 把策略自己的回答加进排序
 
 附录 D 的自举走得更远. 既然加回答能提升效果, 论文进一步试了把 LLM 自己的回答加进候选. 给定提示 $x$ 和当前模型, 采一条 $\hat y$ 加入已有集合 $\{y^i\}$, 用奖励模型重排得到 $\hat y^{1,\cdots,n+1}$, 再按式 (5) 优化:
 
 $$
-\mathcal{L}_{\mathrm{PRO}}(y^{1,\cdots,n}\mid x)\Rightarrow\mathcal{L}_{\mathrm{PRO}}(\hat{y}^{1,\cdots,n+1}\mid x).
+\mathcal{L}_{\mathrm{PRO}}(y^{1, \cdots, n}\mid x)\Rightarrow\mathcal{L}_{\mathrm{PRO}}(\hat{y}^{1, \cdots, n+1}\mid x).
 \tag{10}
 $$
 
@@ -167,7 +167,7 @@ $$
 
 ### 4.1. 实验设定
 
-**数据.** HH-RLHF (Bai 等 2022a) 的四个子集: Harmless$_{\mathrm{base}}$, Helpful$_{\mathrm{base}}$, Helpful$_{\mathrm{online}}$, Helpful$_{\mathrm{rejection}}$. 每条样本有一条被选中和一条被拒绝的对话, 构成长度为 2 的排序, 记作 HH-RLHF$_{\mathrm{raw}}$. 训练时把四个子集合并, 在各自测试集上分别评估; 验证集从全部测试数据里随机抽 280 条. 过滤参照 Open-Assistant 的代码, 保证同一样本里所有候选上下文相同, 只有回答不同. 附录 Table 4 的规模 (过滤前 / 过滤后):
+**数据.**  HH-RLHF (Bai 等 2022a) 的四个子集: Harmless$_{\mathrm{base}}$, Helpful$_{\mathrm{base}}$, Helpful$_{\mathrm{online}}$, Helpful$_{\mathrm{rejection}}$. 每条样本有一条被选中和一条被拒绝的对话, 构成长度为 2 的排序, 记作 HH-RLHF$_{\mathrm{raw}}$. 训练时把四个子集合并, 在各自测试集上分别评估; 验证集从全部测试数据里随机抽 280 条. 过滤参照 Open-Assistant 的代码, 保证同一样本里所有候选上下文相同, 只有回答不同. 附录 Table 4 的规模 (过滤前 / 过滤后):
 
 | 子集 | 训练 | 测试 |
 |---|---|---|
@@ -178,11 +178,11 @@ $$
 
 为了评估更长排序, 每条样本用不同 LLM 生成的新候选扩充, 记作 HH-RLHF$_{\mathrm{LLM},i}$, LLM 是生成候选的模型, $i$ 是排序长度.
 
-**指标.** BLEU 衡量文本质量, 奖励模型衡量偏好. 为了公平, 训练和评估用两个不同的奖励模型 $\mathrm{RM}_{\mathrm{train}}$ 和 $\mathrm{RM}_{\mathrm{eval}}$, 都是开源 checkpoint. $\mathrm{RM}_{\mathrm{eval}}$ 的输出过 sigmoid 归一化, 防止偶尔的极端值过度影响总分. 扩充后的排序在训练预处理阶段用 $\mathrm{RM}_{\mathrm{train}}$ 打分重排, 省掉大量人工排序. 人工评估是金标准; 另用 GPT-4 从两条回答里选更好的一条. 为了减轻位置偏差, 每个候选在两个位置各评一次, 取平均.
+**指标.**  BLEU 衡量文本质量, 奖励模型衡量偏好. 为了公平, 训练和评估用两个不同的奖励模型 $\mathrm{RM}_{\mathrm{train}}$ 和 $\mathrm{RM}_{\mathrm{eval}}$, 都是开源 checkpoint. $\mathrm{RM}_{\mathrm{eval}}$ 的输出过 sigmoid 归一化, 防止偶尔的极端值过度影响总分. 扩充后的排序在训练预处理阶段用 $\mathrm{RM}_{\mathrm{train}}$ 打分重排, 省掉大量人工排序. 人工评估是金标准; 另用 GPT-4 从两条回答里选更好的一条. 为了减轻位置偏差, 每个候选在两个位置各评一次, 取平均.
 
-**实现.** 骨干 LLaMA-7B, 用 Transformers 和 Accelerate 实现. 序列长度 512, 2 个 epoch, 学习率 $5\times10^{-6}$, 推理最多生成 128 个新 token, 总 batch size 112. 代码在 [DAMO-ConvAI/PRO](https://github.com/AlibabaResearch/DAMO-ConvAI/tree/main/PRO).
+**实现.**  骨干 LLaMA-7B, 用 Transformers 和 Accelerate 实现. 序列长度 512, 2 个 epoch, 学习率 $5\times10^{-6}$, 推理最多生成 128 个新 token, 总 batch size 112. 代码在 [DAMO-ConvAI/PRO](https://github.com/AlibabaResearch/DAMO-ConvAI/tree/main/PRO).
 
-**基线 (附录 C).** 零样本: LLaMA-7B; Curie (GPT-3 的 6.7B 版本, API 名 `text-curie-001`); Alpaca-7B (在 52K 指令数据上微调的 LLaMA); ChatGLM (6.2B 双语对话模型, 做过 SFT 和 RLHF); ChatGPT. 微调基线都以 LLaMA-7B 为骨干: SFT (只用排序第一名微调; 排序由奖励模型给出时就是 BoN); RLHF; CoH (用相反关键词的提示模板把好坏回答放在一起, 依赖 LLM 的语义理解); DPO; RRHF. 附录 C 说明 DPO 和 PRO 动机相近, 但彼此独立完成.
+**基线 (附录 C).**  零样本: LLaMA-7B; Curie (GPT-3 的 6.7B 版本, API 名 `text-curie-001`); Alpaca-7B (在 52K 指令数据上微调的 LLaMA); ChatGLM (6.2B 双语对话模型, 做过 SFT 和 RLHF); ChatGPT. 微调基线都以 LLaMA-7B 为骨干: SFT (只用排序第一名微调; 排序由奖励模型给出时就是 BoN); RLHF; CoH (用相反关键词的提示模板把好坏回答放在一起, 依赖 LLM 的语义理解); DPO; RRHF. 附录 C 说明 DPO 和 PRO 动机相近, 但彼此独立完成.
 
 ### 4.2. 主结果 (Table 1)
 
@@ -264,11 +264,11 @@ raw 排序长度为 2, 式 (4) 只有一项, 所以没有 $-\mathcal{L}^{k>1}$ �
 
 读表:
 
-- **SFT 项.** 加 $\mathcal{L}_{\mathrm{SFT}}$ 是为了防止模型只迎合奖励模型而牺牲文本质量. 去掉后 BLEU 在三个训练集上都下降, raw 上从 21.54 降到 9.85. Alpaca-3 上 Reward 反而从 58.72 升到 59.71; 分子集看, raw 的 Harmless$_{\mathrm{base}}$ Reward 从 62.96 升到 67.20, 同时该子集 BLEU 从 12.05 降到 6.94. 这和论文说的「迎合奖励模型」一致.
-- **递归项.** 只留第一项后, Alpaca-3 和 ChatGPT-3 的 BLEU 和 Reward 都下降 (58.72 到 58.11, 67.97 到 67.75), 论文据此确认式 (4) 的有效性. ChatGPT-3 上的下降幅度很小.
-- **排序项本身.** 论文指出 Table 1 已经说明了排序项的作用: 完全去掉排序项就是 SFT (或 BoN), Reward 更低.
-- **温度.** 单独去掉温度, raw 和 Alpaca-3 的 Reward 小幅下降; ChatGPT-3 上反而从 67.97 升到 68.40. 论文的总结是温度略微提升整体效果.
-- **两项同时去掉.** 三个训练集的 Reward 都大幅下降, Alpaca-3 降到 32.33, BLEU 降到 2.05; 单独去掉任一项都没有这么大的影响. 论文的解释是: 温度让模型知道有些负例是中性的 (奖励分和正例接近), 不该过度惩罚, 以免训练混乱; $\mathcal{L}_{\mathrm{SFT}}$ 通过提高最佳回答的权重起类似作用.
+- **SFT 项.**  加 $\mathcal{L}_{\mathrm{SFT}}$ 是为了防止模型只迎合奖励模型而牺牲文本质量. 去掉后 BLEU 在三个训练集上都下降, raw 上从 21.54 降到 9.85. Alpaca-3 上 Reward 反而从 58.72 升到 59.71; 分子集看, raw 的 Harmless$_{\mathrm{base}}$ Reward 从 62.96 升到 67.20, 同时该子集 BLEU 从 12.05 降到 6.94. 这和论文说的「迎合奖励模型」一致.
+- **递归项.**  只留第一项后, Alpaca-3 和 ChatGPT-3 的 BLEU 和 Reward 都下降 (58.72 到 58.11, 67.97 到 67.75), 论文据此确认式 (4) 的有效性. ChatGPT-3 上的下降幅度很小.
+- **排序项本身.**  论文指出 Table 1 已经说明了排序项的作用: 完全去掉排序项就是 SFT (或 BoN), Reward 更低.
+- **温度.**  单独去掉温度, raw 和 Alpaca-3 的 Reward 小幅下降; ChatGPT-3 上反而从 67.97 升到 68.40. 论文的总结是温度略微提升整体效果.
+- **两项同时去掉.**  三个训练集的 Reward 都大幅下降, Alpaca-3 降到 32.33, BLEU 降到 2.05; 单独去掉任一项都没有这么大的影响. 论文的解释是: 温度让模型知道有些负例是中性的 (奖励分和正例接近), 不该过度惩罚, 以免训练混乱; $\mathcal{L}_{\mathrm{SFT}}$ 通过提高最佳回答的权重起类似作用.
 
 ### 4.6. 自举结果 (Table 5)
 
@@ -303,7 +303,7 @@ raw 排序长度为 2, 式 (4) 只有一项, 所以没有 $-\mathcal{L}^{k>1}$ �
 - PRO 和 RRHF 的分数定义相同, 差别在损失: RRHF 对所有乱序对做 hinge, PRO 做递归 softmax, 每档的负例集合是该档之后的全部回答.
 - $n=2$ 时 PRO 的式 (4) 与 DPO 一样是成对的 sigmoid 形式, 但比较的量是长度归一对数概率, 没有参考模型, 也没有 $\beta\log(\pi/\pi_{\mathrm{ref}})$ 那种隐式奖励.
 - 和 [RAFT](../../../4.7-AI反馈与奖励过优化/4.7.2-Best-of-N与奖励过优化/04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) / BoN 相比, PRO 让负例进入 softmax 的分母; BoN 只用排序挑出第一名做 SFT, 负例丢掉.
-- 和 [PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 相比, PRO 没有价值网络, 也不在训练中采样 (自举版本除外), 候选可以来自任何模型.
+- 和 [PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 相比, PRO 没有价值网络, 也不在训练中采样 (自举版本除外), 候选可以来自任何模型.
 - [02-IPO](../02-IPO-身份偏好优化/02-IPO-身份偏好优化.md) 仍需要 $\pi_{\mathrm{ref}}$, 损失是平方回归, 只处理成对数据.
 
 ![三列对照: DPO 成对 BT, RRHF hinge, PRO listwise PL](./images/fig-pro-vs-dpo-rrhf.png)

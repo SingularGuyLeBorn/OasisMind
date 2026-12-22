@@ -1,10 +1,10 @@
 ---
-title: "05 · MoE 量化: 专家参数, 冷门专家校准与专家混合精度"
+title: "05 · MoE 量化, 专家参数, 冷门专家校准与专家混合精度"
 published: true
 tags: ["MoE", "量化", "QMoE", "MoEQuant", "EAQuant", "MiLo", "混合精度", "MXFP4"]
 excerpt: "MoE 的参数约 97% 在路由专家里, 校准数据却按路由分给各个专家, 冷门专家分到的 token 可能少于输入维度. 本篇讲 MoE 量化特有的三件事: 专家参数占比与带宽, 冷门专家的校准与专家间分布差异, 专家粒度的混合精度, 并给出 QMoE, MoEQuant, EAQuant, MiLo, MC-MoE, DynaMo, MxMoE 的做法与数字."
 ---
-# MoE 量化: 专家参数, 冷门专家校准与专家混合精度
+# MoE 量化, 专家参数, 冷门专家校准与专家混合精度
 
 稠密模型的训练后量化 (PTQ) 有一个默认前提: 一层权重对应一份校准激活, 校准集里的每个 token 都会经过每一层. MoE 打破了这个前提. 路由器把每个 token 只送进 Top-$k$ 个专家, 一个专家的校准激活只包含分给它的那部分 token, 冷门专家分到的样本可能连输入维度都不够. 同时, MoE 的参数几乎全在路由专家里, 压缩的收益和风险都集中在这些校准最不充分的矩阵上.
 
@@ -60,12 +60,12 @@ $\mathbf X\in\mathbb R^{d\times n}$ 是该层在校准数据上的输入, 每列
 
 式 (2) 还有一个与 MoE 不匹配的地方: 它对每个 token 一视同仁, 而专家输出要乘上门控权重 $c_i$ 才进入残差流, 门控权重小的 token 上的误差对模型输出影响也小. 处理办法分三类: 增加冷门专家的样本 (MoEQuant 的 EBSS, EAQuant 的校准均衡), 按门控权重给 token 加权 (MoEQuant 的 AGQ), 或者干脆不用校准数据 (MiLo).
 
-### 2.2 MoEQuant: 专家均衡采样与门控加权
+### 2.2 MoEQuant, 专家均衡采样与门控加权
 
 MoEQuant (arXiv:[2505.03804](https://arxiv.org/abs/2505.03804)) 把问题分成专家间不均和专家内不均. 对专家间不均, EBSS (Expert-Balanced Self-Sampling) 不用外部数据集, 而让模型自己采样生成校准序列, 目标是困惑度低 (贴近模型自身的分布) 且各专家使用频率的标准差 $\sigma$ 小:
 
 $$
-\mathcal D^{*}=\arg\min_{\mathcal D}\Bigl\{\mathrm{PPL}(\mathcal M,\mathcal D)\cdot\exp\Bigl(\frac{\sigma(\mathcal M,\mathcal D)}{\tau}\Bigr)\Bigr\} \tag{3}
+\mathcal D^{*}=\arg\min_{\mathcal D}\Bigl\{\mathrm{PPL}(\mathcal M, \mathcal D)\cdot\exp\Bigl(\frac{\sigma(\mathcal M, \mathcal D)}{\tau}\Bigr)\Bigr\} \tag{3}
 $$
 
 $\tau$ 控制均衡项的权重. 直接求解是组合爆炸的子集选择, 长度 $n$, 每步 $m$ 个候选时复杂度为 $O(m^n)$. EBSS 保留 $w$ 条分支做束搜索, 每步按「平均负对数概率加 $\sigma/\tau$」给分支打分, 复杂度降到 $O(wn)$; 专家分布只在分支层面计算, 不对词表里每个候选 token 都跑一遍路由. 论文消融中 $\tau=1.2$, $w=4$ 最好.
@@ -73,7 +73,7 @@ $\tau$ 控制均衡项的权重. 直接求解是组合爆炸的子集选择, 长
 对专家内不均, AGQ (Affinity-Guided Quantization) 把门控权重写进误差:
 
 $$
-\mathcal L(\hat{\mathbf W})=\sum_i c_i\,\bigl\|\mathbf W\mathbf x_i-\hat{\mathbf W}\mathbf x_i\bigr\|_2^2 \tag{4}
+\mathcal L(\hat{\mathbf W})=\sum_i c_i\, \bigl\|\mathbf W\mathbf x_i-\hat{\mathbf W}\mathbf x_i\bigr\|_2^2 \tag{4}
 $$
 
 依据是专家输出 $c_iE(\mathbf x_i)$ 中的标量 $c_i$ 可以近似移到专家内部的 gate, up, down 任一线性层上, 每个 token 对该层权重的影响随之按 $c_i$ 缩放. 对 GPTQ, Hessian 相应改为
@@ -88,12 +88,12 @@ $$
 
 两种方法的作用对象也决定了它们能叠加在哪些量化器上. AGQ 只改动式 (2) 里 token 的权重, 凡是以逐层重建误差为目标的方法都能用, 所以论文同时给出了 AWQ 和 GPTQ 两个版本; EBSS 只改动校准集, 和量化器无关. 代价落在校准阶段: EBSS 要让模型自回归生成校准序列, 束宽 $w$ 越大越接近式 (3) 的最优, 生成开销也按 $w$ 线性增加.
 
-### 2.3 EAQuant: 统一平滑, 路由对齐与校准均衡
+### 2.3 EAQuant, 统一平滑, 路由对齐与校准均衡
 
 EAQuant (arXiv:[2506.13329](https://arxiv.org/abs/2506.13329)) 面向权重和激活同时量化 (W4A4, W3A4, W3A3, W2A4), 处理三个问题. 第一个是激活平滑. SmoothQuant 一类方法按通道计算平滑向量, 把激活的范围转移到权重上, 再把 $\mathrm{diag}^{-1}(\mathbf s)$ 吸收进前面的 RMSNorm. MoE 的各专家共用同一个 RMSNorm 的输出, 若每个专家各算一个平滑向量, RMSNorm 只能吸收其中一个, 其余要在运行时做 $O(kd)$ 的动态缩放. EAQuant 把各专家的需求聚合, 再与路由器的需求合并:
 
 $$
-\bar s_j=\max\Bigl(\mathbb A_{i}\Bigl(\frac{\max|x^{i}_j|^{\alpha}}{\max|W^{i}_j|^{1-\alpha}}\Bigr),\;\frac{\max|x_j|^{\alpha}}{\max|W^{\mathrm{gate}}_j|^{1-\alpha}}\Bigr) \tag{6}
+\bar s_j=\max\Bigl(\mathbb A_{i}\Bigl(\frac{\max|x^{i}_j|^{\alpha}}{\max|W^{i}_j|^{1-\alpha}}\Bigr), \; \frac{\max|x_j|^{\alpha}}{\max|W^{\mathrm{gate}}_j|^{1-\alpha}}\Bigr) \tag{6}
 $$
 
 $\mathbb A$ 是对专家 $i$ 的聚合, 第二项保证路由器的输入也被平滑. 统一向量吸收进 RMSNorm 的缩放 ($\boldsymbol\gamma\oslash\bar{\mathbf s}$), 路由器和各专家的计算与原来等价, 推理时没有额外开销.
@@ -104,7 +104,7 @@ $\mathbb A$ 是对专家 $i$ 的聚合, 第二项保证路由器的输入也被�
 
 W4A4 下, EAQuant 在 OLMoE-7B, DeepSeek-MoE-16B, Mixtral-8x7B 上的平均精度比 DuQuant 分别高 1.37, 1.15, 1.15 个点 (例如 OLMoE 从 66.69 到 68.06, Mixtral 从 73.06 到 74.21); W3A4 下最多高 2.28 个点; W2A4 下差距最大, Mixtral 从 39.59 到 53.40, 高 13.81 个点, 而 DuQuant 在 OLMoE 上 W2A4 的困惑度达到 8279.52. 所以全部设置下的提升范围是 1.15 到 13.81 个点. OLMoE 的 W3A4 消融里三个组件单独使用分别提升 2.12 (平滑), 1.90 (路由对齐), 0.35 (校准均衡), 合用提升 2.28, 三者有重叠, 平滑和路由对齐贡献最大.
 
-### 2.4 MiLo: 不用校准数据
+### 2.4 MiLo, 不用校准数据
 
 MiLo (arXiv:[2504.02658](https://arxiv.org/abs/2504.02658)) 换了一条路: 量化本身不依赖校准数据, 也就避开了冷门专家样本少的问题. 它用 HQQ 把权重量化到 INT3: 固定缩放 $s$, 只优化零点 $z$, 误差用 $l_p$ ($p<1$) 范数衡量以降低离群值的影响, 用半二次分裂求解. 量化残差 $\mathbf W-\hat{\mathbf W}$ 再用一组低秩矩阵补偿, 低秩部分取残差的截断 SVD. 两步交替: 给定当前的低秩补偿, 量化扣除补偿后的权重; 给定量化结果, 重新对残差做截断 SVD; 最多迭代 20 次提前停止. 补偿矩阵本身也量化到 INT3.
 
@@ -122,18 +122,18 @@ MiLo 的另一半工作是 kernel. INT3 不是 2 的幂, 它把 32 个 INT3 打�
 - token 分两路: 一路直接进共享专家, 一路进路由器, 由 Top-$k$ 选出路由专家. 共享专家处理所有 token, 不经过路由选择, 所以图中路由器和共享专家之间没有连线. 两路输出在 $\Sigma$ 处相加.
 - 图里画的是逐专家选位宽这一类方法. 第 4 节的 QMoE 和 K3 属于另一类, 对全部路由专家用同一种格式.
 
-### 3.1 按模块分配: QuantMoE-Bench
+### 3.1 按模块分配, QuantMoE-Bench
 
 QuantMoE-Bench (Li et al., arXiv:[2406.08155](https://arxiv.org/abs/2406.08155)) 先问一个基础问题: 位宽在 MoE 的哪些模块上最值钱. 它在 Mixtral 和 DeepSeek-MoE-16B (64 个路由专家选 6 个, 外加 2 个共享专家) 上用 GPTQ 做实验, 每个模块只在 2 bit 和 4 bit 之间选. 结论有三条: 注意力层比 FFN 更需要位宽, 给注意力多分比特带来超过 5% 的平均精度提升; 共享专家每个 token 都要经过, 给 4 bit 明显好于 2 bit; 前几个 MoE 块比后面的块更敏感, DeepSeek-MoE 的最终两块也敏感.
 
 在路由专家之间, 论文比较了几种启发式, 按激活频率分配位宽的效果「相当不错」, 混合方案的平均精度为 65.35%, 统一 GPTQ 为 64.30%. 这些结论和第 1.1 节的占比一起看: 注意力和共享专家参数少, 多给比特对总存储影响小, 收益却大; 真正需要压缩的是路由专家, 而它们内部的分配依据是使用频率.
 
-### 3.2 按专家分配: MC-MoE 与 DynaMo
+### 3.2 按专家分配, MC-MoE 与 DynaMo
 
 MC-MoE (Huang et al., arXiv:[2410.06270](https://arxiv.org/abs/2410.06270)) 把专家位宽分配写成整数规划. 专家 $i$ 的重要性取 $\phi_i^{\alpha}w_i^{\beta}$, $\phi_i$ 是激活频率, $w_i$ 是平均路由权重; $\epsilon_{i,j}$ 是专家 $i$ 量化到第 $j$ 种位宽时的 Frobenius 范数误差. 用 $x_{i,j}\in\{0,1\}$ 表示是否选这种位宽, 位宽集合为 $\{1,2,3\}$:
 
 $$
-\min_{x}\sum_{i}\sum_{j}x_{i,j}\,\phi_i^{\alpha}w_i^{\beta}\,\epsilon_{i,j}\quad\text{s.t.}\quad\sum_j x_{i,j}=1,\quad\frac1n\sum_i\sum_j x_{i,j}\,b_j=k \tag{7}
+\min_{x}\sum_{i}\sum_{j}x_{i, j}\, \phi_i^{\alpha}w_i^{\beta}\, \epsilon_{i, j}\quad\text{s. t. }\quad\sum_j x_{i, j}=1, \quad\frac1n\sum_i\sum_j x_{i, j}\, b_j=k \tag{7}
 $$
 
 $b_j$ 是第 $j$ 种位宽, $k$ 是目标平均位宽, 另外要求每层至少有一个 3 bit 和一个 2 bit 专家. 规模只有每层几个到几十个专家, 求解约 1 秒. 非专家部分统一 4 bit, 摊到全部参数上不到 0.05 bit.
@@ -142,7 +142,7 @@ $b_j$ 是第 $j$ 种位宽, $k$ 是目标平均位宽, 另外要求每层至少�
 
 DynaMo (Zheng et al., arXiv:[2503.21135](https://arxiv.org/abs/2503.21135), 第一版题为 MoQa) 针对第 1.3 节的第三点: 专家重要性随数据变化. 它按多个数据集上的重要性用模糊 c 均值把专家聚成 4 类, 分别对应 INT2, INT4, INT6, INT8; 落在类别交界处的专家优先给低位宽. 运行时换了数据分布, 它不重新量化, 而是在通道粒度切换: 每个专家约 1% 最动态的通道额外缓存一份 FP16, 一个 7B MoE 的缓存为 152.8 MB, 占模型的 1.02%. 在约 3 bit 下, 相对 GPTQ 和 MoE 专用 PTQ 基线, 困惑度降低 2.78 到 4.54, 精度提高 1.85% 到 3.77%; 例如 Qwen1.5-MoE 的平均困惑度从 GPTQ 3 bit 的 15.92 降到 3.05 bit 的 11.38. 相对 FP16 加速 2.91 到 3.08 倍.
 
-### 3.3 按硬件分配: MxMoE
+### 3.3 按硬件分配, MxMoE
 
 MxMoE (Duanmu et al., arXiv:[2505.05799](https://arxiv.org/abs/2505.05799)) 指出前两节的分配只看精度, 不看速度, 而第 1.2 节说明不同专家的最优格式还取决于它这一步分到多少 token. 对一个 $[m,n,k]$ 的 GEMM, $n,k\gg m$ 时运算强度近似为 $m$, 也就是 token 数. 在 RTX 4090 上按 roofline 计算, $m<83$ 时 W4A16 比 W8A8 快, $m<42$ 时 W2A16 比 W4A4 快. 热门专家分到的 token 多, 适合降激活位宽用低精度 Tensor Core; 冷门专家 token 少, 读权重是瓶颈, 适合降权重位宽.
 
@@ -150,7 +150,7 @@ MxMoE 的分配粒度比专家更细, 到专家内部的线性块, 论文表明�
 
 ## 4. 极低比特与低比特训练
 
-### 4.1 QMoE: 三值化与字典编码
+### 4.1 QMoE, 三值化与字典编码
 
 QMoE (Frantar & Alistarh, arXiv:[2310.16795](https://arxiv.org/abs/2310.16795)) 的对象是 SwitchTransformer-c2048: 1.6T 参数, BF16 下 3.2 TB. 规模本身就是问题: 逐层 GPTQ 要保存海量中间激活, 逐专家运行时矩阵太小, GPU 利用率低. QMoE 把激活与权重放在 CPU 内存, 每次只把一个专家和它的输入 token 取到 GPU; 权重大到 CPU 内存也放不下时按需从磁盘懒加载; 把多个专家的 $\mathbf X_E$, $\mathbf H_E$, $\mathbf W_E$ 堆成三维张量做批量 GPTQ, 16 个专家一组时比逐专家快约 6 倍. 整个压缩在单张 GPU 上不到一天完成, 校准样本对 128 专家模型取 10K 条, 对 2048 专家模型取 160K 条, 专家数增加 16 倍, 样本也增加 16 倍, 每个专家平均分到的 token 数大致不变.
 
@@ -166,7 +166,7 @@ Huffman 一类变长码在 GPU 上难解码: 第 $i$ 个符号要等前面所有
 
 精度方面, 论文表 5 用 C4 验证集上的掩码语言建模损失评估. c2048 的 BF16 为 1.18, QMoE 2 bit 为 1.20, 三值为 1.26, 直接四舍五入 (RTN) 到三值为 2.15; base128 的三值从 1.73 到 1.99, 增加约 15%. 模型越大, 三值化的相对损失越小, 这和稀疏度随规模上升是一致的. 表 3 还发现 GPTQ 的「按激活大小重排列」在 base128 三值化上把损失从 1.99 升到 2.23, 极低位宽下先量化最敏感的列会让整个矩阵大幅变动, 过拟合校准数据.
 
-### 4.2 FP8 与 MXFP4: DeepSeek-V3 和 Kimi K3
+### 4.2 FP8 与 MXFP4, DeepSeek-V3 和 Kimi K3
 
 DeepSeek-V3 (arXiv:[2412.19437](https://arxiv.org/abs/2412.19437)) 用 FP8 做预训练, 细粒度缩放与累加精度的处理见 [6.1.2/02](../../../6.1-训练基础设施/6.1.2-混合精度训练/02-FP8混合精度训练详解/02-FP8混合精度训练详解.md) 第 5 节. 与 MoE 直接相关的是通信: 专家并行的 dispatch 要把激活发给持有专家的卡, V3 在 MoE 上投影之前把激活量化为 FP8 再 dispatch, 通信量减半; combine 保留 BF16, 因为它是各专家输出按门控权重的加权和, 直接进残差流. 这个不对称说明 MoE 的量化不只是权重的事, 专家并行的通信也是精度分配的对象.
 

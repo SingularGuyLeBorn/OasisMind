@@ -1,10 +1,10 @@
 ---
-title: "02 · OPSD: 以参考解为特权信息的 on-policy 自蒸馏"
+title: "02 · OPSD, 以参考解为特权信息的 on-policy 自蒸馏"
 published: true
 tags: ["OPSD", "On-Policy Self-Distillation", "Self-Distillation", "OPD", "Qwen3", "数学推理"]
 excerpt: "OPSD 让同一个模型既当学生又当教师: 学生只看题目并自己采样, 教师额外看到参考解, 在学生轨迹上逐 token 给出完整分布. Qwen3 1.7B 到 8B 上, 每题 1 条 1024 token 的 rollout, 100 步内达到或超过 GRPO, SFT 则全部掉分."
 ---
-# OPSD: 以参考解为特权信息的 on-policy 自蒸馏
+# OPSD, 以参考解为特权信息的 on-policy 自蒸馏
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [03 SDFT](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) · [04 SDPO](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md) · [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [4.9 OPD](../../4.9-OPD.md)
 
@@ -40,37 +40,37 @@ OPSD 的出发点是一个假设: 对足够强的模型来说, 解释一个给�
 两种策略来自同一个模型 $p_\theta$, 只是条件不同:
 
 $$
-p_T(\cdot\mid x,y^\star)\triangleq p_\theta(\cdot\mid x,y^\star),\qquad p_S(\cdot\mid x)\triangleq p_\theta(\cdot\mid x) \tag{2}
+p_T(\cdot\mid x, y^\star)\triangleq p_\theta(\cdot\mid x, y^\star), \qquad p_S(\cdot\mid x)\triangleq p_\theta(\cdot\mid x) \tag{2}
 $$
 
 学生的提示词只有题目. 教师的提示词在题目后面接上参考解, 再加一句 「理解参考解之后, 用你自己的方法解这道题」. 加这句话是为了让教师从参考解自然过渡到学生的回答, 以 「重新解题」 的姿态评估学生轨迹. 教师并不真正生成, 学生的 $\hat y$ 被直接预填到教师上下文之后, 一次前向得到每个位置的分布.
 
-论文图 2 给了一个例子. 题目是求 $f(x)=3x^2+2x-5$ 在 $x=2$ 处的导数. 学生提示词是 「题目 + Answer:」. 教师提示词是 「题目 + 参考解 ($f'(x)=6x+2$, $f'(2)=14$) + 理解后用自己的方法解答 + Answer:」. 学生写下的每个 token 随后都在这两个上下文下各算一次概率. 学生若写出 $f'(x)=6x+2$, 两边概率接近; 学生若把导数写错, 教师在出错的那个 token 上会给出很低的概率, 并把概率放在正确的写法上.
+论文图 2 给了一个例子. 题目是求 $f(x)=3x^2+2x-5$ 在 $x=2$ 处的导数. 学生提示词是 「题目 + Answer: 」. 教师提示词是 「题目 + 参考解 ($f'(x)=6x+2$, $f'(2)=14$) + 理解后用自己的方法解答 + Answer: 」. 学生写下的每个 token 随后都在这两个上下文下各算一次概率. 学生若写出 $f'(x)=6x+2$, 两边概率接近; 学生若把导数写错, 教师在出错的那个 token 上会给出很低的概率, 并把概率放在正确的写法上.
 
 **目标函数与固定教师**
 
 学生采样 $\hat y\sim p_S(\cdot\mid x)$ 后, OPSD 最小化 (论文式 (1)):
 
 $$
-\mathcal{L}_{\mathrm{OPSD}}(\theta)=\mathbb{E}_{(x,y^\star)\sim\mathcal{S}}\ \mathbb{E}_{\hat y\sim p_S(\cdot\mid x)}\sum_{n=1}^{|\hat y|}D\Big(p_T(\cdot\mid x,y^\star,\hat y_{<n})\,\Big\|\,p_S(\cdot\mid x,\hat y_{<n})\Big) \tag{3}
+\mathcal{L}_{\mathrm{OPSD}}(\theta)=\mathbb{E}_{(x, y^\star)\sim\mathcal{S}}\ \mathbb{E}_{\hat y\sim p_S(\cdot\mid x)}\sum_{n=1}^{|\hat y|}D\Big(p_T(\cdot\mid x, y^\star, \hat y_{<n})\, \Big\|\, p_S(\cdot\mid x, \hat y_{<n})\Big) \tag{3}
 $$
 
 实现时按轨迹长度取平均 (论文式 (6)). $D$ 可以是任意分布散度, 论文给出广义 JSD 的定义 (论文式 (7)):
 
 $$
-\mathrm{JSD}_\beta(p_T\|p_S)=\beta\,D_{\mathrm{KL}}(p_T\|m)+(1-\beta)\,D_{\mathrm{KL}}(p_S\|m),\qquad m=\beta p_T+(1-\beta)p_S \tag{4}
+\mathrm{JSD}_\beta(p_T\|p_S)=\beta\, D_{\mathrm{KL}}(p_T\|m)+(1-\beta)\, D_{\mathrm{KL}}(p_S\|m), \qquad m=\beta p_T+(1-\beta)p_S \tag{4}
 $$
 
 梯度只经过学生 $p_S$; 教师作为固定目标. 这与 GKD 的 on-policy 蒸馏 ([01](../01-OPD基础原理/01-OPD基础原理.md) 第 2.2 节) 形式相同, 区别只在教师是带参考解的模型自身.
 
-**教师固定为初始策略.** 实验中教师参数固定为训练开始时的策略, 不随学生更新. 论文给的理由是这样训练更稳, 而且相当于一个隐式正则, 防止策略偏离初始模型太远. 这一点与 SDFT 用 EMA 教师, SDPO 用 EMA 或信赖域教师不同 (见 [03](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) 与 [04](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md)). OPSD 训练只有 100 步, 教师与学生的差距不会拉开太多, 固定教师的代价也较小.
+**教师固定为初始策略.**  实验中教师参数固定为训练开始时的策略, 不随学生更新. 论文给的理由是这样训练更稳, 而且相当于一个隐式正则, 防止策略偏离初始模型太远. 这一点与 SDFT 用 EMA 教师, SDPO 用 EMA 或信赖域教师不同 (见 [03](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) 与 [04](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md)). OPSD 训练只有 100 步, 教师与学生的差距不会拉开太多, 固定教师的代价也较小.
 
 ### 逐点裁剪
 
 作者发现词表上各项的散度分布很偏: 少量风格词 (「wait」 「maybe」 「so」 「therefore」 这类连接词) 的散度远高于数学相关的词, 训练信号被风格词主导. 对 $f$-散度 $D_f(p_T\|p_S)$, 在位置 $n$, 词 $v$ 上定义单项贡献, 再逐项裁剪:
 
 $$
-\ell^{(f)}_{n,v}=p_T(v\mid\cdot)\,f\Big(\frac{p_S(v\mid\cdot)}{p_T(v\mid\cdot)}\Big),\qquad D^{(f)}_{\mathrm{clip}}(p_T\|p_S)=\frac{1}{|\hat y|}\sum_{n=1}^{|\hat y|}\sum_{v\in\mathcal{V}}\min\big(\ell^{(f)}_{n,v},\tau\big) \tag{5}
+\ell^{(f)}_{n, v}=p_T(v\mid\cdot)\, f\Big(\frac{p_S(v\mid\cdot)}{p_T(v\mid\cdot)}\Big), \qquad D^{(f)}_{\mathrm{clip}}(p_T\|p_S)=\frac{1}{|\hat y|}\sum_{n=1}^{|\hat y|}\sum_{v\in\mathcal{V}}\min\big(\ell^{(f)}_{n, v}, \tau\big) \tag{5}
 $$
 
 取 $f(u)=-\log u$ 时, $\ell_{n,v}=p_T\log(p_T/p_S)$, 求和即 forward KL. 裁剪限制的是每个词各自的贡献, 一个位置上若只有少数几个词散度很大, 它们被截到 $\tau$, 其余词的信号保留下来. 要注意 $\min(\ell,\tau)$ 在 $\ell>\tau$ 时是常数 $\tau$, 对学生参数的梯度为零: 被截的词在这一步完全不提供梯度, 要等它的贡献降回 $\tau$ 以下才重新参与更新. 风格词因此主要靠其他词的梯度经归一化被间接带动. 附录 B 说明 $\tau$ 没有调过, 作者认为调好 $\tau$ 可能让更大的模型在同样 100 步预算内再涨一些.
@@ -80,7 +80,7 @@ $$
 论文也实现了 Thinking Machines 博客 (Lu 等 2025) 的写法. 对学生采到的 token 定义优势
 
 $$
-A_n(x,\hat y)=\log p_T(\hat y_n\mid x,y^\star,\hat y_{<n})-\log p_S(\hat y_n\mid x,\hat y_{<n}) \tag{6}
+A_n(x, \hat y)=\log p_T(\hat y_n\mid x, y^\star, \hat y_{<n})-\log p_S(\hat y_n\mid x, \hat y_{<n}) \tag{6}
 $$
 
 并把 $A_n$ 当常数, 最小化 $-\mathbb{E}\big[\frac{1}{|\hat y|}\sum_n A_n\log p_S(\hat y_n\mid x,\hat y_{<n})\big]$ (论文式 (9)). 这是带逐 token 奖励的 policy gradient: 奖励衡量带参考解的教师比学生更偏好这个 token 多少. 它只在采到的 token 上起作用, 不匹配完整分布.
@@ -101,7 +101,7 @@ full-vocab forward KL 给出的是更强的版本. 在位置 $n$ 上, forward KL
 
 - **模型**: Qwen3-1.7B, 4B, 8B 的 instruct 版本.
 - **训练数据**: OpenThoughts 的数学推理子集, 最多 30K 条带 CoT 的题目与解答.
-- **评测**: AIME 2024, AIME 2025, HMMT 2025. 按 Qwen3 博客推荐的采样配置, 温度 1.0, top-p 0.95, 最长生成 38,912 token, 开启 Thinking 模式, 每题 12 个样本取平均 (Avg@12).
+- **评测**: AIME 2024, AIME 2025, HMMT 2025. 按 Qwen3 博客推荐的采样配置, 温度 1.0, top-p 0.95, 最长生成 38, 912 token, 开启 Thinking 模式, 每题 12 个样本取平均 (Avg@12).
 - **基线**: 在同一数据上训练的 SFT, 以及以参考答案判对错, 奖励为 0/1 的 GRPO.
 - **生成风格**: Qwen3 支持 Thinking 开 (TM-on) 和关 (TM-off). 主实验采用 TM-off 学生配 TM-on 教师, 选择依据见第 3.2 节.
 
@@ -112,7 +112,7 @@ full-vocab forward KL 给出的是更强的版本. 在位置 $n$ 上, forward KL
 | 学习率 | 5e-6 | 5e-6 | 5e-6 |
 | 有效 batch | 32 | 32 | 32 |
 | LoRA rank / alpha | 64 / 128 | 64 / 128 | 64 / 128 |
-| 最长补全 | 16,000 | 1,024 | 16,000 (序列长度) |
+| 最长补全 | 16, 000 | 1, 024 | 16, 000 (序列长度) |
 | 每题生成数 | 8 | 1 | - |
 | 采样温度 | 1.2 | 1.1 | - |
 | KL 系数 | 0.0 | - | - |
@@ -141,18 +141,18 @@ LoRA 作用在 q, k, v, o 投影和 gate, up, down 投影上. 训练用 8 张 A1
 
 几点读法:
 
-1. **OPSD 平均分在三个尺寸上都最高.** 相对 Base 的平均提升是 8B 3.0 分, 4B 2.4 分, 1.7B 6.3 分. 单项上有一处例外: 8B 的 HMMT25, GRPO 46.7 高于 OPSD 45.8.
-2. **1.7B 的增益最大.** 1.7B 上 GRPO 只比 Base 高 0.6 分, OPSD 高 6.3 分. 结合图 3, GRPO 在这一尺寸上大量 batch 拿不到梯度 (见下文), 而 OPSD 的信号与答案对错无关.
+1. **OPSD 平均分在三个尺寸上都最高.**  相对 Base 的平均提升是 8B 3.0 分, 4B 2.4 分, 1.7B 6.3 分. 单项上有一处例外: 8B 的 HMMT25, GRPO 46.7 高于 OPSD 45.8.
+2. **1.7B 的增益最大.**  1.7B 上 GRPO 只比 Base 高 0.6 分, OPSD 高 6.3 分. 结合图 3, GRPO 在这一尺寸上大量 batch 拿不到梯度 (见下文), 而 OPSD 的信号与答案对错无关.
 3. **SFT 在 9 个单项里有 8 项低于 Base**, 唯一例外是 4B 的 HMMT25 (43.4 对 42.2). 作者的解释是 OpenThoughts 的参考解推理较简洁, SFT 之后模型推理长度变短. OPSD 用的是同一批参考解, 却把它们转成了教师信号, 学生仍按自己的方式写.
-4. **评测与训练的生成设置差别很大.** 训练时 OPSD 学生最多生成 1024 token 且关闭 Thinking, 评测中开启 Thinking, 最长约 38K token. 只在回答前 1024 token 上训练, 就能改善长推理下的结果, 这与第 3.3 节 「前面的 token 更关键」 的观察一致.
+4. **评测与训练的生成设置差别很大.**  训练时 OPSD 学生最多生成 1024 token 且关闭 Thinking, 评测中开启 Thinking, 最长约 38K token. 只在回答前 1024 token 上训练, 就能改善长推理下的结果, 这与第 3.3 节 「前面的 token 更关键」 的观察一致.
 
-**token 效率.** 单题生成上限: GRPO 是 $8\times16000=128{,}000$ token, OPSD 是 $1\times1024=1{,}024$ token, 相差 125 倍. 这是上限之比, 实际生成长度没有报告. 图 3 在相同有效 batch 下比较了 Qwen3-1.7B 上两者随训练步数和累计生成 token 的曲线: 同样步数下 OPSD 生成的 token 少得多, 三个评测集的成绩却都更高. 图 3 最右一栏显示, 100 步内 GRPO 一半以上的 batch 组内奖励标准差为零, 优势全为零, 没有梯度. 作者把这归因于 OpenThoughts 数据集上大多数题目的组内结果一致. GRPO 后期还会因熵塌缩出现部分任务掉分.
+**token 效率.**  单题生成上限: GRPO 是 $8\times16000=128{,}000$ token, OPSD 是 $1\times1024=1{,}024$ token, 相差 125 倍. 这是上限之比, 实际生成长度没有报告. 图 3 在相同有效 batch 下比较了 Qwen3-1.7B 上两者随训练步数和累计生成 token 的曲线: 同样步数下 OPSD 生成的 token 少得多, 三个评测集的成绩却都更高. 图 3 最右一栏显示, 100 步内 GRPO 一半以上的 batch 组内奖励标准差为零, 优势全为零, 没有梯度. 作者把这归因于 OpenThoughts 数据集上大多数题目的组内结果一致. GRPO 后期还会因熵塌缩出现部分任务掉分.
 
 ### 每步计算量
 
 把一步训练拆成三块, 可以看出 OPSD 省在哪里. 记 batch 内题目数为 $B=32$ (论文的有效 batch).
 
-- **生成**: GRPO 每题生成 8 条, 每条最多 16,000 token; OPSD 每题 1 条, 最多 1,024 token. 自回归生成是逐 token 串行的, 通常是 RL 训练中最耗时的部分, 这一块的上限差 125 倍.
+- **生成**: GRPO 每题生成 8 条, 每条最多 16, 000 token; OPSD 每题 1 条, 最多 1, 024 token. 自回归生成是逐 token 串行的, 通常是 RL 训练中最耗时的部分, 这一块的上限差 125 倍.
 - **打分前向**: GRPO 只需验证最终答案, 不需要额外前向. OPSD 要让教师在 「题目 + 参考解 + 学生回答」 上做一次前向. 参考解是 OpenThoughts 中带 CoT 的解答, 长度可能远超 1024 token, 所以教师前向的序列长度由参考解决定. 这次前向是并行的, 比生成快得多.
 - **反传**: 两者都对学生轨迹做一次前向和反传. GRPO 的轨迹总长上限是 $B\times8\times16000$, OPSD 是 $B\times1024$. full-vocab 版本还需要在每个位置保存师生两份词表大小的 logits.
 
@@ -259,7 +259,7 @@ OPSD 的参考解来自数据集, 不随训练变化. SDPO 的 「组内成功�
 
 实验设计上还有几处限制: 裁剪阈值 $\tau$ 未调; Algorithm 1 把散度 $D$ 的例子写成 $\mathrm{JSD}_\beta$, 正文实验却全部用 forward KL, 读代码时以实际配置为准; 主结果取 100 步内每 20 步一次评测的最好检查点, 而第 3.1 节显示 forward KL 在第 50 步后会回落, 实际使用时需要早停或验证集选择; 所有对比都在 LoRA 设定下进行.
 
-### 讨论: 固定教师意味着什么
+### 讨论, 固定教师意味着什么
 
 教师固定为初始策略, 学习目标就是 「初始模型读过参考解之后的分布」. 学生在训练中变强, 教师不变, 所以学生能逼近的上限由初始模型理解参考解的能力决定. 这与 SDPO 的设计形成对比: SDPO 的教师随学生更新, 论文报告学生的成绩最终超过了初始教师 (见 [04](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md)). OPSD 没有做可更新教师的对照, 只说明固定教师更稳.
 
@@ -269,10 +269,10 @@ OPSD 的参考解来自数据集, 不随训练变化. SDPO 的 「组内成功�
 
 **参考文献**
 
-1. Zhao, Xie, Liu, Huang, Pang, Chen, Grover. *Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models*. arXiv:2601.18734. [链接](https://arxiv.org/abs/2601.18734)
-2. Agarwal 等. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv:2306.13649. [链接](https://arxiv.org/abs/2306.13649)
+1. Zhao, Xie, Liu, Huang, Pang, Chen, Grover. *Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models*. arXiv: 2601.18734. [链接](https://arxiv.org/abs/2601.18734)
+2. Agarwal 等. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv: 2306.13649. [链接](https://arxiv.org/abs/2306.13649)
 3. Lu, Thinking Machines Lab. *On-Policy Distillation*. Thinking Machines Lab: Connectionism, 2025. [链接](https://thinkingmachines.ai/blog/on-policy-distillation/)
-4. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv:2209.15189. [链接](https://arxiv.org/abs/2209.15189)
+4. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv: 2209.15189. [链接](https://arxiv.org/abs/2209.15189)
 5. Zelikman, Wu, Mu, Goodman. *STaR: Bootstrapping Reasoning With Reasoning*. NeurIPS 2022. [链接](https://arxiv.org/abs/2203.14465)
-6. Guha 等. *OpenThoughts: Data Recipes for Reasoning Models*. arXiv:2506.04178. [链接](https://arxiv.org/abs/2506.04178)
-7. Shao 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv:2402.03300. [链接](https://arxiv.org/abs/2402.03300)
+6. Guha 等. *OpenThoughts: Data Recipes for Reasoning Models*. arXiv: 2506.04178. [链接](https://arxiv.org/abs/2506.04178)
+7. Shao 等. *DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models*. arXiv: 2402.03300. [链接](https://arxiv.org/abs/2402.03300)

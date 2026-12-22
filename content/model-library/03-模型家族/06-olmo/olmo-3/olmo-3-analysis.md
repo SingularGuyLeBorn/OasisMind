@@ -23,7 +23,7 @@ OLMo 2 解决的是全开放 dense 模型能不能稳定训完, 以及退火和 
 
 ### 1.2. 注意力怎样为 8K 预训练和 65K 推理让路
 
-§3.2 的 SWA 设定很简单: 每个 token 只看前面 4096 个位置, 每四层里三层用 SWA, 并保证最后一层始终是 full attention. 作者给的理由有两条, 一是让更长序列的预训练可扩展, 二是控制推理成本. 窗口外的信息只能经由 full attention 层或多层堆叠间接传递, 所以全局层的位置 (每四层一层, 且末层必为全局) 决定了远距离依赖的通路. 更系统的高效注意力背景见 [2.3.4-高效注意力全景综述](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/01-高效注意力全景综述/01-高效注意力全景综述.md).
+§3.2 的 SWA 设定很简单: 每个 token 只看前面 4096 个位置, 每四层里三层用 SWA, 并保证最后一层始终是 full attention. 作者给的理由有两条, 一是让更长序列的预训练可扩展, 二是控制推理成本. 窗口外的信息只能经由 full attention 层或多层堆叠间接传递, 所以全局层的位置 (每四层一层, 且末层必为全局) 决定了远距离依赖的通路. 更系统的高效注意力背景见 [2.3.4-高效注意力全景综述](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/2.3.1-高效注意力全景综述/2.3.1-高效注意力全景综述.md).
 
 信息传播范围可以逐层计算. 报告只写了比例和末层约束, 按最自然的排法, 每个四层块是三层 SWA 接一层 full attention. 一层 SWA 让位置 $t$ 读到 $[t-4095,t]$, 信息每过一层最多向后挪 4095 个位置, 连续三层 SWA 最远把位置 $s$ 的内容送到 $s+12285$ 附近. 预训练序列只有 8192, 一个块里的三层 SWA 已经能覆盖整条序列, full attention 层在 8K 下提供的是一跳直达. 到 65536 时, 相距超过约 12K 的两个位置需要经过四层块中的 full attention 连通. 若完全依赖 SWA 首尾接力, 覆盖 65536 个位置约需 16 层；7B 共 24 层 SWA, 32B 共 48 层, 结构上存在这条路径, 但每一跳都要把信息传到窗口边缘, 报告没有测量模型是否实际使用它. **末层固定为 full attention** 保证产出 logits 前每个位置都能一步读到全部上文.
 
@@ -117,11 +117,11 @@ OlmoRL 以 GRPO 为底, 吸收了 DAPO 与 Dr GRPO 的多项改动 (§4.4.1): �
 
 $$\mathcal{J}(\theta)=\frac{1}{\sum_{i=1}^{G}|y_i|}\sum_{i=1}^{G}\sum_{t=1}^{|y_i|}\min\left(\frac{\pi(y_{i,t}\mid x,y_{i,<t};\theta_{\text{old}})}{\pi_{\text{vllm}}(y_{i,t}\mid x,y_{i,<t};\theta_{\text{old}})},\rho\right)\min\Big(r_{i,t}A_{i,t},\ \mathrm{clip}\big(r_{i,t},1-\varepsilon_{\text{low}},1+\varepsilon_{\text{high}}\big)A_{i,t}\Big)$$
 
-其中 $r_{i,t}=\pi(y_{i,t}\mid x,y_{i,<t};\theta)/\pi(y_{i,t}\mid x,y_{i,<t};\theta_{\text{old}})$ 是概率比, 回复 $y_i$ 由 vLLM 按 $\theta_{\text{old}}$ 采样; 优势由式 (2) 给出, $A_{i,t}=r(x,y_i)-\mathrm{mean}(\{r(x,y_i)\}_{i=1}^{G})$, 这里的 $r(x,y_i)$ 是验证器给的奖励, 源文两处共用字母 r. Table 49 给出取值: 每题采 $G=8$ 条, $\varepsilon_{\text{low}}=0.2$, $\varepsilon_{\text{high}}=0.272$, 32B Think 与 RL-Zero 的 $\rho=2.0$, 7B Think 与 7B Instruct 这一格印的是 「-」. 作者还试过 overlong filtering, 没有稳定收益. GRPO 见 [02-GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+其中 $r_{i,t}=\pi(y_{i,t}\mid x,y_{i,<t};\theta)/\pi(y_{i,t}\mid x,y_{i,<t};\theta_{\text{old}})$ 是概率比, 回复 $y_i$ 由 vLLM 按 $\theta_{\text{old}}$ 采样; 优势由式 (2) 给出, $A_{i,t}=r(x,y_i)-\mathrm{mean}(\{r(x,y_i)\}_{i=1}^{G})$, 这里的 $r(x,y_i)$ 是验证器给的奖励, 源文两处共用字母 r. Table 49 给出取值: 每题采 $G=8$ 条, $\varepsilon_{\text{low}}=0.2$, $\varepsilon_{\text{high}}=0.272$, 32B Think 与 RL-Zero 的 $\rho=2.0$, 7B Think 与 7B Instruct 这一格印的是 「-」. 作者还试过 overlong filtering, 没有稳定收益. GRPO 见 [02-GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 式中每一项对应列表里的一条改动. 最前面的 $1/\sum_i|y_i|$ 是 **token 级归一**: 按样本归一写作 $\frac{1}{G}\sum_i\frac{1}{|y_i|}\sum_t$, 一条 30K 回复里每个 token 的权重只有 1K 回复的 1/30, 长回复里的错误几乎罚不动; 改成除以 token 总数后每个 token 权重相同 (正文说按整个 batch 的 token 数归一, 式 (1) 只写了一组). 第一个 min 是**截断重要性采样**: 分子分母都用 $\theta_{\text{old}}$, 比值不含当前参数, 只衡量训练引擎与 vLLM 对同一 token 给的概率差多少, 截在 $\rho$ 是为了不让 vLLM 给了极低概率的 token 把梯度放大. 第二个 min 是 PPO 式裁剪, $\varepsilon_{\text{high}}>\varepsilon_{\text{low}}$ 就是 **clip-higher**: $A>0$ 时比值最多到 1.272, $A<0$ 时最低到 0.8. 对 $\pi_{\text{old}}=0.01$ 的 token, 对称裁剪下一步最多抬到 0.012, clip-higher 下可到约 0.0127 (心算); 上限按比例放, 概率越低的 token 绝对增量越受限, 放宽上界主要照顾它们. 按 DAPO 的说法这可以缓解熵塌缩, 报告本身只写了 「允许更大的更新」. 式里没有 $\beta\,\mathrm{KL}(\pi_\theta\|\pi_{\text{ref}})$ 项, 这就是**去 KL**, 作者称去掉后没有出现过优化或训练失稳.
 
-式 (2) 只减组均值, 不除组内标准差. 奖励为 0/1 时可以直接算: 8 条里答对 $k$ 条, 答对者 $A=1-k/8$, 答错者 $A=-k/8$. 若再除以标准差 $\sqrt{p(1-p)}$ ($p=k/8$), $k=1$ 时答对者的优势是 $0.875/0.331\approx2.65$, $k=4$ 时是 $0.5/0.5=1$, 只做对一条的难题被放大到 2.6 倍以上 (心算); 不除时两者是 0.875 与 0.5, 优势只反映奖励本身的差. 这是 Dr GRPO 指出的难度偏置, 见 [03-DrGRPO-去标准差](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/02-DrGRPO-去标准差/02-DrGRPO-去标准差.md). $k=0$ 或 $k=8$ 时组内 $A$ 全为 0, 整组对梯度没有贡献, **丢组**就是把这类组拿掉, 缺口由 active sampling 补. RL-Zero 3.1 还撤回了一个 DAPO 组件: 3.0 版屏蔽被截断的回复, 作者后来发现屏蔽让实际 batch 大小波动, 训练更不稳, 不在超长负样本上训练还让回复更长, 于是 3.1 不再屏蔽, 同时把回复上限从 12K 提到 16K.
+式 (2) 只减组均值, 不除组内标准差. 奖励为 0/1 时可以直接算: 8 条里答对 $k$ 条, 答对者 $A=1-k/8$, 答错者 $A=-k/8$. 若再除以标准差 $\sqrt{p(1-p)}$ ($p=k/8$), $k=1$ 时答对者的优势是 $0.875/0.331\approx2.65$, $k=4$ 时是 $0.5/0.5=1$, 只做对一条的难题被放大到 2.6 倍以上 (心算); 不除时两者是 0.875 与 0.5, 优势只反映奖励本身的差. 这是 Dr GRPO 指出的难度偏置, 见 [03-DrGRPO-去标准差](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.2-DrGRPO-去标准差/4.5.2-DrGRPO-去标准差.md). $k=0$ 或 $k=8$ 时组内 $A$ 全为 0, 整组对梯度没有贡献, **丢组**就是把这类组拿掉, 缺口由 active sampling 补. RL-Zero 3.1 还撤回了一个 DAPO 组件: 3.0 版屏蔽被截断的回复, 作者后来发现屏蔽让实际 batch 大小波动, 训练更不稳, 不在超长负样本上训练还让回复更长, 于是 3.1 不再屏蔽, 同时把回复上限从 12K 提到 16K.
 
 **active sampling** 是报告自称的新做法. DAPO 的 dynamic sampling 会生成训练 batch 三倍的提示, 以保证过滤后仍有足够的非零梯度样本; OlmoRL 在全异步框架里持续从结果队列拉取完成的回复, 过滤后不够就继续补, 直到凑满目标数量. Figure 26 在 RL-Zero 数学域上显示, 有 active sampling 时非零优势样本始终占满 batch, 训练 loss 的方差也明显降低; 没有它时, batch 会随训练推进越来越瘦, 这是原版 GRPO 的常见问题.
 
@@ -153,7 +153,7 @@ Instruct 的 RL 同样挤掉了聊天和知识: AlpacaEval 2 LC 42.2 / 69.7 / 59
 
 ### 4.2. RL-Zero: 可复查的 RLVR 实验床
 
-§6 的立论很直接: 现有开源 RLVR 研究多在不公开预训练数据的开权重底座上做, 评测集可能已混入 midtraining 数据, 于是随机奖励也能和真奖励一样有效, 修正提示模板的收益也可能盖过 RL 本身. Olmo 3 RL-Zero 从 Base 出发, 在数学, 代码, 精确指令遵循, 通用聊天和四者混合五个设定上做 RLVR, 数据 Dolci RL-Zero 对预训练和 midtraining 数据再去污染. RLVR 的边界讨论见 [4.4.3-RLVR的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md).
+§6 的立论很直接: 现有开源 RLVR 研究多在不公开预训练数据的开权重底座上做, 评测集可能已混入 midtraining 数据, 于是随机奖励也能和真奖励一样有效, 修正提示模板的收益也可能盖过 RL 本身. Olmo 3 RL-Zero 从 Base 出发, 在数学, 代码, 精确指令遵循, 通用聊天和四者混合五个设定上做 RLVR, 数据 Dolci RL-Zero 对预训练和 midtraining 数据再去污染. RLVR 的边界讨论见 [4.4.3-RLVR的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.9-RLVR的局限性与探索边界/4.5.9-RLVR的局限性与探索边界.md).
 
 数学数据来自 DAPO Math, Klear-Reasoner, Open-Reasoner-Zero 与 Omega, 按语义聚类每簇取一题, 再去掉底座 8 次采样全对的题, 得到 13.3K 条. 由于 Dolmino Mix 几乎不含特殊格式, 简单提示模板明显优于带 `<think>` 的后训练模板, 评测提示也去掉 `\boxed{}` 之类的格式. 算法沿用第 3.2 节, 只是训练回复长 16K, 评测回复长 32K, 温度 1.0, 以便报告 pass@k.
 

@@ -1,23 +1,23 @@
 ---
-title: "07 · OPD 失败模式: 三篇诊断论文"
+title: "07 · OPD 失败模式, 三篇诊断论文"
 published: true
 tags: ["OPD", "On-Policy Distillation", "Failure Analysis", "Stable-OPD", "Local Support Matching"]
 excerpt: "三篇 2026 年的诊断论文分别从估计器, 长度和教师选择拆解 OPD 为何失败: sampled-token 信号失衡且在漂移前缀上失真 (Fu 等), rollout 在约 30 步内突然被重复与截断占满 (Luo 等), 教师思维模式不兼容或没有新知识时 OPD 不涨分甚至倒退 (Li 等). 对应的修复是教师 top-K 局部支持匹配, Stable-OPD, 以及 off-policy 冷启动与教师对齐的 prompt."
 ---
-# OPD 失败模式: 三篇诊断论文
+# OPD 失败模式, 三篇诊断论文
 
 > 相关阅读: [01 OPD 基础原理](../01-OPD基础原理/01-OPD基础原理.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [06 SCOPE](../06-SCOPE-选择性反馈/06-SCOPE-选择性反馈.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md) · [4.9.2 OPD 综述](../../4.9.2-OPD综述/4.9.2-OPD综述.md)
 
-本文的材料是 2026 年的三篇诊断论文: Fu 等 *Revisiting On-Policy Distillation* (arXiv:2603.25562) 从梯度估计器和 sampled-token 信号入手, Luo 等 *Demystifying OPD* (arXiv:2604.08527) 研究训练中途的长度膨胀, Li 等 *Rethinking On-Policy Distillation* (arXiv:2604.13016) 研究什么样的教师能教会学生. 三篇共同的问题是: OPD 在哪些条件下不涨分, 甚至让学生变差.
+本文的材料是 2026 年的三篇诊断论文: Fu 等 *Revisiting On-Policy Distillation* (arXiv: 2603.25562) 从梯度估计器和 sampled-token 信号入手, Luo 等 *Demystifying OPD* (arXiv: 2604.08527) 研究训练中途的长度膨胀, Li 等 *Rethinking On-Policy Distillation* (arXiv: 2604.13016) 研究什么样的教师能教会学生. 三篇共同的问题是: OPD 在哪些条件下不涨分, 甚至让学生变差.
 
-## 估计器: 序列级与逐 token
+## 估计器, 序列级与逐 token
 
 ### 两种梯度
 
 OPD 最小化学生到教师的 reverse KL. 对提示 $x$, 记学生 $\pi_\theta$, 教师 $q$, 前缀 $c_t=(x,y_{<t})$, 定义得分函数与逐 token 奖励 (Fu 等 §2.1):
 
 $$
-s_t=\nabla_\theta\log\pi_\theta(y_t\mid c_t),\qquad r_t=\log\frac{\pi_\theta(y_t\mid c_t)}{q(y_t\mid c_t)} \tag{1}
+s_t=\nabla_\theta\log\pi_\theta(y_t\mid c_t), \qquad r_t=\log\frac{\pi_\theta(y_t\mid c_t)}{q(y_t\mid c_t)} \tag{1}
 $$
 
 序列级 reverse KL 的梯度展开为
@@ -29,7 +29,7 @@ $$
 $t'<t$ 的项期望为零, 因为 $r_{t'}$ 只依赖步 $t$ 之前的前缀, 而 $\mathbb E[s_t\mid c_t]=0$. 所以期望等于因果的 reward-to-go 形式, 每个 token 的更新与它之后的全部奖励耦合. 大模型实现中普遍只保留即时项:
 
 $$
-\hat g_{\mathrm{tok}}=\sum_{t=1}^{T}r_t\,s_t \tag{3}
+\hat g_{\mathrm{tok}}=\sum_{t=1}^{T}r_t\, s_t \tag{3}
 $$
 
 两者的期望差就是被丢掉的未来耦合项 $\mathbb E\bigl[\sum_t\sum_{t'>t}r_{t'}s_t\bigr]$ (Fu 等附录 D.1), 一般不为零, 所以式 (3) 相对序列级目标有偏.
@@ -91,13 +91,13 @@ sampled-token 比较的是学生生成的那个 token 在教师分布下的概�
 不再只比较采样 token, 在每个前缀上取教师 top-$K$ 集合 $S(c_{i,t})=\mathrm{TopK}_q(c_{i,t})$, 在集合内对师生分布重新归一化:
 
 $$
-\hat\pi_\theta(v\mid c_{i,t})=\frac{\pi_\theta(v\mid c_{i,t})}{\sum_{u\in S(c_{i,t})}\pi_\theta(u\mid c_{i,t})},\qquad\hat q(v\mid c_{i,t})=\frac{q(v\mid c_{i,t})}{\sum_{u\in S(c_{i,t})}q(u\mid c_{i,t})} \tag{7}
+\hat\pi_\theta(v\mid c_{i, t})=\frac{\pi_\theta(v\mid c_{i, t})}{\sum_{u\in S(c_{i, t})}\pi_\theta(u\mid c_{i, t})}, \qquad\hat q(v\mid c_{i, t})=\frac{q(v\mid c_{i, t})}{\sum_{u\in S(c_{i, t})}q(u\mid c_{i, t})} \tag{7}
 $$
 
 局部支持匹配 (LSM) 对所有 rollout 位置平均截断的 reverse KL:
 
 $$
-\mathcal L_{\mathrm{LSM}}=\mathbb E\Bigl[\frac{1}{\sum_i|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\sum_{v\in S(c_{i,t})}\hat\pi_\theta(v\mid c_{i,t})\log\frac{\hat\pi_\theta(v\mid c_{i,t})}{\hat q(v\mid c_{i,t})}\Bigr] \tag{8}
+\mathcal L_{\mathrm{LSM}}=\mathbb E\Bigl[\frac{1}{\sum_i|o_i|}\sum_{i=1}^{G}\sum_{t=1}^{|o_i|}\sum_{v\in S(c_{i, t})}\hat\pi_\theta(v\mid c_{i, t})\log\frac{\hat\pi_\theta(v\mid c_{i, t})}{\hat q(v\mid c_{i, t})}\Bigr] \tag{8}
 $$
 
 更新不再由单个 token 的 log-ratio 的正负与大小决定, 仍然是逐 token 的局部更新, 成本远低于全词表 KL. 集合外的 token 不从这一项得到梯度, 相对全词表 reverse KL 是有偏的.
@@ -108,7 +108,7 @@ $$
 - **top-$p$ rollout**. 无约束采样偶尔采到极低概率的 token, 制造教师信号失效的前缀. 实验取 $p=0.9$, 温度 1.
 - **特殊 token 掩码**. 掩掉切分约定不兼容的特殊 token, 减少假阴性. 它对 sampled-token OPD 帮助很大, 对 LSM 影响很小.
 
-实现在 verl-agent 上, 8 张 H100. 数学: 最大回答 16,384, 组大小 8, $K=32$, AdamW 学习率 $2\times10^{-6}$, batch 128, mini batch 64, 共 400 步.
+实现在 verl-agent 上, 8 张 H100. 数学: 最大回答 16, 384, 组大小 8, $K=32$, AdamW 学习率 $2\times10^{-6}$, batch 128, mini batch 64, 共 400 步.
 
 **局部支持匹配的结果**
 
@@ -149,7 +149,7 @@ Luo 等对一批 rollout 定义:
 1. **稳定期**. 验证准确率逐步上升. 训练 rollout 截断率 1.5B 约 0.5, 7B 约 0.23; MATH500 验证集上分别约 0.2 和 0.1. 重复率接近 0.
 2. **相变**. 在大约 30 步的窗口内, 训练 rollout 截断率冲向 1, 几乎所有生成都撞到长度上限; 重复率从接近 0 跳到 0.3-0.6. 验证集上截断率和重复率在几乎同一步跳升, 准确率同时骤降, 之后一直停在高位.
 
-论文把它称为 abrupt truncation-repetition inflation, 并强调这一过程中教师和损失都没有变, 不稳定来自 OPD 自身的 on-policy 动力学. 它与 GRPO 式 RL 里常见的长度偏置不同: Dr.GRPO 和 DAPO 处理的是序列级的长度相关梯度缩放, 这里是重复 token 在逐 token 优势上占优.
+论文把它称为 abrupt truncation-repetition inflation, 并强调这一过程中教师和损失都没有变, 不稳定来自 OPD 自身的 on-policy 动力学. 它与 GRPO 式 RL 里常见的长度偏置不同: Dr. GRPO 和 DAPO 处理的是序列级的长度相关梯度缩放, 这里是重复 token 在逐 token 优势上占优.
 
 **机制**
 
@@ -160,7 +160,7 @@ Luo 等对一批 rollout 定义:
 **形式化** (§3.5). 忽略裁剪, 记 $d_{\pi_\theta}(s)$ 为学生诱导的前缀访问分布, $A(s,y)=\log\pi_T(y\mid s)-\log\pi_\theta(y\mid s)$, 则
 
 $$
-g(\theta)\propto\mathbb E_{s\sim d_{\pi_\theta},\,y\sim\pi_\theta(\cdot\mid s)}\bigl[A(s,y)\nabla_\theta\log\pi_\theta(y\mid s)\bigr] \tag{9}
+g(\theta)\propto\mathbb E_{s\sim d_{\pi_\theta}, \, y\sim\pi_\theta(\cdot\mid s)}\bigl[A(s, y)\nabla_\theta\log\pi_\theta(y\mid s)\bigr] \tag{9}
 $$
 
 记 $\mathcal R$ 为重复尾部的状态集合, $\Delta(s)=\mathbb E_{y\sim\pi_\theta}[A(s,y)\nabla_\theta\log\pi_\theta(y\mid s)]$, 式 (9) 拆成
@@ -178,7 +178,7 @@ $$
 **混合蒸馏**. 维护一个高质量完整解的固定集合 $\mathcal D_{\mathrm{gold}}$, 每个 prompt 除了学生的 on-policy rollout, 再配一条 golden 解, 在同一个 minibatch 里联合优化:
 
 $$
-\mathcal L_{\mathrm{mix}}(\theta)=\mathcal L_{\mathrm{OPD}}(\theta)+\lambda_{\mathrm{gold}}\,\mathbb E_{(x,y)\sim\mathcal D_{\mathrm{gold}}}\bigl[\mathcal L_{\mathrm{SFT}}(\theta;x,y)\bigr] \tag{11}
+\mathcal L_{\mathrm{mix}}(\theta)=\mathcal L_{\mathrm{OPD}}(\theta)+\lambda_{\mathrm{gold}}\, \mathbb E_{(x, y)\sim\mathcal D_{\mathrm{gold}}}\bigl[\mathcal L_{\mathrm{SFT}}(\theta; x, y)\bigr] \tag{11}
 $$
 
 从状态分布看, 训练是在学生诱导的分布与 golden 数据诱导的固定分布的混合上进行, 即使 on-policy rollout 开始退化, 梯度里仍有一部分来自完整, 不截断, 不重复的轨迹. 论文特别区分了它与 SDPO, OPSD 中 golden 解的用法: 那里 golden 解用来改造教师信号本身, Kim 等 (2026) 指出这会压低教师在推理中的不确定性; Stable-OPD 不改 on-policy rollout 上的教师信号, golden 数据只通过辅助的 SFT 项起作用.
@@ -186,7 +186,7 @@ $$
 **参考 KL**. 以初始学生为 $\pi_{\mathrm{ref}}$, 在访问到的前缀上惩罚偏离:
 
 $$
-\mathcal L_{\text{Stable-OPD}}(\theta)=\mathcal L_{\mathrm{mix}}(\theta)+\beta_{\mathrm{KL}}\,\mathbb E_{s_t}\bigl[D_{\mathrm{KL}}(\pi_\theta(\cdot\mid s_t)\|\pi_{\mathrm{ref}}(\cdot\mid s_t))\bigr] \tag{12}
+\mathcal L_{\text{Stable-OPD}}(\theta)=\mathcal L_{\mathrm{mix}}(\theta)+\beta_{\mathrm{KL}}\, \mathbb E_{s_t}\bigl[D_{\mathrm{KL}}(\pi_\theta(\cdot\mid s_t)\|\pi_{\mathrm{ref}}(\cdot\mid s_t))\bigr] \tag{12}
 $$
 
 混合蒸馏改的是训练分布, 不直接限制每步更新的幅度; 参考 KL 限制的是策略漂移.
@@ -225,7 +225,7 @@ Qwen2.5-Math-7B (Table 1): OPD 平均 43.8, 低于 SFT 的 44.1 和 GRPO 的 45.
 
 ### 出发点与三个动态指标
 
-Li 等的出发点是一个反常现象: 更强的教师可能完全教不动学生, 而初始对齐更低的较弱教师反而能教会. 论文引言提到 Qwen3, MiMo, GLM-5 的后训练都用了 OPD, Thinking Machines Lab 也以远低于 RL 的算力复现了 Qwen3 的 OPD 配方, 但什么条件下 OPD 失败, 此前很少有系统研究. Li 等的实验全部在数学上, 训练集 DAPO-Math-17K, 评测 AIME24, AIME25, AMC23, 每题 16 个样本, 温度 0.7, top-p 0.95, 最长 31,744 token, 报 avg@16.
+Li 等的出发点是一个反常现象: 更强的教师可能完全教不动学生, 而初始对齐更低的较弱教师反而能教会. 论文引言提到 Qwen3, MiMo, GLM-5 的后训练都用了 OPD, Thinking Machines Lab 也以远低于 RL 的算力复现了 Qwen3 的 OPD 配方, 但什么条件下 OPD 失败, 此前很少有系统研究. Li 等的实验全部在数学上, 训练集 DAPO-Math-17K, 评测 AIME24, AIME25, AMC23, 每题 16 个样本, 温度 0.7, top-p 0.95, 最长 31, 744 token, 报 avg@16.
 
 为了把「教不动」量化, 论文在学生 rollout 上跟踪三个逐步指标. 记学生与教师在步 $t$ 的 top-$k$ 集合为 $S_t^{(p)}$, $S_t^{(q)}$:
 
@@ -250,7 +250,7 @@ JustRL-1.5B 由 R1-Distill-1.5B 做 RL 得到. 把方向反过来: 以 JustRL-1.
 
 结果 (Figure 5): 两次蒸馏都把学生拉回大约 RL 前的水平, RL 学到的增益全部被抹掉, 两条训练曲线几乎重合. 由于 OPD 在学生访问的状态上最小化 reverse KL, 这说明两个尺寸的教师在这些状态上给出几乎相同的局部目标分布. 论文从中得出三点: OPD 学的是教师的思维模式并覆盖学生自己的; 教师的 benchmark 分数不能预测 OPD 的结果, 甚至可能方向相反; 同家族里大模型的高分可能只是对同样数据拟合程度不同, 不代表新能力.
 
-### 机制: 高概率 token 上的逐步对齐
+### 机制, 高概率 token 上的逐步对齐
 
 学生 R1-Distill-1.5B, 教师 JustRL-1.5B (成功) 对 R1-Distill-7B (失败), 两个教师数学能力相当, 后者略强. 成功的一组最终恢复了超过 80% 的师生差距, 失败的一组没有任何提升 (Figure 6). 成功时重合率稳步上升, 重合 token 优势向 0 靠近, 熵差收窄; 失败时三个指标从一开始就停滞. 整个训练中重合 token 都占两个模型 97%-99% 的概率质量 (附录 B.1).
 
@@ -301,11 +301,11 @@ JustRL-1.5B 由 R1-Distill-1.5B 做 RL 得到. 把方向反过来: 以 JustRL-1.
 
 **参考文献**
 
-1. Fu, Y., Huang, H., Jiang, K., Liu, J., Jiang, Z., Zhu, Y., & Zhao, D. (2026). [Revisiting On-Policy Distillation: Empirical Failure Modes and Simple Fixes.](https://arxiv.org/abs/2603.25562) *arXiv:2603.25562*. §2 估计器与失败模式, §3 式 (6)-(8), Table 1-4, 附录 D-H.
-2. Luo, F., Chuang, Y.-N., Wang, G., Xu, Z., Han, X., Zhang, T., & Braverman, V. (2026). [Demystifying OPD: Length Inflation and Stabilization Strategies for Large Language Models.](https://arxiv.org/abs/2604.08527) *arXiv:2604.08527*. §3 指标与机制, 式 (3)-(6), Table 1-4.
-3. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv:2604.13016*. §3-6, Figure 2-16. 代码: [thunlp/OPD](https://github.com/thunlp/OPD).
-4. Zheng, B., Ma, X., et al. (2026). [SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting.](https://arxiv.org/abs/2604.10688) *arXiv:2604.10688*.
+1. Fu, Y., Huang, H., Jiang, K., Liu, J., Jiang, Z., Zhu, Y., & Zhao, D. (2026). [Revisiting On-Policy Distillation: Empirical Failure Modes and Simple Fixes.](https://arxiv.org/abs/2603.25562) *arXiv: 2603.25562*. §2 估计器与失败模式, §3 式 (6)-(8), Table 1-4, 附录 D-H.
+2. Luo, F., Chuang, Y. -N., Wang, G., Xu, Z., Han, X., Zhang, T., & Braverman, V. (2026). [Demystifying OPD: Length Inflation and Stabilization Strategies for Large Language Models.](https://arxiv.org/abs/2604.08527) *arXiv: 2604.08527*. §3 指标与机制, 式 (3)-(6), Table 1-4.
+3. Li, Y., Zuo, Y., He, B., et al. (2026). [Rethinking On-Policy Distillation of Large Language Models: Phenomenology, Mechanism, and Recipe.](https://arxiv.org/abs/2604.13016) *arXiv: 2604.13016*. §3-6, Figure 2-16. 代码: [thunlp/OPD](https://github.com/thunlp/OPD).
+4. Zheng, B., Ma, X., et al. (2026). [SCOPE: Signal-Calibrated On-Policy Distillation Enhancement with Dual-Path Adaptive Weighting.](https://arxiv.org/abs/2604.10688) *arXiv: 2604.10688*.
 5. Lu, K., & Thinking Machines Lab. (2025). [On-Policy Distillation.](https://thinkingmachines.ai/blog/on-policy-distillation) *Thinking Machines Lab: Connectionism*.
 6. Gu, Y., Dong, L., Wei, F., & Huang, M. (2024). [MiniLLM: Knowledge Distillation of Large Language Models.](https://arxiv.org/abs/2306.08543) *ICLR*.
 7. Agarwal, R., et al. (2024). [On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes.](https://arxiv.org/abs/2306.13649) *ICLR*.
-8. Zhang, L., & Ba, J. (2026). [EMA Policy Gradient: Taming Reinforcement Learning for LLMs with EMA Anchor and Top-k KL.](https://arxiv.org/abs/2602.04417) *arXiv:2602.04417*.
+8. Zhang, L., & Ba, J. (2026). [EMA Policy Gradient: Taming Reinforcement Learning for LLMs with EMA Anchor and Top-k KL.](https://arxiv.org/abs/2602.04417) *arXiv: 2602.04417*.

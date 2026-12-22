@@ -21,7 +21,7 @@ Tencent Hunyuan
 
 # Hunyuan-TurboS: Advancing Large Language Models through Mamba-Transformer Synergy and Adaptive Chain-of-Thought
 
-Hunyuan-TurboS: 用 Mamba 与 Transformer 协同, 加上自适应CoT, 推进大语言模型.
+Hunyuan-TurboS: 用 Mamba 与 Transformer 协同, 加上自适应 CoT, 推进大语言模型.
 
 **Tencent Hunyuan Team**
 
@@ -54,7 +54,7 @@ Large Language Models (LLMs) have witnessed unprecedented acceleration in their 
 
 Hunyuan-TurboS exhibits several innovative characteristics that establish it as a powerful LLM achieving an excellent balance between performance and efficiency. First, it synergistically combines the efficient long-sequence processing capabilities of the Mamba (Gu & Dao, 2023) architecture with the superior contextual understanding of the Transformer (Vaswani et al., 2017) architecture. Second, it employs an adaptive long-short chain-of-thought mechanism. This integrates the advantages of short chainof-thought models (e.g., GPT-4o (OpenAI, 2024a)), such as rapid response and computation-friendly inference, with the excellent complex reasoning capabilities of long chain-of-thought models (e.g., o3 (OpenAI, 2025)). When faced with simple questions, TurboS automatically activates a "no thinking" mode to deliver results of sufficient quality at minimal computational cost. Conversely, when encountering complex problems, TurboS automatically switches to a "thinking" mode, employing deep reasoning methods such as step-by-step analysis, self-reflection, and backtracking to arrive at highly accurate answers.
 
-Hunyuan-TurboS 有几个新特点, 让它在性能和效率之间平衡得很好. 第一, 它把 Mamba (Gu & Dao, 2023) 架构处理长序列的效率, 和 Transformer (Vaswani et al., 2017) 架构更强的上下文理解结合在一起. 第二, 它采用自适应长短 CoT机制. 短 CoT模型 (如 GPT-4o (OpenAI, 2024a)) 响应快, 推理省计算; 长 CoT模型 (如 o3 (OpenAI, 2025)) 擅长复杂推理. 这一机制把两边的长处合到一起. 遇到简单问题, TurboS 自动启用 「no thinking」 模式, 用最少的计算给出够用的结果. 遇到复杂问题, TurboS 自动切到 「thinking」 模式, 用逐步分析, 自我反思, 回溯等深度推理方法得到高准确度的答案.
+Hunyuan-TurboS 有几个新特点, 让它在性能和效率之间平衡得很好. 第一, 它把 Mamba (Gu & Dao, 2023) 架构处理长序列的效率, 和 Transformer (Vaswani et al., 2017) 架构更强的上下文理解结合在一起. 第二, 它采用自适应长短 CoT 机制. 短 CoT 模型 (如 GPT-4o (OpenAI, 2024a)) 响应快, 推理省计算; 长 CoT 模型 (如 o3 (OpenAI, 2025)) 擅长复杂推理. 这一机制把两边的长处合到一起. 遇到简单问题, TurboS 自动启用 「no thinking」 模式, 用最少的计算给出够用的结果. 遇到复杂问题, TurboS 自动切到 「thinking」 模式, 用逐步分析, 自我反思, 回溯等深度推理方法得到高准确度的答案.
 
 Hunyuan-TurboS is a hybrid architecture that integrates Transformer, Mamba2 (Dao & Gu, 2024), and Feed-Forward Network (FFN) components, designed for scalability and efficiency in both training and inference. With 128 layers (57 Mamba, 7 Attention, and 64 FFN), the model scales to 56B activated parameters and 560B total parameters. The architecture employs an "AMF" (Attention → Mamba2 → FFN) and "MF" (Mamba2 → FFN) block pattern to balance performance and efficiency, for long-context tasks. Mamba2 layers achieve linear complexity, while Grouped-Query Attention (GQA) (Ainslie et al., 2023) further minimizes KV cache overhead. The FFN layers use an MoE structure with 32 experts, activating 1 shared and 2 specialized experts per token. Hunyuan-TurboS is pre-trained on a 16T highquality token dataset, supporting a context length of up to 256K. Notably, Hunyuan-TurboS is the first industry-deployed large-scale Mamba-based model, setting a new paradigm for efficient large-scale pre-trained models.
 
@@ -71,7 +71,7 @@ Hunyuan-TurboS 是混合架构, 由 Transformer, Mamba2 (Dao & Gu, 2024) 和前�
 
 Our post-training strategy for Hunyuan-TurboS encompasses four critical modules designed to significantly enhance its capabilities. Initially, Supervised Fine-Tuning establishes a robust foundation by methodically curating 3M natural and synthetic (Wang et al., 2022; Luo et al., 2023b; Zeng et al., 2024; Luo et al., 2023a; Wei et al., 2023b) instruction data, categorized by comprehensively delineated topics across diverse domains and implementing multi-dimensional metrics for rigorous filtering and quality assurance. We then introduce a novel Adaptive Long-short Chain-of-Thought Fusion method, enabling the model to autonomously select optimal reasoning strategies, efficiently allocate computational resources, and enhance response readability through lossless compression and reformatting of lengthy chains of thoughts, achieved via a teacher model refined through dedicated SFT and a unique reinforcement learning framework with difficulty-adaptive and CoT compression rewards. Subsequently, Multi-round Deliberation Learning involves the SFT model comparing other cutting-edge Hunyuan models in a simulated evaluation environment, an iterative refinement cycle driven by evaluations from a multi-LLM judge ensemble and human expert oversight to strategically identify and address capability gaps, informing subsequent SFT iterations. Finally, a Two-stage Large-scale Reinforcement Learning process, leveraging GRPO, further hones the model. The first stage focuses on bolstering reasoning capabilities, while the second stage aims to improve general instruction-following proficiency across all domains. This synergistic, multi-faceted strategy aims to cultivate a highly capable, efficient, and adaptable language model.
 
-Hunyuan-TurboS 的后训练有四个关键模块. 第一是监督微调: 系统地整理 300 万条自然和合成 (Wang et al., 2022; Luo et al., 2023b; Zeng et al., 2024; Luo et al., 2023a; Wei et al., 2023b) 的指令数据, 按覆盖多个领域的细分主题归类, 用多维指标严格过滤, 保证质量, 打下基础. 第二是新的自适应长短 CoT融合方法: 模型自己选择推理策略, 高效分配计算资源, 并对冗长的CoT做无损压缩和重排, 让回答更好读. 这一步靠一个教师模型完成, 教师模型先经过专门的 SFT, 再经过一个带难度自适应奖励和 CoT 压缩奖励的强化学习框架. 第三是多轮 Deliberation Learning: SFT 模型在模拟的评测环境里和其他前沿混元模型比较, 由多 LLM 评审团和人类专家监督驱动迭代, 有针对性地找出并补上能力短板, 结果反馈给下一轮 SFT. 最后是基于 GRPO 的两阶段大规模强化学习, 继续打磨模型. 第一阶段加强推理能力, 第二阶段提升所有领域的通用指令遵循. 这几步配合起来, 目标是得到能力强, 效率高, 适应面广的语言模型.
+Hunyuan-TurboS 的后训练有四个关键模块. 第一是监督微调: 系统地整理 300 万条自然和合成 (Wang et al., 2022; Luo et al., 2023b; Zeng et al., 2024; Luo et al., 2023a; Wei et al., 2023b) 的指令数据, 按覆盖多个领域的细分主题归类, 用多维指标严格过滤, 保证质量, 打下基础. 第二是新的自适应长短 CoT 融合方法: 模型自己选择推理策略, 高效分配计算资源, 并对冗长的 CoT 做无损压缩和重排, 让回答更好读. 这一步靠一个教师模型完成, 教师模型先经过专门的 SFT, 再经过一个带难度自适应奖励和 CoT 压缩奖励的强化学习框架. 第三是多轮 Deliberation Learning: SFT 模型在模拟的评测环境里和其他前沿混元模型比较, 由多 LLM 评审团和人类专家监督驱动迭代, 有针对性地找出并补上能力短板, 结果反馈给下一轮 SFT. 最后是基于 GRPO 的两阶段大规模强化学习, 继续打磨模型. 第一阶段加强推理能力, 第二阶段提升所有领域的通用指令遵循. 这几步配合起来, 目标是得到能力强, 效率高, 适应面广的语言模型.
 
 Both human and automated evaluations demonstrate the competitive capabilities of Hunyuan-TurboS. In the LMSys Chatbot Arena, known for its blind, side-by-side human evaluations that minimize bias and offer objective capability assessment, Hunyuan-TurboS achieved a notable score of 1356. This places it among the top 7 models, outperforming strong contenders like Gemini-2.0-Flash-001, o4- mini and Gemma-3-27B-it. Notably, in categories such as Math, Multi-Turn, and Longer Query, our model ranks among the top 5. For comprehensive automated assessment, we evaluated Hunyuan-TurboS across 23 benchmarks encompassing mathematical reasoning, logical reasoning, code generation, knowledge, alignment tasks, and instruction following. The model achieved an average score of 77.9%, significantly outperforming comparable non-reasoning models. While its performance approaches that of computationally intensive reasoning models, Hunyuan-TurboS demonstrates a remarkable balance of efficiency and effectiveness, particularly considering its substantially lower inference costs.
 
@@ -105,7 +105,7 @@ Our main contribution includes:
 
 (2) **Adaptive CoT Fusion:** We developed an Adaptive Long-short Chain-of-Thought Fusion method, enabling dynamic selection of reasoning strategies via a specially trained teacher model and reinforcement learning. Notably, our model delivers performance comparable to that of top-tier reasoning model in the LMSYS Chatbot Arena while utilizing only about 50% of the generation tokens, highlighting significant improvements in token efficiency which directly translate to reduced generation costs.
 
-(2) 自适应 CoT 融合: 我们提出自适应长短 CoT融合方法, 借助专门训练的教师模型和强化学习, 让模型动态选择推理策略. 在 LMSYS Chatbot Arena 上, 我们的模型和顶级推理模型表现相当, 生成 token 只用了约 50%, token 效率明显提高, 生成成本直接下降.
+(2) 自适应 CoT 融合: 我们提出自适应长短 CoT 融合方法, 借助专门训练的教师模型和强化学习, 让模型动态选择推理策略. 在 LMSYS Chatbot Arena 上, 我们的模型和顶级推理模型表现相当, 生成 token 只用了约 50%, token 效率明显提高, 生成成本直接下降.
 
 (3) **Deliberation Learning:** We implemented Multi-round Deliberation Learning, where the SFT model iteratively refines its capabilities by competing against other models, guided by an LLM-judge ensemble and Human expert oversight.
 
@@ -382,7 +382,7 @@ As shown in the Figure 3, our approach to post-train Hunyuan-TurboS encompasses 
 
 (2) **Adaptive Long-short Chain-of-Thought Fusion**: We propose a novel method to enable the model to autonomously select optimal reasoning strategies and efficiently allocate computational resources based on task requirements. This approach also enhances the readability of responses through lossless compression and reformatting of lengthy chains of thoughts.
 
-(2) 自适应长短 CoT融合: 我们提出一种新方法, 让模型根据任务需要自己选择最合适的推理策略, 高效分配计算资源. 这一方法还对冗长的CoT做无损压缩和重排, 提升回答的可读性.
+(2) 自适应长短 CoT 融合: 我们提出一种新方法, 让模型根据任务需要自己选择最合适的推理策略, 高效分配计算资源. 这一方法还对冗长的 CoT 做无损压缩和重排, 提升回答的可读性.
 
 (3) **Multi-round Deliberation Learning**: The SFT model will compete with other cutting-edge Hunyuan models across an extensive instruction collection, with a strategic focus on identifying and addressing capability gaps between Hunyuan-TurboS and other top-tier Hunyuan models.
 
@@ -464,11 +464,11 @@ Based on above topics, we create an SFT dataset of 3 million samples (reasoning 
 
 (2) 非推理数据. 非推理数据直接用各主题的原始回答做 SFT.
 
-## 3.2 Adaptive Long-short Chain-of-Thought Fusion (自适应长短 CoT融合)
+## 3.2 Adaptive Long-short Chain-of-Thought Fusion (自适应长短 CoT 融合)
 
 The short chain-of-thought mode excels at quick, heuristic decision-making and is suitable for solving simple problems. The long chain-of-thought mode relies on deep reasoning to make more accurate judgments and reduce biases, making it appropriate for complex problems. If an LLM operates solely in the short CoT mode, it struggles with complex and difficult problems. Conversely, if it operates only in the long CoT mode, many everyday problems requiring quick responses would consume excessive inference resources. We propose an adaptive long-short CoT fusion method that creatively integrates these two reasoning modes into a single model, allowing the LLM to autonomously decide whether to use long or short CoT and determine the depth of reasoning based on the complexity of the problem. Previous studies (Guo et al., 2025; OpenAI, 2024b) have revealed that long CoT is particularly effective in reasoning fields such as mathematics. Therefore, we apply adaptive long-short CoT fusion for reasoning data (e.g., mathematics, STEM), while primarily utilizing the short CoT mode for non-reasoning data. We
 
-短 CoT模式擅长快速, 启发式的决策, 适合简单问题. 长 CoT模式靠深度推理做出更准确的判断, 减少偏差, 适合复杂问题. 如果 LLM 只用短 CoT, 难题就吃力; 如果只用长 CoT, 许多需要快速回答的日常问题会耗掉过多推理资源. 我们提出自适应长短 CoT 融合方法, 把两种推理模式放进同一个模型, 让 LLM 按问题复杂度自己决定用长 CoT 还是短 CoT, 以及推理多深. 已有研究 (Guo et al., 2025; OpenAI, 2024b) 表明长 CoT 在数学等推理领域特别有效. 所以推理数据 (如数学, STEM) 用自适应长短 CoT 融合, 非推理数据主要用短 CoT 模式. 我们 (句子接到下一页)
+短 CoT 模式擅长快速, 启发式的决策, 适合简单问题. 长 CoT 模式靠深度推理做出更准确的判断, 减少偏差, 适合复杂问题. 如果 LLM 只用短 CoT, 难题就吃力; 如果只用长 CoT, 许多需要快速回答的日常问题会耗掉过多推理资源. 我们提出自适应长短 CoT 融合方法, 把两种推理模式放进同一个模型, 让 LLM 按问题复杂度自己决定用长 CoT 还是短 CoT, 以及推理多深. 已有研究 (Guo et al., 2025; OpenAI, 2024b) 表明长 CoT 在数学等推理领域特别有效. 所以推理数据 (如数学, STEM) 用自适应长短 CoT 融合, 非推理数据主要用短 CoT 模式. 我们 (句子接到下一页)
 
 <!-- page 10 of 26 -->
 
@@ -827,7 +827,7 @@ Table 4: Comparison among Hunyuan-TurboS-20250416 and other AI models. The highe
 
 The Hunyuan-TurboS model demonstrates significant performance improvements through innovative methodologies including hybrid long-short chain-of-thought integration and multi-phase reinforcement learning. Our comprehensive evaluation reveals the following key findings:
 
-Hunyuan-TurboS 通过长短 CoT混合集成和多阶段强化学习等方法取得明显提升. 评测的主要发现如下:
+Hunyuan-TurboS 通过长短 CoT 混合集成和多阶段强化学习等方法取得明显提升. 评测的主要发现如下:
 
 **Mathematical Reasoning** Hunyuan-TurboS achieves state-of-the-art performance among no-reasoning models, ranking second only to DeepSeek-v3-0324. The performance gap manifests primarily in AIME2024 and AIME2025 benchmarks (1-3 sample difference), while showing substantial advantages over other no-reasoning models across multiple datasets including GSM8k (hunyuan 94.4% vs gpt4.5 91.9%), MATH (hunyuan 90% vs gpt4.5 86.2%), and OlympiadBench (hunyuan 76.1% vs gpt4.5 67.6%).
 
@@ -879,7 +879,7 @@ Efficient Inference is paramount for the practical application of LLMs, particul
 
 As detailed in Table 5 and Table 3, the results demonstrate that Hunyuan-TurboS achieves the most cost-efficient output generation among all evaluated models. Notably, our model delivers performance comparable to that of Deepseek-R1 in the LMSYS Chatbot Arena while utilizing only 52.8% of the tokens, highlighting significant improvements in token efficiency which directly translate to reduced generation costs. Furthermore, Hunyuan-TurboS requires merely 40.5% of Qwen3-235B-A22B's generation cost. These findings demonstrate the effectiveness of our proposed Adaptive Long-short Chain-of-Thought Fusion approach, also underscore Hunyuan-TurboS's strong capabilities in providing high-performance LLM inference with superior cost-effectiveness.
 
-如表 5 和表 3 所示, Hunyuan-TurboS 在所有被评模型里输出生成最省成本. 我们的模型在 LMSYS Chatbot Arena 上和 Deepseek-R1 表现相当, 只用了 52.8% 的 token, token 效率明显提高, 生成成本直接下降. 此外, Hunyuan-TurboS 的生成成本只有 Qwen3-235B-A22B 的 40.5%. 作者认为这说明自适应长短 CoT融合方法有效, 也说明 Hunyuan-TurboS 能以更高的性价比提供高性能的 LLM 推理.
+如表 5 和表 3 所示, Hunyuan-TurboS 在所有被评模型里输出生成最省成本. 我们的模型在 LMSYS Chatbot Arena 上和 Deepseek-R1 表现相当, 只用了 52.8% 的 token, token 效率明显提高, 生成成本直接下降. 此外, Hunyuan-TurboS 的生成成本只有 Qwen3-235B-A22B 的 40.5%. 作者认为这说明自适应长短 CoT 融合方法有效, 也说明 Hunyuan-TurboS 能以更高的性价比提供高性能的 LLM 推理.
 
 > **确认:** 52.8% 和 40.5% 是用表 5 的哪两个数除出来的? 第 3 页还写过 「about 50%」.
 > 1207.8 / 2979.2 ≈ 40.5%, 和正文一致. 1207.8 / 2283.5 ≈ 52.9%, 正文写 52.8%, 差 0.1 个百分点. 第 3 页贡献列表的 「about 50%」 就是这组对 DeepSeek-R1 的比值取整. Arena 那一半来自表 3: TurboS 1356, DeepSeek-R1 1355. 这些比例比的都是输出 token 数, 正文把 40.5% 说成 「generation cost」, 表 5 里只有 token 数, 没有价格, 也没有时延.

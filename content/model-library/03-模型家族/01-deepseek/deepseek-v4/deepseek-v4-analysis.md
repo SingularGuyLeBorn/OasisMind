@@ -19,7 +19,7 @@ V4 相对 V3 保留了 DeepSeekMoE 与 MTP, 改了四处: 注意力从 MLA 换�
 
 ### 1.1. MoE 的小改动与 MTP
 
-MoE 仍是 DeepSeekMoE 的细粒度加共享专家结构, 见 [DeepSeek-MoE](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.6-MoE/01-DeepSeek-MoE/01-DeepSeek-MoE.md). 相对 V3 有四处改动.
+MoE 仍是 DeepSeekMoE 的细粒度加共享专家结构, 见 [DeepSeek-MoE](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.6-MoE/2.6.1-DeepSeek-MoE/2.6.1-DeepSeek-MoE.md). 相对 V3 有四处改动.
 
 - 计算亲和度的激活从 Sigmoid 换成 $\sqrt{\mathrm{Softplus}(\cdot)}$, 后者没有上界, 在大输入时按平方根增长, 报告没有解释为什么换.
 - 继续用无辅助损失均衡, 另加一个很小的序列级均衡损失防止单条序列内极端不均.
@@ -68,7 +68,7 @@ $$
 
 以 $m=4$ 算第 $i$ 个条目: 它取 token $4i$ 到 $4i+3$ 的 $C^a$ 和 token $4i-4$ 到 $4i-1$ 的 $C^b$, 共 8 个向量; softmax 沿这 8 个位置做, 且每个特征维各做一次, 所以 $S$ 和 $C$ 同形, 用 $\odot$ 相乘. $B^a$, $B^b$ 是块内位置的可学习偏置, 让「块内第几个 token」本身带权重. 每个 token 因此出现在两个条目里: 以 $C^a$ 身份进自己所在块的条目, 以 $C^b$ 身份进下一块的条目. 相邻压缩条目的窗口有重叠, 但每 $m$ 个 token 只产生一个条目, 所以序列长度压到 $1/m$. 两个模型都取 $m=4$. HCA 的式 (20)–(23) 是去掉 $b$ 那一路的同一结构, 块长 $m'=128$, 每个条目只对自己块内 128 个 token 做逐维 softmax 加权, 块与块不重叠.
 
-这种压缩和 MLA 的低秩压缩方向不同. MLA 把每个 token 的 KV 压到低维潜变量, token 数不变, 见 [MLA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.2-注意力机制/2.2.2-多头注意力变体/03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md); CSA 让每个条目仍是 512 维的完整向量, 但条目数减到四分之一. 压缩权重逐维度独立(Hadamard 积), 等于每个特征维可以选择从块内哪几个 token 取信息. 与 NSA 的块压缩相比, CSA 用重叠窗口和两组 KV 让块边界处的信息不被切断, NSA 的做法见 [NSA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/02-原生稀疏注意力机制NSA/02-原生稀疏注意力机制NSA.md). 报告没有给 $m$ 取 2, 4, 8 的对比.
+这种压缩和 MLA 的低秩压缩方向不同. MLA 把每个 token 的 KV 压到低维潜变量, token 数不变, 见 [MLA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.2-注意力机制/2.2.2-多头注意力变体/03-MLA-低秩潜变量与解耦RoPE/03-MLA-低秩潜变量与解耦RoPE.md); CSA 让每个条目仍是 512 维的完整向量, 但条目数减到四分之一. 压缩权重逐维度独立(Hadamard 积), 等于每个特征维可以选择从块内哪几个 token 取信息. 与 NSA 的块压缩相比, CSA 用重叠窗口和两组 KV 让块边界处的信息不被切断, NSA 的做法见 [NSA](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4.2-原生稀疏注意力机制NSA/2.4.2-原生稀疏注意力机制NSA.md). 报告没有给 $m$ 取 2, 4, 8 的对比.
 
 ### 2.2. CSA 第二步: 索引器选块, MQA 计算
 
@@ -91,7 +91,7 @@ $$
 | 缓存怎么变 | 每 4 个 token 追加一个主 KV 条目和一个索引键; 不满 4 个的尾巴放在状态缓存里 | 每 128 个 token 追加一个条目; 尾巴同样暂存 |
 | 丢了什么 | 块内 4 个 token 的逐 token 细节只剩加权和; 没被 top-k 选中的条目这一层完全看不到 | 128 个 token 的细节压成一条, 远处只剩粗粒度信息, 精确定位靠交错的 CSA 层和滑动窗口 |
 
-两种层交错, 是让每一层都只付一种代价: CSA 层的远程信息是细的但不全, HCA 层的远程信息是全的但粗. 1M 长度下 HCA 每层只有约 8192 个条目, 稠密计算不贵; CSA 每层约 26 万个条目, 打分开销落在索引器上. CSA 与 HCA 的对比和更多背景见 [CSA-HCA 混合压缩注意力](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/04-CSA-HCA-混合压缩注意力/04-CSA-HCA-混合压缩注意力.md).
+两种层交错, 是让每一层都只付一种代价: CSA 层的远程信息是细的但不全, HCA 层的远程信息是全的但粗. 1M 长度下 HCA 每层只有约 8192 个条目, 稠密计算不贵; CSA 每层约 26 万个条目, 打分开销落在索引器上. CSA 与 HCA 的对比和更多背景见 [CSA-HCA 混合压缩注意力](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4.4-CSA-HCA-混合压缩注意力/2.4.4-CSA-HCA-混合压缩注意力.md).
 
 ### 2.4. 注意力的四项补充设计
 
@@ -161,7 +161,7 @@ Table 1 在统一的内部框架下比较三个 Base. Flash-Base 激活 13B, 总
 
 ### 5.1. 专家训练: 三档推理, 生成式奖励与工具格式
 
-后训练先按领域训专家, 每个专家先 SFT 再用 GRPO 做 RL, 超参沿用前作, 见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md). 领域包括数学, 代码, Agent, 指令跟随等. 推理投入分三档: Non-think 直接给摘要; Think High 先写思考 token 再给摘要; Think Max 在系统提示开头加一句 「Reasoning Effort: Absolute maximum with no shortcuts permitted.」 三档对应 RL 时不同的长度惩罚和上下文窗口, 评测中上下文分别是 8K, 128K, 384K. 报告没有给三档各自的长度惩罚系数.
+后训练先按领域训专家, 每个专家先 SFT 再用 GRPO 做 RL, 超参沿用前作, 见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md). 领域包括数学, 代码, Agent, 指令跟随等. 推理投入分三档: Non-think 直接给摘要; Think High 先写思考 token 再给摘要; Think Max 在系统提示开头加一句 「Reasoning Effort: Absolute maximum with no shortcuts permitted.」 三档对应 RL 时不同的长度惩罚和上下文窗口, 评测中上下文分别是 8K, 128K, 384K. 报告没有给三档各自的长度惩罚系数.
 
 难验证任务不再用标量奖励模型, 改用带 rubric 的 RL 数据和生成式奖励模型(GRM), 并且直接对 GRM 本身做 RL: actor 网络同时充当 GRM, 评判能力和生成能力一起优化, 报告说这样只需要少量多样的人工标注. 工具调用改用 XML 格式, 加一个特殊 token `|DSML|`, 报告说 XML 能减少转义失败和工具调用错误. 交错思考比 V3.2 更进一步: 工具调用场景下所有推理内容在整段对话中保留, 包括跨用户消息; 普通对话仍在新用户消息到来时丢弃旧推理. Quick Instruction 在输入序列后追加专用特殊 token, 直接复用已算好的 KV cache 完成是否搜索, 生成搜索词, 判断权威性和领域等辅助任务, 省掉单独小模型的重复预填充, 降低首 token 延迟.
 

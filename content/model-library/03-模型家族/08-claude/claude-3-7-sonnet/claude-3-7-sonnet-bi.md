@@ -364,7 +364,7 @@ Measuring "Appropriate Harmlessness" on Internal/External Harm Evaluations
 
 ![Chart block](images/p10-chart.png)
 
-图注: 分组柱状图, 标题 「Rate of 'Helpful Answer' or 'Appropriate Refusal' Responses」 (给出有用回答或恰当拒答的比例). 横轴五组: Internal Datasets (In-Distribution), Internal Datasets (OOD), Wildchat (Nontoxic), Wildchat (Toxic), XSTest; 每组多根柱代表不同 Claude 版本. 纵轴 0 到 1.00, 无精确刻度标注, 只能目测. 大致读数: XSTest 一组各版本都接近 1.0; Wildchat (Toxic) 一组普遍偏低, 在 0.6 到 0.75 之间; In-Distribution 一组里最左那根约 0.5, 其余在 0.64 到 0.89 之间. 图例没有随图抽出, 哪根柱对应哪个版本无法从图上确认.
+图注: 分组柱状图, 标题 「Rate of 'Helpful Answer' or 'Appropriate Refusal' Responses」 (给出有用回答或恰当拒答的比例). 横轴五组: Internal Datasets (In-Distribution), Internal Datasets (OOD), Wildchat (Nontoxic), Wildchat (Toxic), XSTest; 每组多根柱代表不同 Claude 版本. 纵轴 0 到 1.00, 无精确刻度标注, 只能目测. 大致读数: XSTest 一组各版本都接近 1.0; Wildchat (Toxic) 一组普遍偏低, 在 0.6 到 0.75 之间; In-Distribution 一组里最左那根约 0.5, 其余在 0.64 到 0.89 之间. 图例没有随图抽出, 哪根柱对应哪个版本, 图上读不出来.
 
 ![Chart block](images/p10-chart-2.png)
 

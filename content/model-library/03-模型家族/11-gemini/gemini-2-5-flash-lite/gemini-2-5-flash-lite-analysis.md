@@ -9,7 +9,7 @@ excerpt: "文章发在 Google 的开发者博客 (developers.googleblog.com) 上
 
 # Gemini 2.5 Flash-Lite 稳定版: 公告解读
 
-来源: 同目录 `gemini-2-5-flash-lite.md` (页标记 `page 1 of 4` 到 `page 4 of 4`) 与 `gemini-2-5-flash-lite.pdf`. 逐段双语对照和逐条疑问在 `gemini-2-5-flash-lite-bi.md`, 疑问紧跟在对应段落之后, 本文不重复原句. md 与 PDF 对不上的地方以 PDF 为准, 源文件本身不改.
+来源: 同目录 `gemini-2-5-flash-lite.md` (页标记 `page 1 of 4` 到 `page 4 of 4`) 与 `gemini-2-5-flash-lite.pdf`. 逐段双语对照和逐条疑问在 `gemini-2-5-flash-lite-bi.md`, 疑问紧跟在对应段落之后.
 
 ## 1. 材料性质: 一篇正式开放公告
 

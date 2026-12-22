@@ -36,7 +36,7 @@ SWA 的想法很朴素: 每一层只看前面固定长度的窗口, 层数一叠
 
 窗口的边界还有一处前后不一. 图 1 图注说每个 token 「at most W tokens」, 图中 W = 3, 掩码每行恰好 3 个 1, 连自己在内. 正文却写成位置 i - W 到 i, 闭区间是 W + 1 个位置. 图 3 的掩码可以当作裁判: 每个查询 token 都恰好看 4 个位置, 与图 2 的 W = 4 对应. 所以图的约定是 「含自己共 W 个」, 正文的区间写法多了一个. 对 W = 4096 来说差一个位置无关紧要, 但照着正文公式写实现的人会写出和官方掩码不同的边界.
 
-速度方面, 正文只给了一个数: 16K 序列, W = 4096, 改过的 FlashAttention 和 xFormers 比 vanilla attention 快 2 倍. 这个 16K 已经超过了 context_len 的 2 倍, 比较的基线是 vanilla attention 而不是同样用 FlashAttention 的全注意力, 也没有交代硬件, batch 和是否端到端. 所以这个 2 倍更像一个实现层面的示意, 不适合拿去和别的长上下文方法直接比较. 相关背景见本库 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/03-FlashAttention-IO感知分块/03-FlashAttention-IO感知分块.md) 和 [稀疏与压缩注意力](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4-稀疏注意力.md).
+速度方面, 正文只给了一个数: 16K 序列, W = 4096, 改过的 FlashAttention 和 xFormers 比 vanilla attention 快 2 倍. 这个 16K 已经超过了 context_len 的 2 倍, 比较的基线是 vanilla attention 而不是同样用 FlashAttention 的全注意力, 也没有交代硬件, batch 和是否端到端. 所以这个 2 倍更像一个实现层面的示意, 不适合拿去和别的长上下文方法直接比较. 相关背景见本库 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/2.3.3-FlashAttention-IO感知分块/2.3.3-FlashAttention-IO感知分块.md) 和 [稀疏与压缩注意力](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4-稀疏注意力.md).
 
 ## 4. 滚动缓存与分块预填充
 

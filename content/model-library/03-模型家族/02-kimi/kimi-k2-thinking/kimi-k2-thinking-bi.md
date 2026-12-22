@@ -530,7 +530,7 @@ The table below shows that Kimi K2 Thinking matches or surpasses the latest open
 
 
 
-4. **关于 HLE(带工具)与智能体搜索基准:** a. K2 Thinking 配备搜索, 代码解释器与网页浏览工具. b. BrowseComp-ZH, Seal-0, FinSearchComp-T3 各独立跑 4 次, 报平均(avg@4). c. 裁判用 o3-mini, 配置与官方 HLE 一致; 裁判提示取自官方仓库原文. d. HLE 最大步数 120, 每步推理预算 48 k token; 智能体搜索任务上限 300 步, 每步 24 k token 推理预算. e. 若工具结果使累计输入超过模型上下文上限(256k), 采用简单上下文管理: 隐藏此前全部工具输出. f. 访问 Hugging Face 网页可能导致部分基准(如 HLE)数据泄漏. 不屏蔽 Hugging Face 时, K2 Thinking 在 HLE 上可达 51.3. 为保证公平严格对比, 测试时屏蔽了 Hugging Face 访问.
+4. **关于 HLE(带工具)与智能体搜索基准:** a. K2 Thinking 配备搜索, 代码解释器与网页浏览工具. b. BrowseComp-ZH, Seal-0, FinSearchComp-T3 各独立跑 4 次, 报平均(avg@4). c. 裁判用 o3-mini, 配置与官方 HLE 一致; 裁判提示取自官方仓库原文. d. HLE 最大步数 120, 每步推理预算 48 k token; 智能体搜索任务上限 300 步, 每步 24 k token 推理预算. e. 若工具结果使累计输入超过模型上下文上限(256k), 采用简单上下文管理: 隐藏此前全部工具输出. f. 访问 Hugging Face 网页可能导致部分基准(如 HLE)数据泄漏. 不屏蔽 Hugging Face 时, K2 Thinking 在 HLE 上可达 51.3. 为保证公平严格对比, 评测时屏蔽了 Hugging Face 访问.
 
 5. **For Coding Tasks:** a. Terminal-Bench scores were obtained with the default agent framework (Terminus-2) and the provided JSON parser. b. For other coding tasks, the result was produced with our in-house evaluation harness. The harness is derived from SWE-agent, but we clamp the context windows of the Bash and Edit tools and rewrite the system prompt to match the task semantics. c. All reported scores of coding tasks are averaged over 5 independent runs.
 

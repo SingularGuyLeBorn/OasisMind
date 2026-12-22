@@ -57,7 +57,7 @@ teacher 的谱系比模型本身更复杂. 预训练用 Mistral Small 3.1, 指�
 
 图 2 给了这套流程的 loss 曲线. 横轴 Training Completion 从 0 到 1, 在 0.3 和 0.6 两处标了 Prune: 14B 占 0 到 0.3, 8B 占 0.3 到 0.6, 3B 占 0.6 到 1.0 (读图). 14B 从约 4.5 降到约 1.1, 离 teacher 的约 1.07 只差约 0.03; 8B 剪完跳到约 7, 最后停在约 1.3; 3B 剪完跳到 10 以上, 最后约 1.55 (读图). 剪得越狠, 跳得越高, 最后离 teacher 越远. 3B 分到的进度最多, 可能正是因为它要从最高的 loss 爬回来, 但论文没解释分配依据, 也没说横轴按 token 还是按步数.
 
-「data repetition is avoided」 这句话意味着三个尺寸吃的是同一份数据的前后三段, 每段只用一次. 如果把 1 到 3 万亿 token 理解为整条级联的总量, 那么按图 2 的比例, 3B 自己只训了其中约 40%, 即 0.4 到 1.2 万亿; 前面 60% 的数据只通过继承的权重间接进入 3B. 如果 1 到 3 万亿是每个尺寸各自累计的量, 结论又不一样. 论文把整个过程说成 「父模型带剪枝的持续预训练」, 这个说法支持前一种理解, 但页面没有写死.
+「data repetition is avoided」 这句话意味着三个尺寸吃的是同一份数据的前后三段, 每段只用一次. 如果把 1 到 3 万亿 token 理解为整条级联的总量, 那么按图 2 的比例, 3B 自己只训了其中约 40%, 即 0.4 到 1.2 万亿; 前面 60% 的数据只通过继承的权重间接进入 3B. 如果 1 到 3 万亿是每个尺寸各自累计的量, 结论又不一样. 论文把整个过程说成 「父模型带剪枝的持续预训练」, 这个说法支持前一种理解, 但页面没有写明.
 
 和 Qwen3 的 36 万亿相比, 1 到 3 万亿少了 12 到 36 倍; 和 Llama3 的 15 万亿相比少了 5 到 15 倍. 这个对比有一处不对等: Ministral 3 的起点是一个已经训好的 24B 模型, 24B 本身吃了多少 token 本页未印. 所以 「1 到 3 万亿」 是增量成本, 不是这批模型见过的全部数据. 论文说级联蒸馏 「significantly more FLOP efficient」, 也没给出 FLOP 数字, 省了多少只能从 token 数粗看.
 
@@ -85,7 +85,7 @@ teacher 的谱系比模型本身更复杂. 预训练用 Mistral Small 3.1, 指�
 
 Instruct 线是 SFT 加 ODPO. SFT 用 fp8 量化跑, 损失是 teacher 的 logit 蒸馏, 视觉编码器冻结, 适配层可训练. ODPO 每题从当前策略用温度 0.7 采两条回答, 由成对奖励模型 PWRM 判断哪条更好; 损失在经典 DPO 上改了三处: 用 PWRM 的概率输出代替硬的胜负标签, 调 PWRM 温度校准概率, 用 β 重标定让损失对 β 不那么敏感. 工程上还有两个实用的做法: 采样中出现死循环的回答直接判负, 以及生成时允许执行工具. 论文说在线版对压住无限生成 「particularly important」, 但 Instruct 的 SFT 版, 离线 DPO 版, ODPO 版之间没有给对比数. DPO 在线化的一般思路见 [OAIF: 在线 AI 反馈](../../../../LargeLanguageModelGuide/4-后训练/4.6-偏好优化/4.6.2-在线偏好与自对弈/01-OAIF-在线AI反馈/01-OAIF-在线AI反馈.md).
 
-Reasoning 线是 SFT, GRPO, ODPO 三段, 起点是长上下文预训练 checkpoint, 不是 Instruct. 推理 SFT 混合了短 CoT (来自通用 SFT 数据) 和长 CoT (带专用 system prompt 的推理轨迹), 覆盖数学, 编程, 对话, 指令遵循, 多语言, 工具, 视觉推理. 3B 是个例外: 普通 SFT 让它变得脆, 啰嗦, 大量重复和无限生成, 于是改用 Magistral Small 1.2 做 logit 蒸馏. GRPO 分两段: STEM RL 用数学, 代码, 视觉推理题; General RL 由 LLM 评委按原子化评分细则打分, 奖励等于满足的条目比例. 最长生成从 32K 提到 80K, 提了 2.5 倍, 理由是 RL 中截断比例不小. 最后的 ODPO 与 Instruct 相同, 只是先剥掉思考段再交给奖励模型. GRPO 的计算流程见 [GRPO 计算流程全解析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+Reasoning 线是 SFT, GRPO, ODPO 三段, 起点是长上下文预训练 checkpoint, 不是 Instruct. 推理 SFT 混合了短 CoT (来自通用 SFT 数据) 和长 CoT (带专用 system prompt 的推理轨迹), 覆盖数学, 编程, 对话, 指令遵循, 多语言, 工具, 视觉推理. 3B 是个例外: 普通 SFT 让它变得脆, 啰嗦, 大量重复和无限生成, 于是改用 Magistral Small 1.2 做 logit 蒸馏. GRPO 分两段: STEM RL 用数学, 代码, 视觉推理题; General RL 由 LLM 评委按原子化评分细则打分, 奖励等于满足的条目比例. 最长生成从 32K 提到 80K, 提了 2.5 倍, 理由是 RL 中截断比例不小. 最后的 ODPO 与 Instruct 相同, 只是先剥掉思考段再交给奖励模型. GRPO 的计算流程见 [GRPO 计算流程全解析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 两条线的共同点是 「蒸馏贯穿始终」: 预训练蒸馏 Mistral Small 3.1, 指令 SFT 蒸馏 Medium 3 或 3.1, 3B 推理 SFT 蒸馏 Magistral Small 1.2. 只有 GRPO 和 ODPO 两段不依赖 teacher 的 logits. 这让整套配方很依赖 Mistral 自家的大模型存货; 换一家没有这些 teacher 的团队, 照着论文做不出同样的结果. 论文用 「inference-time scaling」 形容推理版的目标, 即让模型在推理时花更多 token 换更高的分, 表 5 和图 5 的对比正是在检验这一点.
 

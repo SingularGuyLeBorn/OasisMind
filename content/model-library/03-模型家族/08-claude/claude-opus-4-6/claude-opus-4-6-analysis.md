@@ -29,7 +29,7 @@ Claude Opus 4.6 的系统卡在 2026 年 2 月, 部署标准与 Opus 4.5 相同,
 
 SWE-bench Verified: Opus 4.6 80.8%, Opus 4.5 80.9%, Sonnet 4.5 77.2%, Gemini 3 Pro 76.2%, GPT-5.2 80.0%. 相对前代低了 0.1 个百分点. 这一行仍高于表里的第三方, 但承担不了摘要里的 「全面提升」. 提升在别的行: Terminal-Bench 2.0 从 59.8% 到 65.4%, ARC-AGI-2 从 37.6% 到 68.8%, OSWorld-Verified 从 66.3% 到 72.7%, τ2 零售从 88.9% 到 91.9%.
 
-4.5 自己的卡把 Terminal-bench 印成 59.3%, 并注明是 128k 思考. 4.6 总表的 4.5 列是 59.8%. 差 0.5 个百分点, 试验次数或预算可能不同. ARC-AGI-2 的 37.6% 两张卡一致, 这一跳是实的: 4.5 没有针对 ARC-AGI-2 专门训练. 4.6 汇总表的 68.8% 和 ARC Prize 在私有集上, 120k 思考 token 加 High effort 的 69.17% 差不到 0.5 个百分点. 卡说各 effort 档都会用满思考 token, 分数很接近. Gemini 3 Pro 的 45.1% 标明 Deep Thinking, 和 68.8% 是否同一思考预算, 总表没有写死.
+4.5 自己的卡把 Terminal-bench 印成 59.3%, 并注明是 128k 思考. 4.6 总表的 4.5 列是 59.8%. 差 0.5 个百分点, 试验次数或预算可能不同. ARC-AGI-2 的 37.6% 两张卡一致, 这一跳是实的: 4.5 没有针对 ARC-AGI-2 专门训练. 4.6 汇总表的 68.8% 和 ARC Prize 在私有集上, 120k 思考 token 加 High effort 的 69.17% 差不到 0.5 个百分点. 卡说各 effort 档都会用满思考 token, 分数很接近. Gemini 3 Pro 的 45.1% 标明 Deep Thinking, 和 68.8% 是否同一思考预算, 总表没有写明.
 
 ### 2.2. Terminal-Bench 的 64.7% 不是 Terminus-2
 

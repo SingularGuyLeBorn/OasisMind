@@ -1,12 +1,12 @@
 ---
-title: "07 · TOVA: 把 Transformer 看作多状态 RNN, 按当前注意力丢 token"
+title: "07 · TOVA, 把 Transformer 看作多状态 RNN, 按当前注意力丢 token"
 category: "LLM 指南"
 published: true
 tags: ["TOVA", "KV-Cache", "Multi-State-RNN", "Token-Omission", "EMNLP 2024"]
 excerpt: "TOVA 论文把仅解码器 Transformer 写成状态数无界的多状态 RNN, KV cache 就是它的多状态. 限制状态数就得到有界的多状态 RNN. TOVA 的压缩策略只有一条: cache 满了, 每步丢掉当前 query 注意力最低的 token, 分数按层内各头取平均. 不固定最近窗口, 也不累计历史."
 ---
 
-# TOVA: 把 Transformer 看作多状态 RNN, 按当前注意力丢 token
+# TOVA, 把 Transformer 看作多状态 RNN, 按当前注意力丢 token
 
 ## KV cache 的增长与已有做法
 
@@ -35,13 +35,13 @@ Transformer 和 RNN 通常被看作概念上不同的架构: Transformer 能直�
 一般形式的 RNN, 第 $l$ 层在时刻 $t$ 接收当前 token 的表示 $x_t^l$ 和上一步的隐藏状态 $h_{t-1}^l$, 输出更新后的表示和新的隐藏状态:
 
 $$
-x_t^{l+1},\ h_t^l=f_{\mathrm{RNN}}^l(x_t^l,h_{t-1}^l). \tag{1}
+x_t^{l+1}, \ h_t^l=f_{\mathrm{RNN}}^l(x_t^l, h_{t-1}^l) \tag{1}
 $$
 
 MSRNN 把隐藏状态从向量换成矩阵 $H_t^l\in\mathbb{R}^{g(t)\times d}$:
 
 $$
-x_t^{l+1},\ H_t^l=f_{\mathrm{MSRNN}}^l(x_t^l,H_{t-1}^l). \tag{2}
+x_t^{l+1}, \ H_t^l=f_{\mathrm{MSRNN}}^l(x_t^l, H_{t-1}^l) \tag{2}
 $$
 
 $H_t^l$ 的每一行看作一个单状态, 整个矩阵是多状态. 状态数由函数 $g$ 决定: $g(t)=1$ 时退化为普通 RNN; $g(t)\le k$ 时记忆容量有界; $g$ 随 $t$ 无界时容量无界.
@@ -51,13 +51,13 @@ $H_t^l$ 的每一行看作一个单状态, 整个矩阵是多状态. 状态数�
 取 $g(t)=t$, 状态数等于当前已输入的 token 数. 令 $H_t^l=(K_t^l,V_t^l)$, 一层的计算是 (论文式 (6)(7))
 
 $$
-(K_t^l,V_t^l)=\left(\begin{pmatrix}K_{t-1}^l\\k_t^l\end{pmatrix},\begin{pmatrix}V_{t-1}^l\\v_t^l\end{pmatrix}\right),\qquad x_t^{l+1}=\mathrm{FF}^l\big(\mathrm{Attn}^l(q_t^l,K_t^l,V_t^l)\big), \tag{3}
+(K_t^l, V_t^l)=\left(\begin{pmatrix}K_{t-1}^l\\k_t^l\end{pmatrix}, \begin{pmatrix}V_{t-1}^l\\v_t^l\end{pmatrix}\right), \qquad x_t^{l+1}=\mathrm{FF}^l\big(\mathrm{Attn}^l(q_t^l, K_t^l, V_t^l)\big) \tag{3}
 $$
 
 其中 $q_t^l,k_t^l,v_t^l$ 是 $x_t^l$ 的自注意力投影, $(K_t^l,V_t^l)$ 的每个状态对应一个特定 token. 合起来就是 Transformer 的 MSRNN 方程:
 
 $$
-x_t^{l+1},\ (K_t^l,V_t^l)=f_{\mathrm{TRANS}}^l\big(x_t^l,(K_{t-1}^l,V_{t-1}^l)\big). \tag{4}
+x_t^{l+1}, \ (K_t^l, V_t^l)=f_{\mathrm{TRANS}}^l\big(x_t^l, (K_{t-1}^l, V_{t-1}^l)\big) \tag{4}
 $$
 
 论文注明这个论证同样适用于不缓存的实现, KV cache 只是效率上的做法.
@@ -73,7 +73,7 @@ LLM 是有界还是无界? 一方面它们以固定长度训练, 往往难以外
 论文没有给出下面的集合记号, 这里用它把各策略放在一起比较. 设 $S_t$ 是第 $t$ 步之后保留在多状态中的位置集合, 新 token 进来后候选集合是 $S_{t-1}\cup\{t\}$, 压缩策略就是从中选出不超过 $k$ 个位置:
 
 $$
-S_t\subseteq S_{t-1}\cup\{t\},\qquad |S_t|\le k. \tag{5}
+S_t\subseteq S_{t-1}\cup\{t\}, \qquad |S_t|\le k \tag{5}
 $$
 
 由于 $S_t$ 只能从 $S_{t-1}\cup\{t\}$ 中选, 一个位置一旦被丢掉, 之后就不可能再回来. 各策略的区别只在于选哪些:
@@ -92,7 +92,7 @@ $$
 TOVA 是 Token Omission Via Attention 的缩写. 多状态达到容量上限后, TOVA 在每个解码步丢掉注意力分数最低的 token. 形式化地, 当 $t>k$, 设 $j$ 是注意力分数最低的状态, TOVA 对式 (3) 的多状态做 (论文式 (9))
 
 $$
-(K_t^l,V_t^l)=\left(\begin{pmatrix}K_{0:j-1}^l\\K_{j+1:k}^l\end{pmatrix},\begin{pmatrix}V_{0:j-1}^l\\V_{j+1:k}^l\end{pmatrix}\right). \tag{6}
+(K_t^l, V_t^l)=\left(\begin{pmatrix}K_{0: j-1}^l\\K_{j+1: k}^l\end{pmatrix}, \begin{pmatrix}V_{0: j-1}^l\\V_{j+1: k}^l\end{pmatrix}\right) \tag{6}
 $$
 
 TOVA 可以对每个头分别计算注意力分数, 不同头保留不同 token. 但论文的初步结果显示, 在同一层的各头间平均注意力分数, 效果优于每个头单独决定 (附录 A), 所以默认是按层平均.
@@ -100,7 +100,7 @@ TOVA 可以对每个头分别计算注意力分数, 不同头保留不同 token.
 附录 B 给出了类 PyTorch 的实现, 假设 batch 为 1: 如果 cache 条数不超过上限就直接返回; 否则对最终一个 query 的注意力权重在头维度上取平均, 找出最小值的下标, 把该位置从 K 和 V cache 中删掉. 用式子写, 第 $l$ 层第 $t$ 步丢掉的位置是
 
 $$
-j^*=\mathop{\arg\min}_{j}\ \frac1{H}\sum_{h=1}^{H}A^{l,h}_{t,j}, \tag{7}
+j^*=\mathop{\arg\min}_{j}\ \frac1{H}\sum_{h=1}^{H}A^{l, h}_{t, j} \tag{7}
 $$
 
 $H$ 是头数, $A^{l,h}_{t,j}$ 是第 $h$ 个头中当前 query 对状态 $j$ 的注意力. 同一层所有头丢掉的是同一个位置, 所以层内各头的 cache 长度和位置都一致.
@@ -109,7 +109,7 @@ $H$ 是头数, $A^{l,h}_{t,j}$ 是第 $h$ 个头中当前 query 对状态 $j$ �
 
 TOVA 比基线做的假设更少: 不固定最近 token 的窗口, 也不偏好靠前的 token. 它只看当前这一步, 每次丢一个. 最近 token 和开头 token 是否被保留, 完全由注意力决定.
 
-**手算一例.** 容量 $k=4$, 一层有 2 个头. 当前 cache 里有位置 0, 5, 9, 10, 新 token 11 进来后有 5 条, 需要丢一条. 两个头中当前 query 对这 5 个位置的注意力为
+**手算一例.**  容量 $k=4$, 一层有 2 个头. 当前 cache 里有位置 0, 5, 9, 10, 新 token 11 进来后有 5 条, 需要丢一条. 两个头中当前 query 对这 5 个位置的注意力为
 
 | 位置 | 0 | 5 | 9 | 10 | 11 |
 |---|---|---|---|---|---|
@@ -134,17 +134,17 @@ TOVA 比基线做的假设更少: 不固定最近 token 的窗口, 也不偏好�
 
 ### 实验设置
 
-**任务.** 三类长距离评测:
+**任务.**  三类长距离评测:
 
 - 语言建模: PG-19 测试集困惑度, 100 本完整的书, 平均长度 70K token.
 - 长距离理解: ZeroSCROLLS 中的 SQuALITY (以问题为中心的摘要, 报告 ROUGE-1/2/L 的几何平均) 和 QASPER (基于论文的问答, 报告 F1). 论文认为 QASPER 可以看作检索任务, 因为回答问题要从长文中找出具体细节.
 - 文本生成: 让模型写长故事, 每个模型版本用不同随机种子生成 100 个故事, 用 GPT-4 两两比较, 报告平均胜率. 为抵消 GPT-4 的位置偏差, 每对故事交换位置各问一次, 两次都偏好同一个才算赢 (附录 D).
 
-**模型.** 语言建模用三个约 7B 的模型族: LLaMA-2, Mistral, Yi. 长距离理解用三个指令微调模型: LLaMA-2-chat, Mistral-Instruct, neural-chat. 文本生成用 MythoLogic, 一个为写故事微调的 LLaMA-2-13B. 所有模型和任务都用 4096 的完整训练长度. 语言建模把文本切成 4096 的块; 理解任务的样本超过 4096 时截掉结尾 (不含 prompt). 实验在 V100 上用 bfloat16 进行.
+**模型.**  语言建模用三个约 7B 的模型族: LLaMA-2, Mistral, Yi. 长距离理解用三个指令微调模型: LLaMA-2-chat, Mistral-Instruct, neural-chat. 文本生成用 MythoLogic, 一个为写故事微调的 LLaMA-2-13B. 所有模型和任务都用 4096 的完整训练长度. 语言建模把文本切成 4096 的块; 理解任务的样本超过 4096 时截掉结尾 (不含 prompt). 实验在 V100 上用 bfloat16 进行.
 
-**完整模型作为上限.** 预训练 Transformer 处理超过训练长度的序列时会变差. 为了公平, 完整模型用完整的训练长度, 各压缩策略用更小的多状态. 附加的基线是不压缩, 只用更短的序列, 相当于一个序列更短的无界 MSRNN.
+**完整模型作为上限.**  预训练 Transformer 处理超过训练长度的序列时会变差. 为了公平, 完整模型用完整的训练长度, 各压缩策略用更小的多状态. 附加的基线是不压缩, 只用更短的序列, 相当于一个序列更短的无界 MSRNN.
 
-**并行评估.** 语言建模要对序列中所有 token 并行计算, 论文修改注意力 mask 来模拟各策略: Window 类策略被丢掉的 token 和注意力计算无关, 用静态 mask; H2O 和 TOVA 按相应层的注意力权重调整 mask (附录 E).
+**并行评估.**  语言建模要对序列中所有 token 并行计算, 论文修改注意力 mask 来模拟各策略: Window 类策略被丢掉的 token 和注意力计算无关, 用静态 mask; H2O 和 TOVA 按相应层的注意力权重调整 mask (附录 E).
 
 **语言建模**
 
@@ -204,11 +204,11 @@ TOVA 的多状态大小固定, 理论上可以处理任意长的输入, 但被�
 
 在 31 个 PG-19 样本上运行 TOVA, 统计被保留的 token.
 
-**最近 token 不是全部.** Figure 8 画出 LLaMA-2-7B 最终一层在一个样本上保留的 token (多状态 512), 能看到明显的窗口趋势, 也有很多更早的 token 被保留. 被保留的 token 中, 最近 token 只占 73% 到 76% (对样本, 层和位置取平均). 也就是说最近 token 重要, 但远远不够. 和手工设定最近窗口的策略不同, TOVA 自动识别出了这个窗口. 论文也指出, 和之前的工作不同, 并非所有最近 token 都必须保留, 有些可以安全丢掉.
+**最近 token 不是全部.**  Figure 8 画出 LLaMA-2-7B 最终一层在一个样本上保留的 token (多状态 512), 能看到明显的窗口趋势, 也有很多更早的 token 被保留. 被保留的 token 中, 最近 token 只占 73% 到 76% (对样本, 层和位置取平均). 也就是说最近 token 重要, 但远远不够. 和手工设定最近窗口的策略不同, TOVA 自动识别出了这个窗口. 论文也指出, 和之前的工作不同, 并非所有最近 token 都必须保留, 有些可以安全丢掉.
 
-**第一个 token 很重要.** Figure 9 统计前 25 个 token 各被保留多少步. 和 StreamingLLM, LM-Infinite 的观察一致, 第一个 token 在所有多状态大小下都被保留到序列结束, 其他早期 token 很快就被丢掉. 这解释了为什么给 TOVA 再显式保留开头 token 结果不变: 它已经自己留住了第一个 token.
+**第一个 token 很重要.**  Figure 9 统计前 25 个 token 各被保留多少步. 和 StreamingLLM, LM-Infinite 的观察一致, 第一个 token 在所有多状态大小下都被保留到序列结束, 其他早期 token 很快就被丢掉. 这解释了为什么给 TOVA 再显式保留开头 token 结果不变: 它已经自己留住了第一个 token.
 
-**不同 token 保留时间不同.** 用 NLTK 给 token 标词性, 统计平均保留步数 (Table 2). 平均值在多状态 256, 512, 1024, 2048 时分别是 249, 481, 897, 1537 步. 保留最久的包括所有格词尾 (POS: 1134, 1393, 1736, 2061 步), 引号, 美元符号, 右括号, 句号, 复数专有名词 (NNPS) 和换行符. 标点和特殊符号容易被保留, 这和 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md) 等工作的观察一致; 所有格词尾和专有名词是新发现. 论文提到 FastGen 通过手工缓存「.」「,」这样的 token 来提升 H2O, 而 TOVA 不需要手工选择就做到了这一点.
+**不同 token 保留时间不同.**  用 NLTK 给 token 标词性, 统计平均保留步数 (Table 2). 平均值在多状态 256, 512, 1024, 2048 时分别是 249, 481, 897, 1537 步. 保留最久的包括所有格词尾 (POS: 1134, 1393, 1736, 2061 步), 引号, 美元符号, 右括号, 句号, 复数专有名词 (NNPS) 和换行符. 标点和特殊符号容易被保留, 这和 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md) 等工作的观察一致; 所有格词尾和专有名词是新发现. 论文提到 FastGen 通过手工缓存「. 」「, 」这样的 token 来提升 H2O, 而 TOVA 不需要手工选择就做到了这一点.
 
 ## 打分规则对照与边界
 
@@ -221,7 +221,7 @@ TOVA 的多状态大小固定, 理论上可以处理任意长的输入, 但被�
 | [ScissorHands](../06-ScissorHands-重要性持久/06-ScissorHands-重要性持久.md) | 历史窗口内低分次数 | 固定 | 按头 |
 | TOVA | 当前步注意力 | 不固定 | 按层平均 |
 
-TOVA 是这一系列驱逐策略中假设最少的. 它的结果说明两点: 累计历史分数不是必需的, 当前一步的注意力已经足够好地反映了 token 的重要性; 固定的最近窗口也不是必需的, 注意力自己会选出大部分最近 token, 同时放掉不重要的那些. 当然, 这些结论来自 4K 上下文的 7B 模型和 PG-19 等任务.
+TOVA 是这一系列驱逐策略中假设最少的. 它的结果说明两点: 累计历史分数可以不要, 当前一步的注意力已经足够好地反映了 token 的重要性; 固定的最近窗口也可以不要, 注意力自己会选出大部分最近 token, 同时放掉不重要的那些. 当然, 这些结论来自 4K 上下文的 7B 模型和 PG-19 等任务.
 
 和 [SnapKV](../03-SnapKV-生成前观测窗/03-SnapKV-生成前观测窗.md) 相比, TOVA 也属于生成阶段逐步驱逐的方法. 在长 prompt 场景下, 如果在 prefill 中逐 token 应用 TOVA (语言建模实验正是这样用 mask 模拟的), 实际上就是在处理 prompt 时就开始驱逐; 而 SnapKV 是 prefill 结束后用末尾的观测窗一次性选择.
 
@@ -236,23 +236,23 @@ passkey 在问题出现之前只是普通文本中的一个数字, 当前 query 
 
 ### 边界
 
-**检索任务需要更大的状态.** QASPER 需要一半的 cache 才接近完整模型; 在答案先出现, 问题后出现的 passkey 检索上, TOVA 几乎完全失败 (第 6.1 节). 一个细节在被问到之前若没得到注意力, 就会被丢掉. 论文把这归结为 RNN 难以检索远距离信息的老问题.
+**检索任务需要更大的状态.**  QASPER 需要一半的 cache 才接近完整模型; 在答案先出现, 问题后出现的 passkey 检索上, TOVA 几乎完全失败 (第 6.1 节). 一个细节在被问到之前若没得到注意力, 就会被丢掉. 论文把这归结为 RNN 难以检索远距离信息的老问题.
 
-**一旦丢掉就找不回来.** TOVA 每步只看当前 query, 当前不需要的 token 会被丢掉, 即使它以后会被需要. 累计分数的方法至少会保护过去重要过的 token, TOVA 不做这种保护.
+**一旦丢掉就找不回来.**  TOVA 每步只看当前 query, 当前不需要的 token 会被丢掉, 即使它以后会被需要. 累计分数的方法至少会保护过去重要过的 token, TOVA 不做这种保护.
 
-**评测范围.** 所有模型和任务都用 4096 的训练长度, 模型以 7B 为主; 只评测了英语任务. 论文的局限部分指出, 词序更灵活的语言可能以不同方式使用注意力, 需要更大的多状态.
+**评测范围.**  所有模型和任务都用 4096 的训练长度, 模型以 7B 为主; 只评测了英语任务. 论文的局限部分指出, 词序更灵活的语言可能以不同方式使用注意力, 需要更大的多状态.
 
-**生成质量评测不完美.** 长文本生成用 GPT-4 两两比较, 论文承认这远不完美, 难以覆盖文本质量的全部方面; 长文本生成评估的计算代价也高, 不易复现.
+**生成质量评测不完美.**  长文本生成用 GPT-4 两两比较, 论文承认这远不完美, 难以覆盖文本质量的全部方面; 长文本生成评估的计算代价也高, 不易复现.
 
-**需要注意力权重.** 每步要拿到当前 query 的注意力分数并在头间平均. 使用不输出注意力权重的融合 kernel 时, 需要额外计算. 论文的吞吐实验是在 V100 上做的, 没有和 FlashAttention 类实现比较.
+**需要注意力权重.**  每步要拿到当前 query 的注意力分数并在头间平均. 使用不输出注意力权重的融合 kernel 时, 需要额外计算. 论文的吞吐实验是在 V100 上做的, 没有和 FlashAttention 类实现比较.
 
-**每步删除一条的实现代价.** 从 cache 中间删除一条需要移动数据或维护索引. 和分页式 KV 管理一起用时, 每步都会在某些页中留下空位.
+**每步删除一条的实现代价.**  从 cache 中间删除一条需要移动数据或维护索引. 和分页式 KV 管理一起用时, 每步都会在某些页中留下空位.
 
-**外推依赖额外的位置压缩.** 超出训练长度时, TOVA 本身不够, 还要用 $\ln(\ln g)$ 压缩位置间隔. 这个函数是经验选择, 只在 PG-19 困惑度上验证过.
+**外推依赖额外的位置压缩.**  超出训练长度时, TOVA 本身不够, 还要用 $\ln(\ln g)$ 压缩位置间隔. 这个函数是经验选择, 只在 PG-19 困惑度上验证过.
 
 **参考文献**
 
-1. Oren, M., Hassid, M., Yarden, N., Adi, Y., Schwartz, R. (2024). [Transformers are Multi-State RNNs](https://arxiv.org/abs/2401.06104). EMNLP 2024. arXiv:2401.06104. 第 3–7 节, 式 (6)(7)(9), Table 1–3, Figure 3–9, 附录 A, B, D, E. 代码: [schwartz-lab-NLP/TOVA](https://github.com/schwartz-lab-NLP/TOVA).
+1. Oren, M., Hassid, M., Yarden, N., Adi, Y., Schwartz, R. (2024). [Transformers are Multi-State RNNs](https://arxiv.org/abs/2401.06104). EMNLP 2024. arXiv: 2401.06104. 第 3–7 节, 式 (6)(7)(9), Table 1–3, Figure 3–9, 附录 A, B, D, E. 代码: [schwartz-lab-NLP/TOVA](https://github.com/schwartz-lab-NLP/TOVA).
 2. Xiao, G., Tian, Y., Chen, B., Han, S., Lewis, M. (2024). [Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453). ICLR 2024.
 3. Zhang, Z., Sheng, Y., Zhou, T., et al. (2023). [H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models](https://arxiv.org/abs/2306.14048). NeurIPS 2023.
 4. Han, C., Wang, Q., Peng, H., et al. (2024). [LM-Infinite: Zero-Shot Extreme Length Generalization for Large Language Models](https://arxiv.org/abs/2308.16137). NAACL 2024.

@@ -34,7 +34,7 @@ I_{t,s}=\sum_{j=1}^{H^I} w^I_{t,j}\,\mathrm{ReLU}\left(q^I_{t,j}\cdot k^I_s\righ
 \tag{1}
 $$
 
-其中 $H^I$ 是 indexer 头数 (GLM 系列是 32), $q^I_{t,j}$ 是第 $j$ 个 indexer 头的查询, $k^I_s$ 是 token $s$ 的 indexer 键 (各头共用, 维度 128), $w^I_{t,j}$ 是按查询算出的头权重. 然后取分数最高的 $k$ 个位置, 主注意力只在这 $k$ 个 token 上算. 主注意力每层从 $O(L^2)$ 降到 $O(Lk)$, indexer 本身仍要对所有前面的 token 打分, 每层 $O(L^2)$, $N$ 层合计 $O(NL^2)$. indexer 头少, 维度低, 还能用 FP8, 单次比主注意力便宜一个量级, 可它是唯一还随 $L^2$ 增长的部分. DSA 靠两段继续训练接到稠密模型上: 先做短暂的稠密预热, 冻结其余参数, 只用 KL 让 indexer 的分布对齐本层各头聚合后的注意力分布; 再打开 top-k 选择做稀疏训练, 整个模型一起调, indexer 的蒸馏梯度走一条断开的计算图, 不回传到主干. 公式推导和 DSA 的两段训练见 [QSA 一文的 DSA 部分](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/05-QSA-Qwen稀疏注意力/05-QSA-Qwen稀疏注意力.md).
+其中 $H^I$ 是 indexer 头数 (GLM 系列是 32), $q^I_{t,j}$ 是第 $j$ 个 indexer 头的查询, $k^I_s$ 是 token $s$ 的 indexer 键 (各头共用, 维度 128), $w^I_{t,j}$ 是按查询算出的头权重. 然后取分数最高的 $k$ 个位置, 主注意力只在这 $k$ 个 token 上算. 主注意力每层从 $O(L^2)$ 降到 $O(Lk)$, indexer 本身仍要对所有前面的 token 打分, 每层 $O(L^2)$, $N$ 层合计 $O(NL^2)$. indexer 头少, 维度低, 还能用 FP8, 单次比主注意力便宜一个量级, 可它是唯一还随 $L^2$ 增长的部分. DSA 靠两段继续训练接到稠密模型上: 先做短暂的稠密预热, 冻结其余参数, 只用 KL 让 indexer 的分布对齐本层各头聚合后的注意力分布; 再打开 top-k 选择做稀疏训练, 整个模型一起调, indexer 的蒸馏梯度走一条断开的计算图, 不回传到主干. 公式推导和 DSA 的两段训练见 [QSA 一文的 DSA 部分](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.4-稀疏注意力/2.4.5-QSA-Qwen稀疏注意力/2.4.5-QSA-Qwen稀疏注意力.md).
 
 IndexCache 论文 (Bai 等, Z.ai 与清华, arXiv 2603.12201) 在一个 30B 的 DSA 模型上做了时延剖析: 上下文越长, indexer 在总时延里占的比例涨得越快, prefill 阶段最明显, 其余计算只缓慢增长. 同一篇论文统计了逐层 top-k 下标的重合率, 相邻层选中的 token 有 70% 到 100% 相同, 热力图上还能看出几段互相高度重合的层块. 既然相邻层大多选同一批 token, 每层各算一遍 indexer 大部分是重复劳动. 重合也有边界: 热力图左下和右上两角的重合率不到 0.4, 早期层和后期层关心的 token 差别很大; 跨层块边界时重合率掉得比块内快, 说明少数「过渡层」会把注意力焦点整体挪开. 所以不能随便挑一层的下标给全网用.
 
@@ -159,7 +159,7 @@ $$
 \tag{8}
 $$
 
-$a_{i,N}$ 是第 $i$ 个动作的最后一个 token, $a_{i+1,0}$ 是下一个动作的第一个. PPO 和 GAE 的推导见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md). 屏蔽区间放得很宽, 而且不对称: 论文的数学推理实验用 $\epsilon_\ell=0.3$, $\epsilon_h=5.0$, 编程智能体实验用 0.8 和 3.0; GAE 的 $\lambda$ 随序列长度自适应. 论文在 Qwen3-30B-A3B 上的结果: SWE-Bench Verified 基线 23.0, GRPO 加 DIS 27.0, SAO 29.8; 原版 GRPO 约 160 步后崩掉, SAO 能稳定训约一千步. 摘要明确说 SAO 部署在了 GLM-5.2 的智能体 RL 流水线里.
+$a_{i,N}$ 是第 $i$ 个动作的最后一个 token, $a_{i+1,0}$ 是下一个动作的第一个. PPO 和 GAE 的推导见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md). 屏蔽区间放得很宽, 而且不对称: 论文的数学推理实验用 $\epsilon_\ell=0.3$, $\epsilon_h=5.0$, 编程智能体实验用 0.8 和 3.0; GAE 的 $\lambda$ 随序列长度自适应. 论文在 Qwen3-30B-A3B 上的结果: SWE-Bench Verified 基线 23.0, GRPO 加 DIS 27.0, SAO 29.8; 原版 GRPO 约 160 步后崩掉, SAO 能稳定训约一千步. 摘要明确说 SAO 部署在了 GLM-5.2 的智能体 RL 流水线里.
 
 ## 5. 评测, 接入与结论
 

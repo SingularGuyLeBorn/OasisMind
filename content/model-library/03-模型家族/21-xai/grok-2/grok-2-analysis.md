@@ -31,7 +31,7 @@ excerpt: "这篇公告能回答三件事: 早期 Grok-2 在 Chatbot Arena 上排
 
 表里 9 列, 去掉 Grok-1.5 和 Grok-2 mini, Grok-2 要和 GPT-4 Turbo, Claude 3 Opus, Gemini Pro 1.5, Llama 3 405B, GPT-4o, Claude 3.5 Sonnet 六家比. 逐行排名: MathVista 69.0% 第 1, 比 Claude 3.5 Sonnet 的 67.7% 高 1.3 个点, 这一行 Llama 3 405B 是「-」. GPQA 56.0%, MMLU-Pro 75.5%, MATH 76.1%, DocVQA 93.6% 都是第 2, 分别落后第一名 3.6, 0.6, 0.5, 1.6 个点, 其中 MATH 的第一是 GPT-4o, 其余三行都是 Claude 3.5 Sonnet. MMMU 66.1% 第 3, 落后 GPT-4o 3.0 个点. MMLU 87.5% 和 HumanEval 88.4% 都是第 4, 落后最高分 1.2 和 3.6 个点. 正文用「competitive to other frontier models」来概括, 和这个分布相符.
 
-正文对视觉的说法比表激进. 原句是 Grok-2 在 MathVista 和 DocVQA 上「delivering state-of-the-art performance」. MathVista 成立. DocVQA 不成立: 同一张表里 Claude 3.5 Sonnet 是 95.2%, 比 Grok-2 高 1.6 个点. 这是正文和自家表格之间的矛盾, 不需要任何外部数据. DocVQA 常用 ANLS 这类按编辑距离给部分分的指标, 和 MathVista 的选择题准确率口径不同, 两行不宜横比, 各基准的定义见 [VLM 的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/06-VLM的评测与基准/06-VLM的评测与基准.md).
+正文对视觉的说法比表激进. 原句是 Grok-2 在 MathVista 和 DocVQA 上「delivering state-of-the-art performance」. MathVista 成立. DocVQA 不成立: 同一张表里 Claude 3.5 Sonnet 是 95.2%, 比 Grok-2 高 1.6 个点. 这是正文和自家表格之间的矛盾, 不需要任何外部数据. DocVQA 常用 ANLS 这类按编辑距离给部分分的指标, 和 MathVista 的选择题准确率口径不同, 两行不宜横比, 各基准的定义见 [VLM 的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2.6-VLM的评测与基准/8.2.6-VLM的评测与基准.md).
 
 Grok-2 mini 和 Grok-2 的差距: GPQA 5.0 个点, MMLU 1.3, MMLU-Pro 3.5, MATH 3.1, HumanEval 2.7, MMMU 2.9, MathVista 0.9, DocVQA 0.4. 差距最大在 GPQA, 两项视觉题几乎持平. 相对 Grok-1.5, Grok-2 的提升从 MMLU 的 6.2 个点到 MATH 的 25.5 个点不等, MMLU-Pro 提升 24.5, GPQA 提升 20.1; mini 的提升在 4.9 到 22.4 个点之间. 正文说 mini 在「speed and answer quality」之间取平衡, 但速度, 延迟, 价格和模型大小一个数字都没给, 这组差距只能读成小档在这些基准上比大档低多少, 折算不成性价比.
 

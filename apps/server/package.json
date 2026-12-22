@@ -39,6 +39,7 @@
     "ocr:check": "tsx src/scripts/ocr-check.ts",
     "feishu:authorize": "tsx src/scripts/feishu-authorize.ts",
     "feishu:export-wiki": "tsx src/scripts/feishuExportWiki.ts",
+    "feishu:sync-gardens": "tsx src/scripts/feishuSyncGardens.ts",
     "diag:agentmail": "tsx src/scripts/diag-agentmail.ts",
     "email:test": "tsx src/scripts/email-test.ts",
     "email:probe": "tsx src/scripts/email-channel-probe.ts",

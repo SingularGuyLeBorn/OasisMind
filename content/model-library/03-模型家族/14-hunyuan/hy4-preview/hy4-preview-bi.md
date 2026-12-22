@@ -801,7 +801,7 @@ print(response.choices[0].message.content)
 
 **Reasoning mode: Defaults to "high " (deep chain-of-thought), which suits complex tasks such as math, coding, and reasoning. For direct responses, pass extra\_ body=** {"chat\_template\_kwargs": {"reasoning\_effort": "no\_think"}}."
 
-推理模式: 默认是 「high」, 即深度思维链, 适合数学, 编程, 推理这类复杂任务. 想要直接回答, 就传 extra_body={「chat_template_kwargs」: {「reasoning_effort」: 「no_think」}}.
+推理模式: 默认是 「high」, 即深度 CoT, 适合数学, 编程, 推理这类复杂任务. 想要直接回答, 就传 extra_body={「chat_template_kwargs」: {「reasoning_effort」: 「no_think」}}.
 
 > **回看:** md 里 「temperature=0. 9」, 「top\_p=1. 0」, 「high 」, 「extra\_ body」 这些空格是参数的一部分吗?
 > 不是, 是 MinerU 识别时插进去的. PDF 文字层是 「temperature=0.9, top_p=1.0」, 「Defaults to 」high"「, 」extra_body=「, 都没有空格. 抄参数时按 PDF 写, 否则 」0. 9「 会被当成语法错误, 」extra_ body" 会变成一个不存在的参数. 另外, 这里只列了 high 和 no_think 两档, 大表注释里提到 high 档和 max 档, 这个模型的 reasoning_effort 到底有几档, 页面没列全.

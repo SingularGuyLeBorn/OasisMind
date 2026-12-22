@@ -1,12 +1,12 @@
 ---
-title: "06 · ScissorHands: 重要性持久假设与固定预算 KV cache"
+title: "06 · ScissorHands, 重要性持久假设与固定预算 KV cache"
 category: "LLM 指南"
 published: true
 tags: ["ScissorHands", "KV-Cache", "Persistence-of-Importance", "Pivotal-Token", "NeurIPS 2023"]
 excerpt: "ScissorHands 观察到不同位置的 token 反复关注同一批 token, 提出重要性持久假设: 只有之前起过重要作用的 pivotal token 才会在以后起重要作用. 据此在固定预算下维护 KV cache, 缓冲区满时按历史窗口内的低分次数批量丢弃 token, KV 显存最多减少 5 倍."
 ---
 
-# ScissorHands: 重要性持久假设与固定预算 KV cache
+# ScissorHands, 重要性持久假设与固定预算 KV cache
 
 ## 1. 推理显存与已有压缩做法
 
@@ -32,9 +32,9 @@ Table 2 的数字可以从 Table 1 推出来. 8 张卡共 640GB. LLaMA-65B 的�
 
 ### 1.2 已有做法
 
-- **高效注意力.** 低秩或稀疏方法近似注意力输出, FlashAttention 通过减少内存读写实现精确且快速的注意力. 这些方法主要针对训练, 关注计算复杂度, 不处理自回归推理中的 KV cache 显存.
-- **权重的量化和剪枝.** 主要减少模型权重的大小, 不压缩 KV cache.
-- **FlexGen.** 对 KV cache 做量化和稀疏化, 但不沿序列长度减少 KV cache: 它把所有 token 量化后的 KV 存在 CPU 内存, 计算注意力时把所有 key 从 CPU 读过来.
+- **高效注意力.**  低秩或稀疏方法近似注意力输出, FlashAttention 通过减少内存读写实现精确且快速的注意力. 这些方法主要针对训练, 关注计算复杂度, 不处理自回归推理中的 KV cache 显存.
+- **权重的量化和剪枝.**  主要减少模型权重的大小, 不压缩 KV cache.
+- **FlexGen.**  对 KV cache 做量化和稀疏化, 但不沿序列长度减少 KV cache: 它把所有 token 量化后的 KV 存在 CPU 内存, 计算注意力时把所有 key 从 CPU 读过来.
 
 ScissorHands 要做的是在不微调的情况下, 沿序列长度维度把 KV cache 限制在固定预算内.
 
@@ -56,36 +56,36 @@ ScissorHands 要做的是在不微调的情况下, 沿序列长度维度把 KV c
 
 如果 pivotal token 包含所有 token, 这个假设就没有意义. 有意义的情形是 pivotal token 只是之前 token 的一个子集, 这样就可以丢掉不重要 token 的 KV.
 
-**验证.** 位置 $t$ 给某个 token 的注意力超过阈值 $\alpha$, 就说这个 token 对 $t$ 是 pivotal 的, 记 $t$ 的 pivotal 集合为 $S_t$, 从位置 $a$ 到 $b$ 的并集为
+**验证.**  位置 $t$ 给某个 token 的注意力超过阈值 $\alpha$, 就说这个 token 对 $t$ 是 pivotal 的, 记 $t$ 的 pivotal 集合为 $S_t$, 从位置 $a$ 到 $b$ 的并集为
 
 $$
-S_{a\to b}=\bigcup_{t=a}^{b}S_t. \tag{1}
+S_{a\to b}=\bigcup_{t=a}^{b}S_t \tag{1}
 $$
 
 句子长 $l$, 取 $t=l/2$. 前半句的 pivotal 集合是 $S_{0\to t}$; 后半句各位置对前半句 token 的 pivotal 集合是 $S_{t+1\to l}\cap\{x_1,\ldots,x_t\}$. 持久率定义为
 
 $$
-\text{PersistenceRatio}=\frac{|S_{t+1\to l}\cap S_{0\to t}|}{|\{x\mid x\in S_{t+1\to l},\ x\in\{x_1,\ldots,x_t\}\}|}. \tag{2}
+\text{PersistenceRatio}=\frac{|S_{t+1\to l}\cap S_{0\to t}|}{|\{x\mid x\in S_{t+1\to l}, \ x\in\{x_1, \ldots, x_t\}\}|} \tag{2}
 $$
 
 同时记录 $|S_{0\to t}|/t$, 等于 1 表示每个 token 都至少对一个位置有显著影响, 也就是平凡情形. 实验用 OPT 模型和 OpenBookQA, WikiText 等数据集, $\alpha=1/t$.
 
 **结果** (Figure 2). $|S_{0\to t}|$ 明显小于半句长度, 不是平凡情形; 持久率在大多数层超过 95%, 在靠后的层有所下降. 也就是说, 后半句关注的重要 token 几乎都在前半句的 pivotal 集合里. 引言中的概括是「大多数层超过 90%」.
 
-**手算一例.** 设前半句 $t=500$, 前半句各位置的 pivotal 集合并起来有 60 个 token. 后半句各位置对前 500 个 token 的 pivotal 集合并起来有 50 个, 其中 48 个在那 60 个里. 持久率是 $48/50=96\%$, $|S_{0\to t}|/t=60/500=12\%$. 只保留这 60 个 token, 后半句需要的重要 token 就丢了 2 个. 实际算法的预算要按这种比例来定: 预算比 pivotal 集合大一些, 才能容纳持久率之外的那部分.
+**手算一例.**  设前半句 $t=500$, 前半句各位置的 pivotal 集合并起来有 60 个 token. 后半句各位置对前 500 个 token 的 pivotal 集合并起来有 50 个, 其中 48 个在那 60 个里. 持久率是 $48/50=96\%$, $|S_{0\to t}|/t=60/500=12\%$. 只保留这 60 个 token, 后半句需要的重要 token 就丢了 2 个. 实际算法的预算要按这种比例来定: 预算比 pivotal 集合大一些, 才能容纳持久率之外的那部分.
 
 ### 2.3 理论直觉
 
 为解释这个现象, 论文分析单层单头的简化模型 (论文式 (1)(2)):
 
 $$
-x_{t+1}=\mathcal{F}(a_t),\quad a_t=\mathrm{softmax}\big(\tfrac1t\,x_tW_QW_K^\top X_{t-1}^\top\big)X_{t-1}W_VW_O,\quad \mathcal{F}(x)=x+W_2\,\mathrm{relu}(W_1x). \tag{3}
+x_{t+1}=\mathcal{F}(a_t), \quad a_t=\mathrm{softmax}\big(\tfrac1t\, x_tW_QW_K^\top X_{t-1}^\top\big)X_{t-1}W_VW_O, \quad \mathcal{F}(x)=x+W_2\, \mathrm{relu}(W_1x) \tag{3}
 $$
 
-关心的是注意力分数 $\alpha_{t,j}$, 它随 $x_tW_QW_K^\top x_j^\top$ 变化. 定理 3.1 设 $A=W_VW_OW_QW_K^\top$, 输入归一化, 并假设 MLP 的输入和输出余弦相似度很高, 即 $a_tx_{t+1}^\top\ge(1-\delta)\|a_t\|_2$, $\delta$ 足够小. 结论是: 对满足 $x_\ell Ax_\ell^\top\ge c$ 且明显大于其他 $x_jAx_\ell^\top$ 的 token $x_\ell$, 有
+关心的是注意力分数 $\alpha_{t,j}$, 它随 $x_tW_QW_K^\top x_j^\top$ 变化. 定理 3.1 设 $A=W_VW_OW_QW_K^\top$, 输入归一化, 并假设 MLP 的输入和输出余弦相似度很高, 即 $a_tx_{t+1}^\top\ge(1-\delta)\|a_t\|_2$, $\delta$ 足够小. 结论: 对满足 $x_\ell Ax_\ell^\top\ge c$ 且明显大于其他 $x_jAx_\ell^\top$ 的 token $x_\ell$, 有
 
 $$
-\frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t,\ell}-3\epsilon)\le x_{t+1}W_QW_K^\top x_\ell^\top\le\frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t,\ell}+3\epsilon). \tag{4}
+\frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t, \ell}-3\epsilon)\le x_{t+1}W_QW_K^\top x_\ell^\top\le\frac{x_\ell Ax_\ell^\top}{\|a_t\|_2}(\alpha_{t, \ell}+3\epsilon) \tag{4}
 $$
 
 (论文式 (3) 中间项的下标写作 $j$, 按上下文应为 $\ell$.) 除了一个因子, $x_{t+1}W_QW_K^\top x_\ell^\top$ 几乎和 $\alpha_{t,\ell}$ 成正比, 而它直接决定 $\alpha_{t+1,\ell}$. 所以这一步 $\alpha_{t,\ell}$ 大, 下一步 $\alpha_{t+1,\ell}$ 也可能大.
@@ -101,7 +101,7 @@ MLP 的假设在附录 A 中有经验验证: 跳连主导了输出, $\|x\|_2\gg\
 对一个头, 步 $t$ 的注意力输出是
 
 $$
-a_t=\sum_{i=1}^{t}\alpha_{t,i}\mathcal{V}_t[i],\qquad \alpha_{t,i}=\frac{\exp(\langle x_tW_K,\mathcal{K}_t[i]\rangle)}{\sum_{i'=1}^{t}\exp(\langle x_tW_K,\mathcal{K}_t[i']\rangle)}. \tag{5}
+a_t=\sum_{i=1}^{t}\alpha_{t, i}\mathcal{V}_t[i], \qquad \alpha_{t, i}=\frac{\exp(\langle x_tW_K, \mathcal{K}_t[i]\rangle)}{\sum_{i'=1}^{t}\exp(\langle x_tW_K, \mathcal{K}_t[i']\rangle)} \tag{5}
 $$
 
 (论文此处写作 $x_tW_K$, 按标准注意力应为 query 投影.) 注意力分数服从很强的幂律分布, 如果能在生成之前识别出高分 token, 只存它们就能大幅减少 KV cache. 重要性持久假设提供了这样的预言: 对之前生成的 token 有显著贡献的历史 token, 也会对未来的 token 有显著贡献.
@@ -109,7 +109,7 @@ $$
 定义 4.1 把问题表述为: 每个头的显存预算是 $B$ 个 token, 给定 token 嵌入流 (包括 prompt 和已生成的 token), 维护 key cache $\bar{\mathcal{K}}_t$ 和 value cache $\bar{\mathcal{V}}_t$, 使它们的行数 $n$ 不超过 $B$. 用压缩后的 cache 计算注意力:
 
 $$
-\hat a_t=\sum_{i=1}^{n}\hat\alpha_{t,i}\bar{\mathcal{V}}_t[i],\qquad\hat\alpha_{t,i}=\frac{\exp(\langle x_tW_K,\bar{\mathcal{K}}_t[i]\rangle)}{\sum_{i'=1}^{n}\exp(\langle x_tW_K,\bar{\mathcal{K}}_t[i']\rangle)}. \tag{6}
+\hat a_t=\sum_{i=1}^{n}\hat\alpha_{t, i}\bar{\mathcal{V}}_t[i], \qquad\hat\alpha_{t, i}=\frac{\exp(\langle x_tW_K, \bar{\mathcal{K}}_t[i]\rangle)}{\sum_{i'=1}^{n}\exp(\langle x_tW_K, \bar{\mathcal{K}}_t[i']\rangle)} \tag{6}
 $$
 
 两个约束: 硬件显存固定, 算法必须严格保持在预算内; LLM 本身计算量已经很大, 算法不能带来太多额外计算.
@@ -118,9 +118,9 @@ $$
 
 思路来自蓄水池采样和 LRU 缓存替换: 预留固定大小的缓冲区, 满了就丢掉存着但没有影响的 token, 用注意力分数作为影响的指标.
 
-**Algorithm 1.** 每生成一步, cache 增加一条; 如果条数 $n$ 超过 $B$, 调用 Algorithm 2 压缩, 使 $n\le B$.
+**Algorithm 1.**  每生成一步, cache 增加一条; 如果条数 $n$ 超过 $B$, 调用 Algorithm 2 压缩, 使 $n\le B$.
 
-**Algorithm 2.** 输入历史窗口大小 $w$, 最近窗口大小 $r$, 丢弃数量 $m$:
+**Algorithm 2.**  输入历史窗口大小 $w$, 最近窗口大小 $r$, 丢弃数量 $m$:
 
 1. 初始化重要性记录 $I=\vec0$.
 2. 对历史窗口内的每一步 $i\in[t-w,t]$, 若某 token 在第 $i$ 步得到的注意力 $\alpha_i<1/t$, 它的计数加 1. 也就是说, $I$ 记录的是「低分次数」.
@@ -133,9 +133,9 @@ $$
 
 和 LRU 对照着看更清楚. LRU 淘汰最久没被访问的条目; ScissorHands 把「被访问」换成「得到高于平均的注意力」, 在最近 $w$ 步里被忽略次数最多的 token 先被淘汰. 区别是 LRU 只看最终一次访问的时间, ScissorHands 看一段时间内被忽略的频率. 最近 $r$ 个 token 置零, 是因为它们刚进来, 被观察的步数少, 低分计数天然偏小, 不置零也不太会被丢; 置零是为了明确保证它们不被丢, 论文的理由是缺乏关于它们重要性的信息.
 
-**超参.** 论文说 $w$ 和 $r$ 相当稳健, 所有实验取 $r=10$, $w=400$. $m$ 控制压缩的频率, 实验取 $m=0.5B$.
+**超参.**  论文说 $w$ 和 $r$ 相当稳健, 所有实验取 $r=10$, $w=400$. $m$ 控制压缩的频率, 实验取 $m=0.5B$.
 
-**手算一例.** 预算 $B=1000$, $m=500$. cache 填满 1000 条后, 下一步变成 1001 条, 触发压缩, 丢掉 500 条, 剩 501 条. 之后每生成一步加一条, 再生成 499 步又满了, 再压缩一次. 所以每 500 步左右才做一次压缩, cache 大小在 500 到 1000 之间来回. 时间平均下来, 实际占用约为预算的 75%, 而预算 $B$ 是峰值上限. 如果 $m=1$, 每步都要压缩, cache 始终是 $B$ 条, 但每步都要排序.
+**手算一例.**  预算 $B=1000$, $m=500$. cache 填满 1000 条后, 下一步变成 1001 条, 触发压缩, 丢掉 500 条, 剩 501 条. 之后每生成一步加一条, 再生成 499 步又满了, 再压缩一次. 所以每 500 步左右才做一次压缩, cache 大小在 500 到 1000 之间来回. 时间平均下来, 实际占用约为预算的 75%, 而预算 $B$ 是峰值上限. 如果 $m=1$, 每步都要压缩, cache 始终是 $B$ 条, 但每步都要排序.
 
 ### 3.3 开销
 
@@ -156,7 +156,7 @@ $$
 定理 4.1 假设压缩方法算出的注意力分数 $\beta_{t,j}$ 来自幂律分布 $f(x)=c(x+b)^{-k}$, 权重的奇异值满足 $\lambda_V\lambda_O(1+\lambda_1\lambda_2)(1+\lambda_Q\lambda_K)\le1/2$, 并且每步保留的集合恰好是 $\beta_{t,j}$ 最大的 $B$ 个. 那么对任意 $\epsilon\in(0,1)$, 以高概率对所有 $t\in[T_{\min},T_{\max}]$ 有
 
 $$
-\mathbb{E}\big[\|x_t-\tilde x_t\|_2\big]\le\frac{2.1\,(1-B/T_{\max})}{(1-\epsilon)^2}\left(k-(k-1)\left(\frac{1-\epsilon}{B/T_{\max}-\epsilon}\right)^{1/(k-1)}\right). \tag{7}
+\mathbb{E}\big[\|x_t-\tilde x_t\|_2\big]\le\frac{2.1\, (1-B/T_{\max})}{(1-\epsilon)^2}\left(k-(k-1)\left(\frac{1-\epsilon}{B/T_{\max}-\epsilon}\right)^{1/(k-1)}\right) \tag{7}
 $$
 
 误差上界随 $1-B/T_{\max}$ 线性变化: $B=T_{\max}$ 时保留所有 token, 误差为 0. 括号里的项取决于注意力分数拟合的分布, 总小于 1; 幂律越强 (分数越集中), 这一项越小, 误差上界越低.
@@ -178,7 +178,7 @@ $$
 
 ### 4.1 实验
 
-**设置.** 在 OPT 上比较 ScissorHands 和原始模型. 语言建模用 C4, 下游任务用 Hellaswag, MathQA, PIQA, Winogrande 的 5-shot 设置, 用 lm-eval-harness 评估. 实验在 4 张 A100 40GB 上进行.
+**设置.**  在 OPT 上比较 ScissorHands 和原始模型. 语言建模用 C4, 下游任务用 Hellaswag, MathQA, PIQA, Winogrande 的 5-shot 设置, 用 lm-eval-harness 评估. 实验在 4 张 A100 40GB 上进行.
 
 **5 倍压缩以内精度不降** (Figure 3). 语言建模中, 困惑度在一定压缩比内保持不变, 模型越大, 精度曲线越平坦. 正文对各模型的描述是: OPT-13B 的困惑度保持到原 KV cache 的 50%, OPT-66B 保持到 75%; 图注则概括为 OPT-66B 直到 5 倍压缩都没有精度下降. 这两处说法的口径对不上 (保持到 75% 只相当于 1.33 倍压缩), 正文那句的语法也有残缺, 只能确定的是大模型对压缩更不敏感. 下游任务对扰动不那么敏感, 但方差更大. Winogrande 和 MathQA 上, OPT-66B 压缩 5 倍后精度仍然保持. 一般来说, 保留原始 KV cache 的 15% 到 30% 就能保持精度. 和语言建模一样, 模型越大效果越好, 论文据此认为 ScissorHands 能随模型规模扩展.
 
@@ -210,24 +210,24 @@ H2O 和 ScissorHands 是同期工作, 都用历史注意力识别重要 token, �
 
 ### 4.3 边界
 
-**假设可能不成立.** 重要性持久是经验假设. 持久率在靠后的层会下降; 生成过程中话题转换, 或者问题需要的信息在前文中一直没被关注, 被丢掉的 token 就找不回来. 论文用随机初始化的模型说明这个模式来自训练, 但也承认不了解模型是怎样被训练出这种行为的.
+**假设可能不成立.**  重要性持久是经验假设. 持久率在靠后的层会下降; 生成过程中话题转换, 或者问题需要的信息在前文中一直没被关注, 被丢掉的 token 就找不回来. 论文用随机初始化的模型说明这个模式来自训练, 但也承认不了解模型是怎样被训练出这种行为的.
 
-**模型和任务较窄.** 受学术服务器限制, 最大只测到 OPT-66B. 评测是 C4 困惑度和 5-shot 选择类任务, 序列都较短, 没有长文档问答, 长生成或检索类任务. 这些任务正是驱逐类方法最容易出问题的地方.
+**模型和任务较窄.**  受学术服务器限制, 最大只测到 OPT-66B. 评测是 C4 困惑度和 5-shot 选择类任务, 序列都较短, 没有长文档问答, 长生成或检索类任务. 这些任务正是驱逐类方法最容易出问题的地方.
 
-**预算按层分配依赖离线统计.** 层间预算按 Figure 2 的持久率曲线分配, 这条曲线是在特定模型和数据上测出来的, 换模型需要重新测.
+**预算按层分配依赖离线统计.**  层间预算按 Figure 2 的持久率曲线分配, 这条曲线是在特定模型和数据上测出来的, 换模型需要重新测.
 
-**伪代码和定理有不一致.** 最近窗口置零的写法和注释相反; 定理分析的是 $m=1$ 且按当前分数保留 top-$B$, 实际算法用 $m=0.5B$ 和历史窗口内的低分计数. 实现时要以注释和文字描述为准.
+**伪代码和定理有不一致.**  最近窗口置零的写法和注释相反; 定理分析的是 $m=1$ 且按当前分数保留 top-$B$, 实际算法用 $m=0.5B$ 和历史窗口内的低分计数. 实现时要以注释和文字描述为准.
 
-**压缩时的计算.** 每次压缩都要在历史窗口上重新计算注意力或维护计数. 和不输出注意力矩阵的融合 kernel 一起使用时, 需要额外的实现.
+**压缩时的计算.**  每次压缩都要在历史窗口上重新计算注意力或维护计数. 和不输出注意力矩阵的融合 kernel 一起使用时, 需要额外的实现.
 
-**层内各头预算相同.** 预算在层内平均分给各头. 但 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md) 显示同一层的头差别很大, 有的只需要几个特殊 token, 有的需要完整 cache. 平均分配会在前者上浪费, 在后者上不够. 论文也没有讨论 GQA 下多个 query 头共享 KV 时如何打分.
+**层内各头预算相同.**  预算在层内平均分给各头. 但 [FastGen](../05-FastGen-按头自适应/05-FastGen-按头自适应.md) 显示同一层的头差别很大, 有的只需要几个特殊 token, 有的需要完整 cache. 平均分配会在前者上浪费, 在后者上不够. 论文也没有讨论 GQA 下多个 query 头共享 KV 时如何打分.
 
-**重复生成的问题.** 论文在讨论中提出一个开放问题: 重复注意力模式是否和语言生成中的重复等已知问题有关. 如果有关, 按持久性保留 token 可能会强化这种倾向, 论文没有研究.
+**重复生成的问题.**  论文在讨论中提出一个开放问题: 重复注意力模式是否和语言生成中的重复等已知问题有关. 如果有关, 按持久性保留 token 可能会强化这种倾向, 论文没有研究.
 
 **参考文献**
 
-1. Liu, Z., Desai, A., Liao, F., Wang, W., Xie, V., Xu, Z., Kyrillidis, A., Shrivastava, A. (2023). [Scissorhands: Exploiting the Persistence of Importance Hypothesis for LLM KV Cache Compression at Test Time](https://arxiv.org/abs/2305.17118). NeurIPS 2023. arXiv:2305.17118. 第 2–6 节, Table 1–3, Figure 1–5, Algorithm 1–2, 定理 3.1, 4.1.
+1. Liu, Z., Desai, A., Liao, F., Wang, W., Xie, V., Xu, Z., Kyrillidis, A., Shrivastava, A. (2023). [Scissorhands: Exploiting the Persistence of Importance Hypothesis for LLM KV Cache Compression at Test Time](https://arxiv.org/abs/2305.17118). NeurIPS 2023. arXiv: 2305.17118. 第 2–6 节, Table 1–3, Figure 1–5, Algorithm 1–2, 定理 3.1, 4.1.
 2. Zhang, Z., Sheng, Y., Zhou, T., et al. (2023). [H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models](https://arxiv.org/abs/2306.14048). NeurIPS 2023.
 3. Sheng, Y., Zheng, L., Yuan, B., et al. (2023). [FlexGen: High-Throughput Generative Inference of Large Language Models with a Single GPU](https://arxiv.org/abs/2303.06865). ICML 2023.
-4. Zhang, S., Roller, S., Goyal, N., et al. (2022). [OPT: Open Pre-trained Transformer Language Models](https://arxiv.org/abs/2205.01068). arXiv:2205.01068.
+4. Zhang, S., Roller, S., Goyal, N., et al. (2022). [OPT: Open Pre-trained Transformer Language Models](https://arxiv.org/abs/2205.01068). arXiv: 2205.01068.
 5. Dao, T., Fu, D. Y., Ermon, S., Rudra, A., Ré, C. (2022). [FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness](https://arxiv.org/abs/2205.14135). NeurIPS 2022.

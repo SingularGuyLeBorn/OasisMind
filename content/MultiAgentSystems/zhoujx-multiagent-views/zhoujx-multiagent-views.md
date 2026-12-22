@@ -1,11 +1,11 @@
 ---
-title: "周星星《Agent 元年复盘》：架构之争已结束，Deep Agent 四件套与复杂度转移"
+title: "周星星《Agent 元年复盘》, 架构之争已结束，Deep Agent 四件套与复杂度转移"
 category: "架构观点"
 published: true
 excerpt: "一线开发者周星星 2025 年终复盘：Agent 架构之争已结束，收敛到以 Claude Agent SDK 与 LangGraph Deep Agent 为代表的「通用型 Agent」（超强 main-agent + 按需 sub-agent + 自主规划 + 文件系统）；复杂度没有消失，只是从流程编排转移到 Prompt 设计。全文拆解 Deep Agent 的定义（够垂 + Long-running）、四件套机制、Agent Skills 渐进式披露、分层工具调用与垂类化三招。"
 tags: ["多Agent", "supervisor", "架构", "复杂度转移", "Agent Skills", "Deep Agent", "上下文工程"]
 ---
-# 周星星《Agent 元年复盘》：架构之争已结束，Deep Agent 四件套与复杂度转移
+# 周星星《Agent 元年复盘》, 架构之争已结束，Deep Agent 四件套与复杂度转移
 
 > 整理自原文《Agent 元年复盘：从 Claude Code 到 Deep Agent，Agent 的架构之争已经结束》（周星星，知乎专栏，2025-12-14，已读完整全文）。
 > 作者主页 [zhihu.com/people/zhoujx4](https://www.zhihu.com/people/zhoujx4)，专栏「AI 煎饼摊」；微信镜像见[同题文章](https://mp.weixin.qq.com/s/RB7uBO-QQtELCNfL_k8hIA)。
@@ -14,7 +14,7 @@ tags: ["多Agent", "supervisor", "架构", "复杂度转移", "Agent Skills", "D
 
 周星星（星仔）以一线 Agent 开发者的视角，对「Agent 元年」2025 年的技术形态做了一次收敛性复盘。核心结论是：**Agent 的架构之争已经结束**——技术形态在 2025 年 10 月后收敛到以 Claude Agent SDK 与 LangGraph Deep Agent 为代表的「通用型 Agent」：超强 main-agent + 按需调用的 sub-agent，配自主规划、文件系统、上下文自动压缩与分层工具调用。文章同时给出「Deep Agent」的可操作定义（够垂 + Long-running）、Workflow 与 Agent 的本质区别（复杂度转移论）、Agent Skills 的渐进式披露机制，以及把通用 Agent 适配到垂直业务的「三招」。本文按原文结构完整拆解，并对关键概念补充横向对比。
 
-## 2025 年的行业认知：技术已就绪，爆发在局部
+## 2025 年的行业认知, 技术已就绪，爆发在局部
 
 - **验证过的成功**：Deep Research 与 Claude Code 已经完全融入日常工作流，是稳定可靠的生产力工具。
 - **看不见的繁荣**：招聘、市场营销、医疗等垂直领域已出现大量百万美元营收的 Agent 产品，但因业务集中在出海方向，国内体感不强。
@@ -34,7 +34,7 @@ tags: ["多Agent", "supervisor", "架构", "复杂度转移", "Agent Skills", "D
 
 **特征二：Long-running（稳定性）**。两个维度：长时间持续运行不崩溃（Claude 3.7 Sonnet 的「Claude Plays Pokemon」直播连续玩数小时）；连续保质保量执行多步骤任务、大量调用 Tools 和 APIs（「找一款 500 元大牌秋冬大衣，跨京东淘宝拼多多比价，综合评论推荐 3 件发到邮箱」可能涉及 50 次 tool/API 调用）。2025 年 11 月 Gemini 3 的「Plan anything」、12 月豆包手机的 GUI 点击操作，都是同一方向的佐证。
 
-### 它是「Agent」：复杂度转移论
+### 它是「Agent」, 复杂度转移论
 
 对 Agent 的定义：An LLM agent runs tools in a loop to achieve a goal。
 
@@ -51,7 +51,7 @@ Workflow 与 Agent 的本质区别是**复杂度的转移**：
 
 ## 如何构建 Deep Agent
 
-### 业务知识融入：Agent Skills 的渐进式披露
+### 业务知识融入, Agent Skills 的渐进式披露
 
 常见做法（融入 Prompt、企业知识库 RAG）都不够「丝滑」：前者僵化死板，后者要定义 Index、向量化、切分文档，笨重。Anthropic 2025 年 10 月提出的 **Agent Skills** 是优雅解法（参考官方 Blog《Equipping agents for the real world with Agent Skills》）。
 
@@ -67,7 +67,7 @@ PDF 技能是官方例子：Claude 读 PDF 很强但直接填表受限，Skill �
 
 **落地「祛魅」**：Claude 模型能以约 98% 概率稳定触发 Skills；非 Claude 模型（豆包、DeepSeek 等）触发成功率可能只有 80% 甚至更低。但作者仍评价「Claude Skill 是 2025 年 AI 应用我认为的最佳工作」。
 
-### Long-Running：Deep Agent 四件套
+### Long-Running, Deep Agent 四件套
 
 LangGraph 的 Deep Agent 提出四种方法，四大支柱由**上下文工程**串联：
 

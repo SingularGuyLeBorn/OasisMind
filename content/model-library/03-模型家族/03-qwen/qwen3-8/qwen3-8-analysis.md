@@ -94,7 +94,7 @@ $$
 
 按比例分层抽样 (每个 batch 里第 $k$ 层恰好占 $w_k B$ 条) 时, 层间项消失, 只剩 $\frac{1}{B}\sum_k w_k\sigma_k^2$. 这是抽样调查里的标准结果 ([Cochran, 1977](https://www.wiley.com/en-us/Sampling+Techniques%2C+3rd+Edition-p-9780471162407)). 式 (3) 说明, 不同 harness, 不同 workspace 上的梯度方向差得越远, 层间项越大, 随机拼 batch 带来的额外方差越大. 手算一个两层的例子 (仅示意): $w_1=w_2=0.5$, $\mu_1=1$, $\mu_2=-1$, $\sigma_1=\sigma_2=1$, $B=64$; 随机抽样时方差是 $(1+1)/64\approx0.031$, 分层后是 $1/64\approx0.016$, 减半.
 
-第二个机制在难度这一维. 博客没说用什么 RL 算法; 如果是 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md) 这类组内相对优势的算法, 同一道题采 $G$ 条回答, 第 $i$ 条的优势是
+第二个机制在难度这一维. 博客没说用什么 RL 算法; 如果是 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md) 这类组内相对优势的算法, 同一道题采 $G$ 条回答, 第 $i$ 条的优势是
 
 $$
 \hat A_i=\frac{r_i-\mathrm{mean}(r_1,\dots,r_G)}{\mathrm{std}(r_1,\dots,r_G)} \tag{4}

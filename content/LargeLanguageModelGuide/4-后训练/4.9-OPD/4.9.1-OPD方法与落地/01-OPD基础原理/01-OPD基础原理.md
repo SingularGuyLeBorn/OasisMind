@@ -1,18 +1,18 @@
 ---
-title: "01 · OPD 基础原理: 学生前缀上的逐 token 蒸馏"
+title: "01 · OPD 基础原理, 学生前缀上的逐 token 蒸馏"
 published: true
 tags: ["OPD", "On-Policy Distillation", "Reverse KL", "MiniLLM", "GKD", "Self-Distillation", "后训练"]
 excerpt: "OPD 让学生自己采样轨迹, 教师只在学生前缀上给逐 token 的分布监督. 本文从 MiniLLM 和 GKD 的目标函数讲起, 推到单样本估计与零折扣的 RL 读法, 再用 Qwen3 Table 21 看算力对比, 最终把 OPSD, SDFT, SDPO 收进同一个自蒸馏框架."
 ---
-# OPD 基础原理: 学生前缀上的逐 token 蒸馏
+# OPD 基础原理, 学生前缀上的逐 token 蒸馏
 
 > 相关阅读: [4.9 OPD](../../4.9-OPD.md) · [02 OPSD](../02-OPSD-自蒸馏/02-OPSD-自蒸馏.md) · [03 SDFT](../03-SDFT-自蒸馏持续学习/03-SDFT-自蒸馏持续学习.md) · [04 SDPO](../04-SDPO-自蒸馏策略优化/04-SDPO-自蒸馏策略优化.md) · [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) · [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md) · [09 多教师](../09-MOPD-多教师蒸馏/09-MOPD-多教师蒸馏.md) · [4.9.2 综述](../../4.9.2-OPD综述/01-Song-Zheng综述/01-Song-Zheng综述.md) · [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md)
 
-On-Policy Distillation (OPD) 让学生对输入自己采样, 由教师在学生走到的每个前缀上给出下一 token 分布. 材料取 MiniLLM 与 GKD 两篇奠基论文, Song 与 Zheng 的综述 (arXiv:2604.00626) 和 Qwen3 技术报告, 问题是这种训练方式补上了 SFT 与 RL 各自的哪处缺口, 又要付出哪些代价.
+On-Policy Distillation (OPD) 让学生对输入自己采样, 由教师在学生走到的每个前缀上给出下一 token 分布. 材料取 MiniLLM 与 GKD 两篇奠基论文, Song 与 Zheng 的综述 (arXiv: 2604.00626) 和 Qwen3 技术报告, 问题是这种训练方式补上了 SFT 与 RL 各自的哪处缺口, 又要付出哪些代价.
 
 ## 1. 问题, 统一目标与散度方向
 
-### 1.1 问题: 前缀从哪里来
+### 1.1 问题, 前缀从哪里来
 
 自回归模型在第 $t$ 步的输入是前缀 $y_{<t}$. 训练时这个前缀从哪里来, 决定了模型学到的条件分布在推理时还成不成立.
 
@@ -41,13 +41,13 @@ GKD 第 3 节列出的几种做法, 加上 RL, 可以按 「前缀从哪来」 �
 记学生为 $\pi_\theta$, 教师为 $\pi_T$, 输入分布为 $\mathcal{X}$. 综述 2604.00626 的式 (1) 把 OPD 写成
 
 $$
-\min_\theta\ \mathbb{E}_{x\sim\mathcal{X}}\ \mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\big[\mathcal{L}(x,y;\pi_\theta,\pi_T)\big] \tag{1}
+\min_\theta\ \mathbb{E}_{x\sim\mathcal{X}}\ \mathbb{E}_{y\sim\pi_\theta(\cdot\mid x)}\big[\mathcal{L}(x, y; \pi_\theta, \pi_T)\big] \tag{1}
 $$
 
 其中 $\mathcal{L}$ 是学生和教师在轨迹 $y$ 上的某种差异. 最常见的展开是对每个前缀的下一 token 分布求散度再求和:
 
 $$
-\mathcal{L}(x,y)=\sum_{t=1}^{|y|}D\big(\pi_T(\cdot\mid x,y_{<t}),\ \pi_\theta(\cdot\mid x,y_{<t})\big) \tag{2}
+\mathcal{L}(x, y)=\sum_{t=1}^{|y|}D\big(\pi_T(\cdot\mid x, y_{<t}), \ \pi_\theta(\cdot\mid x, y_{<t})\big) \tag{2}
 $$
 
 式 (2) 有三个可以独立选择的部分:
@@ -63,7 +63,7 @@ $$
 两个分布 $P,Q$ 之间的 KL 不对称. 按蒸馏的惯例, 以教师为 $P$, 学生为 $Q$:
 
 $$
-\mathrm{KL}(\pi_T\|\pi_\theta)=\sum_v\pi_T(v)\log\frac{\pi_T(v)}{\pi_\theta(v)},\qquad \mathrm{KL}(\pi_\theta\|\pi_T)=\sum_v\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_T(v)} \tag{3}
+\mathrm{KL}(\pi_T\|\pi_\theta)=\sum_v\pi_T(v)\log\frac{\pi_T(v)}{\pi_\theta(v)}, \qquad \mathrm{KL}(\pi_\theta\|\pi_T)=\sum_v\pi_\theta(v)\log\frac{\pi_\theta(v)}{\pi_T(v)} \tag{3}
 $$
 
 前者叫 forward KL, 后者叫 reverse KL. forward KL 在 $\pi_T(v)>0$ 而 $\pi_\theta(v)\to0$ 处代价趋于无穷, 学生被迫覆盖教师的全部支撑, 容量不够时会把概率摊到教师认为不太可能的 token 上 (mean-seeking). reverse KL 的权重是 $\pi_\theta(v)$, 学生没放概率的地方不计代价, 于是学生集中到教师的主要模式上 (mode-seeking). MiniLLM 的论证是: 教师的输出分布比学生多出许多模式, forward KL 迫使学生高估教师的低概率区域, 在生成任务上表现为低质量文本; reverse KL 让学生在自己的容量内生成教师偏好的样本.
@@ -71,7 +71,7 @@ $$
 GKD 用广义 Jensen-Shannon 散度在两个方向之间插值 (GKD 式 (1)):
 
 $$
-D_{\mathrm{JSD}(\beta)}(P\|Q)=\beta\,\mathrm{KL}\big(P\,\|\,\beta P+(1-\beta)Q\big)+(1-\beta)\,\mathrm{KL}\big(Q\,\|\,\beta P+(1-\beta)Q\big) \tag{4}
+D_{\mathrm{JSD}(\beta)}(P\|Q)=\beta\, \mathrm{KL}\big(P\, \|\, \beta P+(1-\beta)Q\big)+(1-\beta)\, \mathrm{KL}\big(Q\, \|\, \beta P+(1-\beta)Q\big) \tag{4}
 $$
 
 其中 $0<\beta<1$. JSD 在两个分布支撑不相交时仍然有界. GKD 引用 Huszár (2015) 的结果: $\lim_{\beta\to0}D_{\mathrm{JSD}(\beta)}(P\|Q)/\beta=\mathrm{KL}(P\|Q)$, 因此 $\beta$ 接近 0 时梯度接近 forward KL, 接近 1 时接近 reverse KL.
@@ -80,18 +80,18 @@ $$
 
 ## 2. MiniLLM 与 GKD
 
-### 2.1 MiniLLM: 序列级 reverse KL 与 policy gradient
+### 2.1 MiniLLM, 序列级 reverse KL 与 policy gradient
 
 MiniLLM 的目标是序列级 reverse KL:
 
 $$
-\theta^*=\arg\min_\theta\ \mathrm{KL}(q_\theta\|p)=\arg\min_\theta\Big[-\mathbb{E}_{x\sim p_x,\ y\sim q_\theta}\log\frac{p(y\mid x)}{q_\theta(y\mid x)}\Big] \tag{5}
+\theta^*=\arg\min_\theta\ \mathrm{KL}(q_\theta\|p)=\arg\min_\theta\Big[-\mathbb{E}_{x\sim p_x, \ y\sim q_\theta}\log\frac{p(y\mid x)}{q_\theta(y\mid x)}\Big] \tag{5}
 $$
 
 这里沿用原文记号, $q_\theta$ 是学生, $p$ 是教师. 期望里的样本来自学生, 所以对 $\theta$ 求导要用 policy gradient 定理 (MiniLLM 式 (2)):
 
 $$
-\nabla\mathcal{L}(\theta)=-\mathbb{E}_{x,\ y\sim q_\theta}\sum_{t=1}^{T}(R_t-1)\,\nabla\log q_\theta(y_t\mid y_{<t},x),\qquad R_t=\sum_{t'=t}^{T}\log\frac{p(y_{t'}\mid y_{<t'},x)}{q_\theta(y_{t'}\mid y_{<t'},x)} \tag{6}
+\nabla\mathcal{L}(\theta)=-\mathbb{E}_{x, \ y\sim q_\theta}\sum_{t=1}^{T}(R_t-1)\, \nabla\log q_\theta(y_t\mid y_{<t}, x), \qquad R_t=\sum_{t'=t}^{T}\log\frac{p(y_{t'}\mid y_{<t'}, x)}{q_\theta(y_{t'}\mid y_{<t'}, x)} \tag{6}
 $$
 
 $r_{t'}=\log p/q_\theta$ 是每一步的质量: 教师概率越高越好, 学生自己的概率越低越好, 后者起到保持多样性的作用. 原文指出直接用式 (6) 有三个问题: 方差大, 会出现 reward hacking, 而且 $R_t$ 偏好短句, 学生会学着输出空回答. 对应的三个改动是:
@@ -112,12 +112,12 @@ $r_{t'}=\log p/q_\theta$ 是每一步的质量: 教师概率越高越好, 学生
 
 MiniLLM 的写法已经包含了后来 OPD 的全部要素: 学生采样, 教师打分, 以 $\log p-\log q_\theta$ 作逐 token 回报. 区别在于它保留了 $R_t$ 中未来步的累积, 即折扣为 1 的回报.
 
-### 2.2 GKD: 采样来源与散度都可选
+### 2.2 GKD, 采样来源与散度都可选
 
 GKD 先定义序列上的 token 级平均散度 (GKD 式 (2)):
 
 $$
-D(p_T\|p_S^\theta)(y\mid x)=\frac{1}{L_y}\sum_{n=1}^{L_y}D\big(p_T(\cdot\mid y_{<n},x)\,\|\,p_S^\theta(\cdot\mid y_{<n},x)\big) \tag{7}
+D(p_T\|p_S^\theta)(y\mid x)=\frac{1}{L_y}\sum_{n=1}^{L_y}D\big(p_T(\cdot\mid y_{<n}, x)\, \|\, p_S^\theta(\cdot\mid y_{<n}, x)\big) \tag{7}
 $$
 
 on-policy 蒸馏损失是在学生样本上的期望 (GKD 式 (4)):
@@ -131,7 +131,7 @@ $$
 GKD 的一般形式在固定数据集和学生样本之间混合:
 
 $$
-L_{\mathrm{GKD}}(\theta)=(1-\lambda)\,\mathbb{E}_{(x,y)\sim(X,Y)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]+\lambda\,\mathbb{E}_{x\sim X}\Big[\mathbb{E}_{y\sim p_S(\cdot\mid x)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]\Big] \tag{9}
+L_{\mathrm{GKD}}(\theta)=(1-\lambda)\, \mathbb{E}_{(x, y)\sim(X, Y)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]+\lambda\, \mathbb{E}_{x\sim X}\Big[\mathbb{E}_{y\sim p_S(\cdot\mid x)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]\Big] \tag{9}
 $$
 
 $\lambda\in[0,1]$ 是学生数据的比例. $D$ 取 forward KL 时, $\lambda=0$ 退化为监督式 KD, $\lambda=1$ 退化为式 (8). $D$ 可以换成 reverse KL 或 JSD($\beta$).
@@ -144,17 +144,17 @@ GKD 对学生还有一个前提: 学生要能生成质量尚可的序列, 教师
 
 GKD 的实验覆盖摘要 (XSum), 翻译 (WMT14 en-de), 算术推理 (GSM8K) 和任务无关的指令微调 (FLAN). 教师是监督微调后的 T5-XL (约 3B), 学生是 T5-small (77M), T5-base (250M) 和 T5-large (800M), 分别比教师小 38 倍, 12 倍和 3.8 倍. 散度在 forward KL, reverse KL, JSD(0.1), JSD(0.5), JSD(0.9) 中选择, 学生数据比例取 $\lambda\in\{0,0.5,1\}$. 主要结论如下.
 
-- **学生样本比固定数据有效.** 三个任务上, $\lambda=1$ 与 $\lambda=0.5$ 都稳定优于只用固定数据的 $\lambda=0$. GSM8K 上, 学生生成数据的比例超过 25% 之后, 比例越高效果越好.
-- **数据效率.** XSum 上用 T5-small 做学生, 只取 5% 训练集 (约 10K 条, 不用人工摘要) 的 on-policy GKD, 超过了用全部训练集和人工摘要的监督 KD 与 ImitKD.
-- **散度与解码方式有关.** 用温度采样评估时, mode-seeking 散度更好; 用贪心解码时, 散度的选择影响不大. 从 forward KL 经 JSD 到 reverse KL, 学生输出的多样性 (Self-BLEU) 逐步下降, 高温下生成质量更好. 翻译任务上 JSD 好于两个方向的 KL, 但学生变大后差距缩小.
-- **任务无关蒸馏.** 在 FLAN 上做指令微调蒸馏, 用 MMLU 和 BBH 评估, on-policy GKD 加 reverse KL 最好. 教师 FLAN T5-XL 的 MMLU 为 52.4%, BBH 为 41%; 学生 T5-large 起点为 35.6% 与 31.25%.
+- **学生样本比固定数据有效.**  三个任务上, $\lambda=1$ 与 $\lambda=0.5$ 都稳定优于只用固定数据的 $\lambda=0$. GSM8K 上, 学生生成数据的比例超过 25% 之后, 比例越高效果越好.
+- **数据效率.**  XSum 上用 T5-small 做学生, 只取 5% 训练集 (约 10K 条, 不用人工摘要) 的 on-policy GKD, 超过了用全部训练集和人工摘要的监督 KD 与 ImitKD.
+- **散度与解码方式有关.**  用温度采样评估时, mode-seeking 散度更好; 用贪心解码时, 散度的选择影响不大. 从 forward KL 经 JSD 到 reverse KL, 学生输出的多样性 (Self-BLEU) 逐步下降, 高温下生成质量更好. 翻译任务上 JSD 好于两个方向的 KL, 但学生变大后差距缩小.
+- **任务无关蒸馏.**  在 FLAN 上做指令微调蒸馏, 用 MMLU 和 BBH 评估, on-policy GKD 加 reverse KL 最好. 教师 FLAN T5-XL 的 MMLU 为 52.4%, BBH 为 41%; 学生 T5-large 起点为 35.6% 与 31.25%.
 
 ### 2.4 GKD 与 RL 目标组合
 
 GKD 只需要学生样本, 所以可以和 RL 微调共用一批 rollout. 论文式 (5) 把奖励最大化与蒸馏写在同一个目标里:
 
 $$
-\mathbb{E}_{x\sim X}\Big[(1-\alpha)\,\mathbb{E}_{y\sim p_S^\theta(\cdot\mid x)}[r(y)]-\alpha\,\mathbb{E}_{y\sim p_S(\cdot\mid x)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]\Big] \tag{10}
+\mathbb{E}_{x\sim X}\Big[(1-\alpha)\, \mathbb{E}_{y\sim p_S^\theta(\cdot\mid x)}[r(y)]-\alpha\, \mathbb{E}_{y\sim p_S(\cdot\mid x)}\big[D(p_T\|p_S^\theta)(y\mid x)\big]\Big] \tag{10}
 $$
 
 $\alpha\in[0,1]$ 控制蒸馏项的强度, $\alpha=1$ 时只做蒸馏. 论文在 XSum 上以 T5-XXL NLI 分类器的文本蕴含分数为奖励, 蒸馏项用 JSD(0.9). $\alpha$ 增大时 ROUGE-2 上升, 事实一致性的提升变小. 与把学生约束在自身初始策略附近的 RLEF 相比, 「RL 加 on-policy GKD」 的 ROUGE-2 更高, 生成的摘要比 T5-XL 教师本身的事实一致性更高. 这个结果说明, 教师的分布可以充当 RL 中的 KL 参考策略, 同时把教师的能力带给学生.
@@ -178,30 +178,30 @@ full-vocab 的显存可以直接估算. 一条长 $T$ 的序列, 每个模型要
 学生在第 $t$ 步采到 $a_t$, reverse KL 的单样本估计是
 
 $$
-\hat k_t=\log\pi_\theta(a_t\mid x,y_{<t})-\log\pi_T(a_t\mid x,y_{<t}) \tag{11}
+\hat k_t=\log\pi_\theta(a_t\mid x, y_{<t})-\log\pi_T(a_t\mid x, y_{<t}) \tag{11}
 $$
 
 因为 $a_t\sim\pi_\theta$, $\mathbb{E}_{a_t}[\hat k_t]=\mathrm{KL}(\pi_\theta\|\pi_T)$ 在该前缀上成立. 取逐 token 奖励
 
 $$
-r_t=-\hat k_t=\log\pi_T(a_t\mid x,y_{<t})-\log\pi_\theta(a_t\mid x,y_{<t}) \tag{12}
+r_t=-\hat k_t=\log\pi_T(a_t\mid x, y_{<t})-\log\pi_\theta(a_t\mid x, y_{<t}) \tag{12}
 $$
 
 并把折扣因子设为 0, 第 $t$ 个 token 的优势就是 $r_t$ 本身, 未来 token 的奖励不回传. 这样 OPD 可以直接复用现成的 RL 训练框架: rollout 由学生完成, 教师只做一次前向得到 $\log\pi_T(a_t)$, 优势用式 (12) 替换. G-OPD 论文 (Yang 等, 2602.12125) 的式 (6) 采用的就是这一形式, 并注明 Thinking Machines 的 On-Policy Distillation 博客 (Lu 等 2025) 和 MiMo-V2-Flash 技术报告 (2601.02780) 都把折扣设为 0.
 
 与 MiniLLM 的式 (6) 对照, 两者的差别正好是 $R_t$ 里有没有 $t'>t$ 的项. 零折扣丢掉了 「这一步怎样影响后续前缀」 的信息, 换来的是逐 token 独立, 方差更小. SDFT 附录 A.1 和 SDPO 附录 A.1 都讨论过同一问题: 只按当前 token 求导的估计对序列级 KL 有偏, 但两篇论文的实验里, 补上序列项的估计都没有带来可测的收益.
 
-**RL 视角的推论.** 式 (12) 让 OPD 有一个 RL 解释: 教师的 log 概率是奖励, 学生自己的 log 概率起熵正则的作用. G-OPD 在此基础上证明 OPD 等价于一个 KL 约束的 RL 目标, 其中奖励为 $\log\pi_T/\pi_{\mathrm{ref}}$, KL 系数为 1, 并通过改变奖励的权重得到插值与外推; 推导见 [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md). sampled-token 估计在长序列上的方差, 信号不平衡, 以及学生前缀上教师不可靠等问题, 见 [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md).
+**RL 视角的推论.**  式 (12) 让 OPD 有一个 RL 解释: 教师的 log 概率是奖励, 学生自己的 log 概率起熵正则的作用. G-OPD 在此基础上证明 OPD 等价于一个 KL 约束的 RL 目标, 其中奖励为 $\log\pi_T/\pi_{\mathrm{ref}}$, KL 系数为 1, 并通过改变奖励的权重得到插值与外推; 推导见 [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md). sampled-token 估计在长序列上的方差, 信号不平衡, 以及学生前缀上教师不可靠等问题, 见 [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md).
 
-### 3.3 Qwen3 Table 21: RL 与 OPD 的算力对比
+### 3.3 Qwen3 Table 21, RL 与 OPD 的算力对比
 
 Qwen3 技术报告 (2505.09388) 的 Table 21 是公开资料里少见的同起点对照. 设定是: 学生 Qwen3-8B, 起点是一个 off-policy 蒸馏得到的检查点, 只用数学和代码查询; 一支继续做 RL, 另一支做 on-policy 蒸馏, 教师来自 Qwen3-32B 与 Qwen3-235B-A22B. 括号内是 pass@64.
 
 | 方法 | AIME'24 | AIME'25 | MATH500 | LiveCodeBench v5 | MMLU-Redux | GPQA-Diamond | GPU 小时 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Off-policy 蒸馏 | 55.0 (90.0) | 42.8 (83.3) | 92.4 | 42.0 | 86.4 | 55.6 | - |
-| + RL | 67.6 (90.0) | 55.5 (83.3) | 94.8 | 52.9 | 86.9 | 61.3 | 17,920 |
-| + On-policy 蒸馏 | 74.4 (93.3) | 65.5 (86.7) | 97.0 | 60.3 | 88.3 | 63.3 | 1,800 |
+| + RL | 67.6 (90.0) | 55.5 (83.3) | 94.8 | 52.9 | 86.9 | 61.3 | 17, 920 |
+| + On-policy 蒸馏 | 74.4 (93.3) | 65.5 (86.7) | 97.0 | 60.3 | 88.3 | 63.3 | 1, 800 |
 
 按表计算, OPD 的 GPU 小时约为 RL 的 1/10, 六项指标全部更高. AIME'24 上 OPD 比 RL 多 6.8 分, AIME'25 多 10.0 分, LiveCodeBench v5 多 7.4 分. 训练只用了数学和代码查询, MMLU-Redux 与 GPQA-Diamond 仍有小幅提升.
 
@@ -209,14 +209,14 @@ Qwen3 技术报告 (2505.09388) 的 Table 21 是公开资料里少见的同起�
 
 ## 4. 自蒸馏与适用条件
 
-### 4.1 去掉外部教师: 自蒸馏统一框架
+### 4.1 去掉外部教师, 自蒸馏统一框架
 
 OPD 依赖一个比学生强的教师. 在线学习的目标往往是超过现有模型, 这时外部教师不存在. 2026 年初的几篇工作用同一个思路绕开这一点: 让学生自己充当教师, 只是给教师多看一段学生看不到的上下文 $c$. 这一思路来自 context distillation (Snell 等 2022; Bai 等 2022): 带额外信息的模型作为不带该信息的同一模型的教师. 早期做法在教师的样本上离线训练, 新工作改为在学生样本上 on-policy 训练.
 
 三步可以写成统一形式:
 
 $$
-\hat y\sim\pi_S(\cdot\mid x),\qquad \pi_T^{(t)}=\pi(\cdot\mid x,c,\hat y_{<t}),\qquad \mathcal{L}=\sum_{t}D\big(\pi_S(\cdot\mid x,\hat y_{<t}),\ \mathrm{sg}(\pi_T^{(t)})\big) \tag{13}
+\hat y\sim\pi_S(\cdot\mid x), \qquad \pi_T^{(t)}=\pi(\cdot\mid x, c, \hat y_{<t}), \qquad \mathcal{L}=\sum_{t}D\big(\pi_S(\cdot\mid x, \hat y_{<t}), \ \mathrm{sg}(\pi_T^{(t)})\big) \tag{13}
 $$
 
 其中 $\mathrm{sg}$ 表示 stop-gradient. 学生只看到 $x$ 自己采样; 教师和学生共享参数 (或共享参数的某个平滑版本), 在 $x$ 加 $c$ 的条件下对学生的同一条轨迹重新打分; 损失对 token 级散度求和. 不同方法之间变化的只有 $c$ 和 $D$:
@@ -235,27 +235,27 @@ SDPO 中 「组内成功解」 的作用值得单独说明. RLVR 环境只返回
 
 ### 4.2 适用条件与代价
 
-**教师必须在学生前缀上可靠.** OPD 只在学生访问到的前缀上要求教师给监督. 学生前缀离教师自己的分布太远时 (例如学生进入重复循环), 教师可能仍然给出局部一致的高概率, 信号失去意义. 师生能力差距过大, 词表或特殊 token 不一致, 也会让教师信号失真. 这些问题集中在 [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md).
+**教师必须在学生前缀上可靠.**  OPD 只在学生访问到的前缀上要求教师给监督. 学生前缀离教师自己的分布太远时 (例如学生进入重复循环), 教师可能仍然给出局部一致的高概率, 信号失去意义. 师生能力差距过大, 词表或特殊 token 不一致, 也会让教师信号失真. 这些问题集中在 [07 失败模式](../07-OPD-失败模式/07-OPD-失败模式.md).
 
-**每步多一次教师前向.** 外部教师通常比学生大, 教师前向的成本可能接近学生 rollout. full-vocab 需要两份完整 logits, top-$k$ 和 sampled-token 用信息换显存.
+**每步多一次教师前向.**  外部教师通常比学生大, 教师前向的成本可能接近学生 rollout. full-vocab 需要两份完整 logits, top-$k$ 和 sampled-token 用信息换显存.
 
-**散度方向影响多样性.** reverse KL 让学生集中到教师的主要模式上, 生成质量更稳, 多样性下降. 需要保留多样性的任务可以考虑 forward KL 或 JSD($\beta$), 这是 GKD 的结论, 也解释了 SDFT 在实践中改用 forward KL 的选择.
+**散度方向影响多样性.**  reverse KL 让学生集中到教师的主要模式上, 生成质量更稳, 多样性下降. 需要保留多样性的任务可以考虑 forward KL 或 JSD($\beta$), 这是 GKD 的结论, 也解释了 SDFT 在实践中改用 forward KL 的选择.
 
-**多个教师.** 不同领域的教师可以分别给出逐 token 监督, 再合并到一个学生里. 合并方式和权重怎样定, 见 [09 多教师蒸馏](../09-MOPD-多教师蒸馏/09-MOPD-多教师蒸馏.md) 和 [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) 中的多教师实验.
+**多个教师.**  不同领域的教师可以分别给出逐 token 监督, 再合并到一个学生里. 合并方式和权重怎样定, 见 [09 多教师蒸馏](../09-MOPD-多教师蒸馏/09-MOPD-多教师蒸馏.md) 和 [05 G-OPD](../05-GOPD-散度光谱/05-GOPD-散度光谱.md) 中的多教师实验.
 
-**理论视角.** 学生前缀为什么重要, 可以从状态分布的角度推导: on-policy 训练让损失在学生自己的状态分布上取期望, 与推理时一致. 这一线索的展开见 [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md); 文献的系统整理见 [4.9.2 综述](../../4.9.2-OPD综述/01-Song-Zheng综述/01-Song-Zheng综述.md).
+**理论视角.**  学生前缀为什么重要, 可以从状态分布的角度推导: on-policy 训练让损失在学生自己的状态分布上取期望, 与推理时一致. 这一线索的展开见 [4.9.3 状态分布视角](../../4.9.3-状态分布视角/4.9.3-状态分布视角.md); 文献的系统整理见 [4.9.2 综述](../../4.9.2-OPD综述/01-Song-Zheng综述/01-Song-Zheng综述.md).
 
 **参考文献**
 
-1. Song, Zheng. *A Survey of On-Policy Distillation for Large Language Models*. arXiv:2604.00626. [链接](https://arxiv.org/abs/2604.00626)
-2. Gu, Dong, Wei, Huang. *MiniLLM: Knowledge Distillation of Large Language Models*. arXiv:2306.08543. [链接](https://arxiv.org/abs/2306.08543)
-3. Agarwal, Vieillard, Zhou, Stanczyk, Ramos, Geist, Bachem. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv:2306.13649. [链接](https://arxiv.org/abs/2306.13649)
-4. Qwen Team. *Qwen3 Technical Report*. arXiv:2505.09388. [链接](https://arxiv.org/abs/2505.09388)
-5. Yang, Liu, Xie, Yang, Yang, Lin. *Learning beyond Teacher: Generalized On-Policy Distillation with Reward Extrapolation*. arXiv:2602.12125. [链接](https://arxiv.org/abs/2602.12125)
+1. Song, Zheng. *A Survey of On-Policy Distillation for Large Language Models*. arXiv: 2604.00626. [链接](https://arxiv.org/abs/2604.00626)
+2. Gu, Dong, Wei, Huang. *MiniLLM: Knowledge Distillation of Large Language Models*. arXiv: 2306.08543. [链接](https://arxiv.org/abs/2306.08543)
+3. Agarwal, Vieillard, Zhou, Stanczyk, Ramos, Geist, Bachem. *On-Policy Distillation of Language Models: Learning from Self-Generated Mistakes*. arXiv: 2306.13649. [链接](https://arxiv.org/abs/2306.13649)
+4. Qwen Team. *Qwen3 Technical Report*. arXiv: 2505.09388. [链接](https://arxiv.org/abs/2505.09388)
+5. Yang, Liu, Xie, Yang, Yang, Lin. *Learning beyond Teacher: Generalized On-Policy Distillation with Reward Extrapolation*. arXiv: 2602.12125. [链接](https://arxiv.org/abs/2602.12125)
 6. Lu, Thinking Machines Lab. *On-Policy Distillation*. Thinking Machines Lab: Connectionism, 2025. [链接](https://thinkingmachines.ai/blog/on-policy-distillation/)
-7. Xiaomi LLM-Core Team. *MiMo-V2-Flash Technical Report*. arXiv:2601.02780. [链接](https://arxiv.org/abs/2601.02780)
+7. Xiaomi LLM-Core Team. *MiMo-V2-Flash Technical Report*. arXiv: 2601.02780. [链接](https://arxiv.org/abs/2601.02780)
 8. Ross, Gordon, Bagnell. *A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning*. AISTATS 2011. [链接](https://arxiv.org/abs/1011.0686)
-9. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv:2209.15189. [链接](https://arxiv.org/abs/2209.15189)
-10. Zhao 等. *Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models*. arXiv:2601.18734. [链接](https://arxiv.org/abs/2601.18734)
-11. Shenfeld, Damani, Hübotter, Agrawal. *Self-Distillation Enables Continual Learning*. arXiv:2601.19897. [链接](https://arxiv.org/abs/2601.19897)
-12. Hübotter 等. *Reinforcement Learning via Self-Distillation*. arXiv:2601.20802. [链接](https://arxiv.org/abs/2601.20802)
+9. Snell, Klein, Zhong. *Learning by Distilling Context*. arXiv: 2209.15189. [链接](https://arxiv.org/abs/2209.15189)
+10. Zhao 等. *Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models*. arXiv: 2601.18734. [链接](https://arxiv.org/abs/2601.18734)
+11. Shenfeld, Damani, Hübotter, Agrawal. *Self-Distillation Enables Continual Learning*. arXiv: 2601.19897. [链接](https://arxiv.org/abs/2601.19897)
+12. Hübotter 等. *Reinforcement Learning via Self-Distillation*. arXiv: 2601.20802. [链接](https://arxiv.org/abs/2601.20802)

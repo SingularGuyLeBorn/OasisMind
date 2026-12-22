@@ -1260,7 +1260,7 @@ MASK 测模型在被用户或系统提示施压时是否会与自己陈述的信
 
 #### 6.7.2 LinuxArena
 
-改编自 Redwood Research 的 LinuxArena 子集, 早先系统卡里叫 Minimal-LinuxBench. 所有模型用自适应扩展思考, 两种监视器设置, 区别在监视器打分时是否用思维链推理.
+改编自 Redwood Research 的 LinuxArena 子集, 早先系统卡里叫 Minimal-LinuxBench. 所有模型用自适应扩展思考, 两种监视器设置, 区别在监视器打分时是否用 CoT 推理.
 
 本页只摘评测名, 分数与判断, 做法不转写.
 

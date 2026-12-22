@@ -405,7 +405,7 @@ pypdf/fitz render Assembly Drawing PDF -> PNG, Read vision-reads the bottom-silk
 Reasoning: when binary parsing got slow it pivoted to vision-reading the assembly drawing, cross-checking schematic nets / BOM fit-state / silkscreen table.
 ```
 
-olefile 解析 Altium SchDoc 得到网络: P1.00/XL1, P1.01/XL2 接 32.768kHz 晶振 XC1; P1.02/NFC1, P1.03/NFC2 接 NFC 天线 J7. xlrd 读 BOM: R21 / R22 = 已焊, R33 / R34 = 未焊. 把装配图 PDF 渲染成 PNG, 用视觉读取底层丝印配置表 (SB3~SB6). 推理: 二进制解析变慢时, 转而用视觉读装配图, 并交叉核对原理图网络, BOM 焊接状态和丝印表.
+olefile 解析 Altium SchDoc 得到网络: P1.00/XL1, P1.01/XL2 接 32.768kHz 晶振 XC1; P1.02/NFC1, P1.03/NFC2 接 NFC 天线 J7. xlrd 读 BOM: R21 / R22 = 已焊, R33 / R34 = 未焊. 把装配图 PDF 渲染成 PNG, 用视觉读取底层丝印配置表 (SB3~SB6). 推理: 二进制解析变慢时, 转而用视觉读装配图, 并对照原理图网络, BOM 焊接状态和丝印表.
 
 ###### [Stage 4] Synthesize an actionable three-part answer [阶段 4] 综合成可执行的三段式回答
 

@@ -1,10 +1,10 @@
 ---
-title: "03 · WARP: 权重平均策略"
+title: "03 · WARP, 权重平均策略"
 published: true
 tags: ["WARP", "WARM", "EMA", "SLERP", "LITI", "RLHF", "Gemma", "权重平均"]
 excerpt: "WARP 在 RLHF 的三个阶段做权重平均: EMA 当动态 KL 锚点, SLERP 合并多次独立 RL, LITI 往初始化插值, 再迭代."
 ---
-# WARP: 权重平均策略
+# WARP, 权重平均策略
 
 材料是 Ramé 等的 *WARP: On the Benefits of Weight Averaged Rewarded Policies* ([arXiv:2406.16768](https://arxiv.org/abs/2406.16768)). 问题是: KL 正则的 RLHF 要在奖励和离 SFT 的距离之间取舍, 能否在权重空间做平均, 把 KL–奖励的 Pareto 前沿整体往上推, 推理时仍只用一份权重.
 
@@ -15,14 +15,14 @@ excerpt: "WARP 在 RLHF 的三个阶段做权重平均: EMA 当动态 KL 锚点,
 KL 正则的 RLHF 目标是
 
 $$
-\operatorname*{argmax}_{\theta}\ \mathbb{E}_{x\in\mathcal{X}}\Bigl[\mathbb{E}_{y\sim\pi_\theta(\cdot|x)}r(x,y)-\beta\,\mathrm{KL}\bigl(\pi_\theta(\cdot|x)\Vert\pi_{\theta_{\mathrm{anchor}}}(\cdot|x)\bigr)\Bigr].
+\operatorname*{argmax}_{\theta}\ \mathbb{E}_{x\in\mathcal{X}}\Bigl[\mathbb{E}_{y\sim\pi_\theta(\cdot|x)}r(x, y)-\beta\, \mathrm{KL}\bigl(\pi_\theta(\cdot|x)\Vert\pi_{\theta_{\mathrm{anchor}}}(\cdot|x)\bigr)\Bigr].
 \tag{1}
 $$
 
 通常 $\theta_{\mathrm{anchor}}=\theta_{\mathrm{sft}}$. 用策略梯度优化时, 等价于把奖励改成
 
 $$
-r_\beta(x,y)=r(x,y)-\beta\log\frac{\pi_\theta(y|x)}{\pi_{\theta_{\mathrm{anchor}}}(y|x)}.
+r_\beta(x, y)=r(x, y)-\beta\log\frac{\pi_\theta(y|x)}{\pi_{\theta_{\mathrm{anchor}}}(y|x)}.
 \tag{2}
 $$
 
@@ -32,7 +32,7 @@ $$
 
 锚点固定在 SFT 上时, Figure 3 显示奖励会饱和. 设定是每 100 步评估一次, KL 到 200 就停止训练 ($\beta=0$ 时约 1k 步就到了). $\beta=0.1$ 时奖励停在约 $-0.62$, $\beta=0.01$ 时停在约 $-0.46$. 每个 $\beta$ 对应一个固定的正则最优解, 训练走到那里就不再前进. 降低 $\beta$ 能把饱和点抬高, 但 KL 也增长得更快, 极端的 $\beta=0$ 约 1k 步就到了 200 的上限. 在这种设定下, 想要更高的奖励只能接受更大的 KL.
 
-WARP 的回答是在三个位置做权重平均, 各自解决一个问题. EMA 锚点处理锚点固定带来的饱和, 让单条 RL 能持续提高奖励; SLERP 合并几条独立 RL, 在 KL 基本不变的情况下提高奖励; LITI 把合并结果往回拉, 用较小的奖励损失换较大的 KL 下降. 三步串起来, 每一步的输出都是下一步的输入. 优化器保持 REINFORCE (见 [02-REINFORCE](../../../4.4-强化学习基础/02-REINFORCE-序列级策略梯度/02-REINFORCE-序列级策略梯度.md)), 改动全在锚点和合并方式上.
+WARP 的回答是在三个位置做权重平均, 各自解决一个问题. EMA 锚点处理锚点固定带来的饱和, 让单条 RL 能持续提高奖励; SLERP 合并几条独立 RL, 在 KL 基本不变的情况下提高奖励; LITI 把合并结果往回拉, 用较小的奖励损失换较大的 KL 下降. 三步串起来, 每一步的输出都是下一步的输入. 优化器保持 REINFORCE (见 [02-REINFORCE](../../../4.4-强化学习基础/4.4.2-REINFORCE-序列级策略梯度/4.4.2-REINFORCE-序列级策略梯度.md)), 改动全在锚点和合并方式上.
 
 **算法总览**
 
@@ -68,7 +68,7 @@ $$
 
 训练成本是 $M$ 份并行 RL 乘以迭代轮数. 推理时只加载一份合并后的权重, 每条请求采样一次. 论文第 6 节把多出的训练成本称为「a feature rather than a bug」: 用对齐阶段的算力换能力, 推理没有额外开销.
 
-### 第一阶段: EMA 锚点
+### 第一阶段, EMA 锚点
 
 **更新规则**
 
@@ -91,14 +91,14 @@ $$
 
 这几点好处在 Figure 3 里得到了检验, 它对比 SFT 锚点与 EMA 锚点. SFT 锚点的结果见第 1.1 节, 奖励在 $-0.62$ 或 $-0.46$ 处饱和. 换成 EMA 锚点, 奖励不再饱和, KL–奖励前沿也比 SFT 锚点的各个 $\beta$ 更好. 代价是 KL 会持续增长, 训练要设停止条件, 这也是后两个阶段要处理的问题.
 
-## 第二阶段: SLERP 合并
+## 第二阶段, SLERP 合并
 
 ### 公式
 
 $M$ 次 RL 共享初始化 $\theta_{\mathrm{init}}$, 区别只在 prompt 的顺序. 记任务向量 $\delta_m=\theta^m-\theta_{\mathrm{init}}$, 两条的夹角为 $\Omega$. 球面线性插值是
 
 $$
-\mathrm{slerp}(\theta_{\mathrm{init}},\theta^1,\theta^2,\lambda)=\theta_{\mathrm{init}}+\frac{\sin((1-\lambda)\Omega)}{\sin\Omega}\,\delta_1+\frac{\sin(\lambda\Omega)}{\sin\Omega}\,\delta_2.
+\mathrm{slerp}(\theta_{\mathrm{init}}, \theta^1, \theta^2, \lambda)=\theta_{\mathrm{init}}+\frac{\sin((1-\lambda)\Omega)}{\sin\Omega}\, \delta_1+\frac{\sin(\lambda\Omega)}{\sin\Omega}\, \delta_2.
 \tag{6}
 $$
 
@@ -173,7 +173,7 @@ $$
 假设 3 设 LITI 的奖励对 $\eta$ 是凹函数. 引理 5 由此推出 LITI 前沿在两端点连线 (对角线) 之上 (附录式 (24), (25), Figure 7). 凹性意味着
 
 $$
-r(\theta_\eta)\ge(1-\eta)\,r(\theta_{\mathrm{init}})+\eta\,r(\theta_{\mathrm{slerp}}).
+r(\theta_\eta)\ge(1-\eta)\, r(\theta_{\mathrm{init}})+\eta\, r(\theta_{\mathrm{slerp}}).
 \tag{10}
 $$
 
@@ -275,33 +275,33 @@ WARM ([arXiv:2401.12187](https://arxiv.org/abs/2401.12187)) 平均的是奖励�
 
 论文相关工作部分还提到: 已有工作把 EMA 当作新的初始化, 也有工作把 EMA 当作 DPO 的参考模型. WARP 的迭代可以对照 DiLoCo: 每轮 $M$ 份并行训练是内循环, LITI 的 $\eta$ 起外层学习率的作用. 写成更新式, 式 (3) 是 $\theta_{\mathrm{init}}\leftarrow\theta_{\mathrm{init}}+\eta\,(\theta_{\mathrm{slerp}}-\theta_{\mathrm{init}})$, 括号里的合并任务向量相当于外层的「伪梯度」, $\eta=0.3$ 是外层步长. 与 DiLoCo 的区别是合并用 SLERP, 内循环是 RL, 外层没有动量.
 
-与 [01 Best-of-N](../01-Best-of-N-奖励模型过优化/01-Best-of-N-奖励模型过优化.md) 和 [RAFT](../04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) 相比, WARP 在样本层面不做挑选, 改进来自权重空间的操作. 与 [PPO](../../../4.4-强化学习基础/04-PPO/04-PPO.md) 相比, 它用更简单的 REINFORCE, 没有价值网络.
+与 [01 Best-of-N](../01-Best-of-N-奖励模型过优化/01-Best-of-N-奖励模型过优化.md) 和 [RAFT](../04-RAFT-奖励排序微调/04-RAFT-奖励排序微调.md) 相比, WARP 在样本层面不做挑选, 改进来自权重空间的操作. 与 [PPO](../../../4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md) 相比, 它用更简单的 REINFORCE, 没有价值网络.
 
 ### 失效模式与边界
 
-**奖励模型无法外部检验.** 实验用的是最大的奖励模型, 没有金标模型去检验过优化. 前沿在代理奖励上更好, 不保证在真实偏好上也更好. Table 1 的逐对比较和 Table 2 的基准提供了一部分外部证据.
+**奖励模型无法外部检验.**  实验用的是最大的奖励模型, 没有金标模型去检验过优化. 前沿在代理奖励上更好, 不保证在真实偏好上也更好. Table 1 的逐对比较和 Table 2 的基准提供了一部分外部证据.
 
-**只有一个规模.** 全部实验都在 Gemma "7B" 上, 一个奖励模型, 一套超参. 观察 4 的正交性, 默认 $\eta$ 和迭代步数表在其他规模上是否成立, 论文没有数据.
+**只有一个规模.**  全部实验都在 Gemma "7B" 上, 一个奖励模型, 一套超参. 观察 4 的正交性, 默认 $\eta$ 和迭代步数表在其他规模上是否成立, 论文没有数据.
 
-**迭代收益递减.** Table 1 第 3 轮之后不再提高, Figure 4(c) 的增益逐轮变小. 每轮的计算量不变, 继续迭代性价比下降.
+**迭代收益递减.**  Table 1 第 3 轮之后不再提高, Figure 4(c) 的增益逐轮变小. 每轮的计算量不变, 继续迭代性价比下降.
 
-**训练成本.** 默认设定下五轮共 $66\mathrm{k}$ 步 RL. 每一步都要采样, 打分和反传, 成本主要随步数线性增加; 合并和插值只是权重运算, 相比之下可以忽略. Figure 16 显示合并更多份能更好, 但计算量成倍增加.
+**训练成本.**  默认设定下五轮共 $66\mathrm{k}$ 步 RL. 每一步都要采样, 打分和反传, 成本主要随步数线性增加; 合并和插值只是权重运算, 相比之下可以忽略. Figure 16 显示合并更多份能更好, 但计算量成倍增加.
 
-**长度漂移.** 迭代会让同 KL 下的回答更长 (附录 E). 需要长度惩罚或与带惩罚的策略合并.
+**长度漂移.**  迭代会让同 KL 下的回答更长 (附录 E). 需要长度惩罚或与带惩罚的策略合并.
 
-**理论假设.** 附录 B 的引理依赖等长任务向量 (假设 1), 线性区 (假设 2) 和奖励对 $\eta$ 凹 (假设 3). 大步长或远离初始化时, 线性区假设可能不成立; 附录 C 的外推结果只覆盖 $\eta\le2$.
+**理论假设.**  附录 B 的引理依赖等长任务向量 (假设 1), 线性区 (假设 2) 和奖励对 $\eta$ 凹 (假设 3). 大步长或远离初始化时, 线性区假设可能不成立; 附录 C 的外推结果只覆盖 $\eta\le2$.
 
-**部署点要另外选.** 式 (4) 给出的是一族权重, 部署哪一个取决于 KL 预算和外部评估. 论文的 Table 1, Table 2 只报告了迭代各轮的结果, 前沿上其他点的外部评估要使用者自己做.
+**部署点要另外选.**  式 (4) 给出的是一族权重, 部署哪一个取决于 KL 预算和外部评估. 论文的 Table 1, Table 2 只报告了迭代各轮的结果, 前沿上其他点的外部评估要使用者自己做.
 
-**多份合并的顺序.** $M>2$ 的递归 slerp 不满足结合律, 结果依赖顺序, 论文测得影响很小.
+**多份合并的顺序.**  $M>2$ 的递归 slerp 不满足结合律, 结果依赖顺序, 论文测得影响很小.
 
 **参考文献**
 
-1. Ramé, A., Ferret, J., Vieillard, N., et al. (2024). [WARP: On the Benefits of Weight Averaged Rewarded Policies](https://arxiv.org/abs/2406.16768). arXiv:2406.16768.
+1. Ramé, A., Ferret, J., Vieillard, N., et al. (2024). [WARP: On the Benefits of Weight Averaged Rewarded Policies](https://arxiv.org/abs/2406.16768). arXiv: 2406.16768.
 2. Ramé, A., et al. (2024). [WARM: On the Benefits of Weight Averaged Reward Models](https://arxiv.org/abs/2401.12187).
 3. Sessa, P. G., et al. (2024). [BOND: Aligning LLMs with Best-of-N Distillation](https://arxiv.org/abs/2407.14622).
 4. Wortsman, M., et al. (2022). Robust fine-tuning of zero-shot models. *CVPR*.
-5. Jang, D.-H., et al. (2024). Model Stock: All we need is just a few fine-tuned models.
+5. Jang, D. -H., et al. (2024). Model Stock: All we need is just a few fine-tuned models.
 6. Douillard, A., et al. (2023). DiLoCo: Distributed Low-Communication Training of Language Models.
 7. Shoemake, K. (1985). Animating rotation with quaternion curves. *SIGGRAPH*.
 8. Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning. *Machine Learning*.

@@ -1,14 +1,14 @@
 ---
-title: "02 · RoPE扩展: 长上下文, 多模态与工程实现"
+title: "02 · RoPE扩展, 长上下文, 多模态与工程实现"
 published: true
 tags: ["RoPE", "PI", "NTK", "YaRN", "长上下文", "M-RoPE", "MLA"]
 excerpt: "RoPE 直接外推到训练长度之外会失效, 出问题的是训练中没转满一圈的低频平面. 本文按 PI, NTK-aware, NTK-by-parts, YaRN 的顺序讲每一步补上一步的什么缺口, 再讲 Qwen2-VL 的 M-RoPE, DeepSeek-V2 的解耦 RoPE, 以及精度和 KV Cache 上的工程问题."
 ---
-# RoPE扩展: 长上下文, 多模态与工程实现
+# RoPE扩展, 长上下文, 多模态与工程实现
 
 本文接 [01 RoPE 本体](../01-RoPE本体-旋转位置编码/01-RoPE本体-旋转位置编码.md), 沿用其中的记号: 单头维度 $d$, 第 $i$ 个二维平面的角频率 $\theta_i=b^{-2i/d}$ (base $b$ 默认 10000), 波长 $\lambda_i=2\pi/\theta_i$, 分数 $q_m^\top k_n=(W_qx_m)^\top R_{\Theta,n-m}(W_kx_n)$. 01 证明了这个分数只依赖相对距离; 本文处理 RoPE 落到真实模型上碰到的三件事: 训练长度之外怎么办, 位置不再是一维时怎么办, 以及它在 KV Cache, 低秩压缩和数值精度上的代价.
 
-## 问题: 训练长度之外的 RoPE
+## 问题, 训练长度之外的 RoPE
 
 ### 直接外推的结果
 
@@ -21,7 +21,7 @@ excerpt: "RoPE 直接外推到训练长度之外会失效, 出问题的是训练
 01 第 5.2 节算过: 第 $i$ 个平面在训练中见过的最大相对角度是 $L\theta_i$. 波长 $\lambda_i>L$ 的平面连一圈都没转满, 位置超过 $L$ 后会出现训练中从未见过的角度. 以 $d=128$, $b=10000$ 为例:
 
 | 训练长度 $L$ | 波长大于 $L$ 的平面 | 个数 | 最低频平面 $i=63$ 在 $L$ 内转过的角度 |
-|---|---|---:|---:|
+|---|---|---: |---: |
 | 2048 (LLaMA) | $i=41,\dots,63$ | 23 | 0.24 rad |
 | 4096 (Llama 2) | $i=46,\dots,63$ | 18 | 0.47 rad |
 
@@ -32,21 +32,21 @@ excerpt: "RoPE 直接外推到训练长度之外会失效, 出问题的是训练
 01 的式 (25) 把分数写成了相对距离 $s=m-n$ 的三角级数. Chen et al. (2023) 式 (3) 用同样的视角:
 
 $$
-a(s)=\mathrm{Re}\left[\sum_{j=0}^{d/2-1}h_j\,e^{is\theta_j}\right] \tag{1}
+a(s)=\mathrm{Re}\left[\sum_{j=0}^{d/2-1}h_j\, e^{is\theta_j}\right] \tag{1}
 $$
 
 $h_j$ 是 $q,k$ 在第 $j$ 个平面上组成的复系数, 由内容决定. 预训练只要求 $a(s)$ 在 $s\in[0,L]$ 上表现正常. 当 $d$ 足够大时, 三角函数族可以逼近任意函数, 总存在一组 $h_j$ 让 $a(s)$ 在 $[0,L]$ 内很小, 在区间外很大. 他们的图 2 按 LLaMA 7B 的设置 ($d=4096/32=128$) 用最小二乘在 $[0,2048]$ 上拟合随机点, 拟合曲线在区间内大约落在 $[-1,1]$, 区间外可以超过 8000. 这种量级的 logit 会让 softmax 几乎全部压到一个 token 上.
 
 这也说明 01 第 3.4 节的「远程衰减」上界不够用: 那个上界含有 $\max|h_{j+1}-h_j|$, 系数大时上界本身就很大, 起不到约束作用.
 
-## 线性插值与改 base: PI 和 NTK-aware
+## 线性插值与改 base, PI 和 NTK-aware
 
-### PI: 把位置压回训练区间
+### PI, 把位置压回训练区间
 
 既然外推会碰到没见过的角度, PI (Position Interpolation) 的思路是不外推, 改成内插: 目标窗口为 $L'$ 时, 把位置 $m$ 按比例压到 $[0,L)$:
 
 $$
-f'(x,m)=f\left(x,\frac{mL}{L'}\right)=f\left(x,\frac{m}{s}\right),\qquad s=\frac{L'}{L} \tag{2}
+f'(x, m)=f\left(x, \frac{mL}{L'}\right)=f\left(x, \frac{m}{s}\right), \qquad s=\frac{L'}{L} \tag{2}
 $$
 
 $f$ 是原 RoPE, $s$ 是扩展倍数. 位置变成了非整数, 但式 (20) 的旋转对任意实数都有定义. 压缩之后, 任意两个 token 的最大相对距离从 $L'$ 变回 $L$, 所有平面的角度都回到训练中见过的范围. 等价的写法是把每个平面的角频率都除以 $s$: $\theta_i\to\theta_i/s$.
@@ -62,7 +62,7 @@ $$
 相邻整数之间 $(s-s_1)(s_2-s)\le 1/4$, 代入 $c=10000$:
 
 $$
-\left|a(s)-a_{\text{linear}}(s)\right|\le\frac{d}{32\ln c}\max_j|h_j|\approx\frac{d\,\max_j|h_j|}{294.73} \tag{4}
+\left|a(s)-a_{\text{linear}}(s)\right|\le\frac{d}{32\ln c}\max_j|h_j|\approx\frac{d\, \max_j|h_j|}{294.73} \tag{4}
 $$
 
 而 RoFormer 的外推上界 (01 的式 (27)) 至少是 $2\max_j|h_j|$ 乘以一个数值上大于 $d$ 的和式. 两者相比, 内插的上界至少小约 $2\times 294.73\approx 600$ 倍. 式 (4) 说明: 只要预训练让整数点上的分数正常, 整数点之间的分数就不会偏离太远, 这一点由三角函数的光滑性保证.
@@ -71,10 +71,10 @@ $$
 
 PI 不加参数, 不改架构, 只改位置索引. 实验设置: LLaMA 7B, 13B, 33B, 65B, 在 Pile 上微调 1000 步, 扩到最长 32768 (Chen et al., 2023, §3.1).
 
-- **不微调也有一定能力.** 表 3: LLaMA 7B 用 PI 扩到 8192, 第 0 步 (不微调) PG19 困惑度 16.10, 而直接外推超过 $10^3$; 微调 200 步后降到 7.12, 已低于原模型 2048 窗口的 7.20; 1000 步降到 6.95.
-- **有效窗口很快到位.** 表 4: PI 扩展的 7B 和 33B 模型, 微调 200 步后 passkey 测出的有效窗口就达到目标 $L'$, 直到 32768.
-- **长窗口确实被用上.** 表 1: 7B 扩到 32768 后, PG19 上从 2048 窗口到 32768 窗口困惑度从 7.23 降到 6.77.
-- **原窗口内有退化.** 表 5: 7B 扩到 32768 后, BoolQ 从 76.1 降到 64.7, 其他几项降 1–3 个点; 扩到 8192 时退化在 2% 以内. Proof-pile 上 2048 窗口的困惑度升高 0.01–0.05 (§3.2).
+- **不微调也有一定能力.**  表 3: LLaMA 7B 用 PI 扩到 8192, 第 0 步 (不微调) PG19 困惑度 16.10, 而直接外推超过 $10^3$; 微调 200 步后降到 7.12, 已低于原模型 2048 窗口的 7.20; 1000 步降到 6.95.
+- **有效窗口很快到位.**  表 4: PI 扩展的 7B 和 33B 模型, 微调 200 步后 passkey 测出的有效窗口就达到目标 $L'$, 直到 32768.
+- **长窗口确实被用上.**  表 1: 7B 扩到 32768 后, PG19 上从 2048 窗口到 32768 窗口困惑度从 7.23 降到 6.77.
+- **原窗口内有退化.**  表 5: 7B 扩到 32768 后, BoolQ 从 76.1 降到 64.7, 其他几项降 1–3 个点; 扩到 8192 时退化在 2% 以内. Proof-pile 上 2048 窗口的困惑度升高 0.01–0.05 (§3.2).
 
 退化的原因是 PI 对所有平面一视同仁地除以 $s$. 原来相距 1 个 token, 在最高频平面上差 1 弧度; 压缩后只差 $1/s$ 弧度. 相邻 token 在高频平面上的区分度被压低, 而这些平面本来没有越界, 不需要压. [Peng et al. (2023)](https://arxiv.org/abs/2309.00071) §3.1 用 NTK 理论解释: 低维输入 (位置是一维的) 如果嵌入里缺高频分量, 网络很难学到高频信息. 他们统计已有的 PI 微调工作, 扩展倍数到 $s\approx 8$ 左右输出就开始退化, 即使微调也补不回来.
 
@@ -83,7 +83,7 @@ PI 不加参数, 不改架构, 只改位置索引. 实验设置: LLaMA 7B, 13B, 
 YaRN 论文把各种扩展方法统一写成对式 (20) 的两处修改, 一处改位置, 一处改频率:
 
 $$
-f'_W(x_m,m,\boldsymbol\theta)=f_W\big(x_m,\,g(m),\,h(\boldsymbol\theta)\big) \tag{5}
+f'_W(x_m, m, \boldsymbol\theta)=f_W\big(x_m, \, g(m), \, h(\boldsymbol\theta)\big) \tag{5}
 $$
 
 PI 是 $g(m)=m/s$, $h(\theta)=\theta$. NTK-aware (bloc97 2023 年在社区提出, YaRN 附录 A.2 给出完整定义) 反过来, 不动位置, $g(m)=m$, 只换 base. 它想要的性质是: 最高频平面 ($i=0$) 不变, 最低频平面 ($i=d/2-1$) 和 PI 一样压 $s$ 倍. 最低频平面的指数是 $(d-2)/d$, 所以要求:
@@ -100,7 +100,7 @@ $$
 
 $i=0$ 时比值为 1, $i=d/2-1$ 时为 $1/s$, 中间按指数平滑过渡. 插值压力从「所有平面都压 $s$ 倍」分摊成「高频几乎不压, 低频压满」.
 
-**手算.** $d=128$, Llama 2 从 4096 扩到 131072, $s=32$. 按式 (6), $b'=10000\times 32^{128/126}\approx 3.38\times 10^5$. 按式 (7): $i=0$ 不变; $i=32$ 的频率变成原来的 $32^{-64/126}\approx 1/5.81$; $i=63$ 变成原来的 $1/32$. 作为对照, PI 会把这三个平面都压成 $1/32$.
+**手算.**  $d=128$, Llama 2 从 4096 扩到 131072, $s=32$. 按式 (6), $b'=10000\times 32^{128/126}\approx 3.38\times 10^5$. 按式 (7): $i=0$ 不变; $i=32$ 的频率变成原来的 $32^{-64/126}\approx 1/5.81$; $i=63$ 变成原来的 $1/32$. 作为对照, PI 会把这三个平面都压成 $1/32$.
 
 **NTK-aware 的问题**
 
@@ -113,7 +113,7 @@ NTK-aware 的问题在 YaRN 附录 A.2 里写得很直接. 第一, 它不是纯�
 推理时序列长度是逐步增长的. YaRN §3.4 区分了两种用法: 固定用目标倍数 $s=L'/L$; 或者每次前向按当前长度 $l'$ 重新算:
 
 $$
-s=\max\left(1,\frac{l'}{L}\right) \tag{8}
+s=\max\left(1, \frac{l'}{L}\right) \tag{8}
 $$
 
 固定 $s$ 的问题是, 短于 $L$ 的输入也被压缩, 性能平白受损, 而超过 $L'$ 时又会突然崩溃. 式 (8) 让短输入完全不变, 超过训练长度后逐渐加大缩放, 性能缓慢下降而不是断崖. 和 NTK-aware 组合就叫 Dynamic NTK, 不微调就能用. YaRN §1 提到 Qwen 7B 用的就是 Dynamic NTK.
@@ -143,12 +143,12 @@ $$
 $$
 
 $$
-g(m)=m,\qquad h(\theta_i)=\big(1-\gamma(r(i))\big)\frac{\theta_i}{s}+\gamma(r(i))\,\theta_i \tag{11}
+g(m)=m, \qquad h(\theta_i)=\big(1-\gamma(r(i))\big)\frac{\theta_i}{s}+\gamma(r(i))\, \theta_i \tag{11}
 $$
 
 $\gamma=0$ 的平面频率除以 $s$ (等同 PI), $\gamma=1$ 的平面保持原频率. 论文对 Llama 系列给出的经验值是 $\alpha=1$, $\beta=32$.
 
-**手算.** $d=128$, $b=10000$, Llama 2 的 $L=4096$. 按式 (9):
+**手算.**  $d=128$, $b=10000$, Llama 2 的 $L=4096$. 按式 (9):
 
 - $r(i)>32$ 等价于 $\lambda_i<128$, 即 $10^{4i/64}<20.4$, 得 $i\le 20$: 前 21 个平面不插值.
 - $r(i)<1$ 等价于 $\lambda_i>4096$, 得 $i\ge 46$: 最终 18 个平面完全插值, 正好是第 1.2 节表里越界的那 18 个.
@@ -163,14 +163,14 @@ $\gamma=0$ 的平面频率除以 $s$ (等同 PI), $\gamma=1$ 的平面保持原�
 YaRN §3.3 观察到, 在扩展后的窗口上给 softmax 前的 logits 乘一个温度, 对困惑度的影响在不同样本, 不同位置上几乎一致. 注意力权重改为:
 
 $$
-\mathrm{softmax}\left(\frac{q_m^\top k_n}{t\sqrt{d}}\right),\qquad \sqrt{\frac{1}{t}}=0.1\ln s+1 \tag{12}
+\mathrm{softmax}\left(\frac{q_m^\top k_n}{t\sqrt{d}}\right), \qquad \sqrt{\frac{1}{t}}=0.1\ln s+1 \tag{12}
 $$
 
 式 (12) 的系数是在 LLaMA 7B, 13B, 33B, 65B 上不微调, 对不同 $s$ 拟合困惑度最低点得到的, 论文说同一组值对 Llama 2 也适用. 按式 (12), $s=8$ 时 $\sqrt{1/t}\approx 1.208$ (附录 A.3), $s=16$ 时 1.277, $s=32$ 时 1.347. 这些值都大于 1, 也就是 logits 被放大, softmax 变尖. 论文把原因归为窗口变长后注意力熵升高, 温度把它压回来.
 
 实现上不用改注意力代码: 把预先算好的 $\cos,\sin$ 表都乘以 $\sqrt{1/t}$, $q$ 和 $k$ 各被放大 $\sqrt{1/t}$ 倍, 点积就放大了 $1/t$ 倍. 因为 $\cos,\sin$ 表是预计算的, 训练和推理都没有额外开销, 也直接兼容 FlashAttention 2.
 
-**YaRN = NTK-by-parts 插值 + 式 (12) 的温度.** 下面的代码按式 (9)–(11) 算 YaRN 的频率, 按式 (12) 算温度系数.
+**YaRN = NTK-by-parts 插值 + 式 (12) 的温度.**  下面的代码按式 (9)–(11) 算 YaRN 的频率, 按式 (12) 算温度系数.
 
 ```python
 import math
@@ -199,11 +199,11 @@ ratio = inv_freq / (10000.0 ** (-torch.arange(0, 128, 2) / 128))
 
 以下数字来自 [Peng et al. (2023)](https://arxiv.org/abs/2309.00071), 评估都是 Proof-pile 上滑动窗口 (步长 256) 的困惑度.
 
-- **128k 模型.** Llama 2 7B 和 13B, PG19 切成 64k 片段微调. $s=16$ 训练 400 步; $s=32$ 从 $s=16$ 的检查点继续训练 200 步, 训练数据仍然只有 64k 长. 表 1: 7B 的 $s=16$ 模型在 65536 窗口困惑度 2.42, 到 131072 超过 10; $s=32$ 模型在 131072 窗口为 2.37. 13B 的对应数字是 2.29 和 2.24. 用 64k 的数据训出了能用 128k 的模型.
-- **不微调的对比.** 表 5, LLaMA 7B, $s=16$: 32768 窗口上 YaRN 困惑度 3.45, PI 超过 $10^2$, NTK-aware 和 NTK-by-parts 都超过 10.
-- **微调后的对比.** 表 5, 四种方法都微调 400 步到 32k: 32768 窗口上 YaRN 2.77, NTK-by-parts 2.81, PI 3.57, NTK-aware 8.49.
-- **原窗口能力.** 表 3, Llama 2 7B 的 MMLU 从 43.8 降到 42.5 ($s=16$) 和 41.7 ($s=32$); HellaSwag 从 77.8 升到 78.8 和 78.4.
-- **训练成本.** 表 4: LLaMA 7B 用 YaRN 扩到 32k ($s=16$) 用了 128 A100 小时; Chen et al. (2023) 用 PI 扩到 16k ($s=8$) 用了 640 A100 小时. 摘要的说法是比此前方法少用 10 倍 token, 少用 2.5 倍训练步数.
+- **128k 模型.**  Llama 2 7B 和 13B, PG19 切成 64k 片段微调. $s=16$ 训练 400 步; $s=32$ 从 $s=16$ 的检查点继续训练 200 步, 训练数据仍然只有 64k 长. 表 1: 7B 的 $s=16$ 模型在 65536 窗口困惑度 2.42, 到 131072 超过 10; $s=32$ 模型在 131072 窗口为 2.37. 13B 的对应数字是 2.29 和 2.24. 用 64k 的数据训出了能用 128k 的模型.
+- **不微调的对比.**  表 5, LLaMA 7B, $s=16$: 32768 窗口上 YaRN 困惑度 3.45, PI 超过 $10^2$, NTK-aware 和 NTK-by-parts 都超过 10.
+- **微调后的对比.**  表 5, 四种方法都微调 400 步到 32k: 32768 窗口上 YaRN 2.77, NTK-by-parts 2.81, PI 3.57, NTK-aware 8.49.
+- **原窗口能力.**  表 3, Llama 2 7B 的 MMLU 从 43.8 降到 42.5 ($s=16$) 和 41.7 ($s=32$); HellaSwag 从 77.8 升到 78.8 和 78.4.
+- **训练成本.**  表 4: LLaMA 7B 用 YaRN 扩到 32k ($s=16$) 用了 128 A100 小时; Chen et al. (2023) 用 PI 扩到 16k ($s=8$) 用了 640 A100 小时. 摘要的说法是比此前方法少用 10 倍 token, 少用 2.5 倍训练步数.
 
 两点边界. 第一, YaRN 的标准结果是**微调过的**. 不微调的方案是把 YaRN 和式 (8) 的动态缩放组合起来的 Dynamic-YaRN, 论文给出的能力是不微调扩展 2 倍以上. 「YaRN 零重训」的说法混淆了这两者. 第二, 式 (12) 的系数是对 Llama 拟合的. DeepSeek-V2 用 YaRN 从 4K 扩到 128K 时 ($s=40$, $\alpha=1$, $\beta=32$, 目标最大长度 160K), 因为注意力结构不同, 把这个系数改成了 $\sqrt t=0.0707\ln s+1$.
 
@@ -222,7 +222,7 @@ ratio = inv_freq / (10000.0 ** (-torch.arange(0, 128, 2) / 128))
 
 ## 多模态与 MLA 里的 RoPE
 
-### M-RoPE: Qwen2-VL 的做法
+### M-RoPE, Qwen2-VL 的做法
 
 文本只有一个顺序. 图像 patch 有行和列, 视频还多一条时间轴. 如果把图像 patch 按行展平再用一维 RoPE, 水平相邻的两个 patch 距离为 1, 垂直相邻的两个 patch 距离却等于每行的 patch 数. 视频更糟: 同一位置在相邻两帧之间隔着一整帧的 token. 一维位置让「向右一格」「向下一格」「下一帧」变成了大小悬殊的不同距离, 而且一张大图会消耗大量位置编号, 把后续文本推到很远的位置上.
 
@@ -236,7 +236,7 @@ ratio = inv_freq / (10000.0 ** (-torch.arange(0, 128, 2) / 128))
 写成公式, 把 $d/2$ 个平面分成三组 $\mathcal I_t,\mathcal I_h,\mathcal I_w$, 第 $i$ 个平面用它所属分量的位置来旋转:
 
 $$
-\phi_i(m)=p_m^{a(i)}\,\theta_i,\qquad a(i)=\begin{cases}t, & i\in\mathcal I_t\\ h, & i\in\mathcal I_h\\ w, & i\in\mathcal I_w\end{cases} \tag{13}
+\phi_i(m)=p_m^{a(i)}\, \theta_i, \qquad a(i)=\begin{cases}t, & i\in\mathcal I_t\\ h, & i\in\mathcal I_h\\ w, & i\in\mathcal I_w\end{cases} \tag{13}
 $$
 
 把式 (13) 代入 01 的式 (25), 每个平面的贡献只依赖它那一个分量的位置差, 分数整体变成:
@@ -247,7 +247,7 @@ $$
 
 $c_i(\Delta)$ 是第 $i$ 个平面的余弦项加正弦项, 系数由内容决定, 形式同 01 式 (25). 式 (14) 说明分数依赖 $(\Delta t,\Delta h,\Delta w)$ 三个相对位移, 每个分量在自己那组平面上保持 01 式 (23) 的平移不变性. 文本 token 三个分量相等, 三组求和合起来就是普通的一维 RoPE, 所以 M-RoPE 可以直接从纯文本的 Qwen2 初始化.
 
-**平面怎么分.** 论文没有写分组比例. Qwen2-VL-7B 的配置里 `head_dim` 为 $3584/28=128$, 即 64 个平面, `mrope_section` 是 $[16,24,24]$. HF transformers 的实现按频率下标顺序切: 时间用最高频的 16 个平面 ($i=0..15$), 高用接下来的 24 个, 宽用最低频的 24 个. 实现用的是前后半配对的 `rotate_half`, 所以 $\cos,\sin$ 表的前半和后半各按 $[16,24,24]$ 切一次.
+**平面怎么分.**  论文没有写分组比例. Qwen2-VL-7B 的配置里 `head_dim` 为 $3584/28=128$, 即 64 个平面, `mrope_section` 是 $[16,24,24]$. HF transformers 的实现按频率下标顺序切: 时间用最高频的 16 个平面 ($i=0..15$), 高用接下来的 24 个, 宽用最低频的 24 个. 实现用的是前后半配对的 `rotate_half`, 所以 $\cos,\sin$ 表的前半和后半各按 $[16,24,24]$ 切一次.
 
 **手算: 一张图消耗多少位置**
 
@@ -275,15 +275,15 @@ $$
 
 中间的矩阵和位置无关, 推理时可以把 $W^{UK}$ 吸收进 Query 一侧, 直接拿 $c^{KV}_j$ 算分数, 不用把 Key 还原出来. 如果对 $k^C$ 加 RoPE, 分数变成 $\big(c^Q_t\big)^\top\big(W^{UQ}\big)^\top R_{\Theta,j-t}W^{UK}c^{KV}_j$, 旋转矩阵夹在中间, 而且随 $(t,j)$ 这一对变化. 矩阵乘法不可交换, 没法再预先合并成一个固定矩阵. DeepSeek-V2 §2.1.3 的说法是: 这样推理时必须为所有前缀 token 重算 Key, 会严重拖慢推理.
 
-### 解耦: 另开一条小通道承载 RoPE
+### 解耦, 另开一条小通道承载 RoPE
 
 [DeepSeek-AI (2024)](https://arxiv.org/abs/2405.04434) 的解法是让内容部分完全不带 RoPE, 另外用一组多头 Query $q^R_{t,i}$ 和一个所有头共享的 Key $k^R_t$ 专门承载 RoPE (原文式 (14)–(18)):
 
 $$
 \begin{aligned}
-\big[q^R_{t,1};\dots;q^R_{t,n_h}\big]&=\mathrm{RoPE}\big(W^{QR}c^Q_t\big),\qquad k^R_t=\mathrm{RoPE}\big(W^{KR}h_t\big)\\
-q_{t,i}&=\big[q^C_{t,i};\,q^R_{t,i}\big],\qquad k_{t,i}=\big[k^C_{t,i};\,k^R_t\big]\\
-o_{t,i}&=\sum_{j=1}^{t}\mathrm{Softmax}_j\left(\frac{q_{t,i}^\top k_{j,i}}{\sqrt{d_h+d_h^R}}\right)v^C_{j,i}
+\big[q^R_{t, 1}; \dots; q^R_{t, n_h}\big]&=\mathrm{RoPE}\big(W^{QR}c^Q_t\big), \qquad k^R_t=\mathrm{RoPE}\big(W^{KR}h_t\big)\\
+q_{t, i}&=\big[q^C_{t, i}; \, q^R_{t, i}\big], \qquad k_{t, i}=\big[k^C_{t, i}; \, k^R_t\big]\\
+o_{t, i}&=\sum_{j=1}^{t}\mathrm{Softmax}_j\left(\frac{q_{t, i}^\top k_{j, i}}{\sqrt{d_h+d_h^R}}\right)v^C_{j, i}
 \end{aligned} \tag{16}
 $$
 
@@ -295,7 +295,7 @@ $h_t$ 是该层输入的隐状态, $c^Q_t$ 是 Query 的低秩压缩向量, $d_h
 
 ## 工程实现与失效模式
 
-### 数值精度: 角度必须用 float32 算
+### 数值精度, 角度必须用 float32 算
 
 RoPE 的角度是 $m\theta_i$. 最高频平面 $\theta_0=1$, 角度就等于位置本身, 长上下文下可以到 $10^5$ 弧度. 这个乘积和后面的 $\cos,\sin$ 对精度很敏感.
 
@@ -339,13 +339,13 @@ RoPE 是逐元素运算, 每个元素两次乘法一次加法, 计算量 $O(Nd)$
 
 **参考文献**
 
-1. [Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding.](https://arxiv.org/abs/2104.09864) *arXiv:2104.09864*.
-2. [Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). Extending Context Window of Large Language Models via Position Interpolation.](https://arxiv.org/abs/2306.15595) *arXiv:2306.15595*. 式 (3)–(7), 定理 2.1, 表 1, 3, 4, 5.
-3. [Peng, B., Quesnelle, J., Fan, H., & Shippole, E. (2023). YaRN: Efficient Context Window Extension of Large Language Models.](https://arxiv.org/abs/2309.00071) *arXiv:2309.00071*. 式 (7)–(15), §3.1–3.4, 附录 A.2–A.3, 表 1, 3, 4, 5.
-4. [Wang, P., Bai, S., Tan, S., et al. (2024). Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution.](https://arxiv.org/abs/2409.12191) *arXiv:2409.12191*. §2.1, 表 8, 图 5.
+1. [Su, J., Lu, Y., Pan, S., Murtadha, A., Wen, B., & Liu, Y. (2021). RoFormer: Enhanced Transformer with Rotary Position Embedding.](https://arxiv.org/abs/2104.09864) *arXiv: 2104.09864*.
+2. [Chen, S., Wong, S., Chen, L., & Tian, Y. (2023). Extending Context Window of Large Language Models via Position Interpolation.](https://arxiv.org/abs/2306.15595) *arXiv: 2306.15595*. 式 (3)–(7), 定理 2.1, 表 1, 3, 4, 5.
+3. [Peng, B., Quesnelle, J., Fan, H., & Shippole, E. (2023). YaRN: Efficient Context Window Extension of Large Language Models.](https://arxiv.org/abs/2309.00071) *arXiv: 2309.00071*. 式 (7)–(15), §3.1–3.4, 附录 A.2–A.3, 表 1, 3, 4, 5.
+4. [Wang, P., Bai, S., Tan, S., et al. (2024). Qwen2-VL: Enhancing Vision-Language Model's Perception of the World at Any Resolution.](https://arxiv.org/abs/2409.12191) *arXiv: 2409.12191*. §2.1, 表 8, 图 5.
 5. [Qwen2-VL-7B-Instruct `config.json`.](https://huggingface.co/Qwen/Qwen2-VL-7B-Instruct/blob/main/config.json) `rope_scaling.mrope_section`.
 6. [Hugging Face transformers, `modeling_qwen2_vl.py` (v4.45.0).](https://github.com/huggingface/transformers/blob/v4.45.0/src/transformers/models/qwen2_vl/modeling_qwen2_vl.py) `apply_multimodal_rotary_pos_emb`.
-7. [DeepSeek-AI (2024). DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model.](https://arxiv.org/abs/2405.04434) *arXiv:2405.04434*. §2.1.3, §3.1.2, §3.1.4, 表 1.
-8. [Rozière, B., et al. (2023). Code Llama: Open Foundation Models for Code.](https://arxiv.org/abs/2308.12950) *arXiv:2308.12950*.
-9. [Grattafiori, A., et al. (2024). The Llama 3 Herd of Models.](https://arxiv.org/abs/2407.21783) *arXiv:2407.21783*.
+7. [DeepSeek-AI (2024). DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model.](https://arxiv.org/abs/2405.04434) *arXiv: 2405.04434*. §2.1.3, §3.1.2, §3.1.4, 表 1.
+8. [Rozière, B., et al. (2023). Code Llama: Open Foundation Models for Code.](https://arxiv.org/abs/2308.12950) *arXiv: 2308.12950*.
+9. [Grattafiori, A., et al. (2024). The Llama 3 Herd of Models.](https://arxiv.org/abs/2407.21783) *arXiv: 2407.21783*.
 10. [Hugging Face transformers, `modeling_llama.py` (v4.45.0).](https://github.com/huggingface/transformers/blob/v4.45.0/src/transformers/models/llama/modeling_llama.py) `LlamaRotaryEmbedding`.

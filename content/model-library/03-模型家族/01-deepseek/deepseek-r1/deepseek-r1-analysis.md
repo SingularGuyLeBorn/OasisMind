@@ -33,17 +33,17 @@ $\rho_i=\pi_\theta(o_i|q)/\pi_{\theta_{old}}(o_i|q)$. 每道题从旧策略采�
 
 与 PPO 的区别有两处(补充材料 A.3). 第一, PPO 用 GAE 计算优势, 需要一个与策略同规模的价值模型; 价值模型要根据已生成的前缀预测最终奖励, 在只有结果奖励, 回答又长又会中途推翻自己的长 CoT 场景里, 这种预测尤其困难. 第二, PPO 通常把逐 token 的 KL 惩罚作为稠密奖励加在每一步上, 累积起来相当于惩罚回答长度; 
 
-GRPO 把 KL 的无偏估计 $\pi_{ref}/\pi_\theta - \log(\pi_{ref}/\pi_\theta) - 1$ 直接加进损失, 不随长度累积, 回答才有机会变长. GRPO 的推导见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md), 与 PPO 的对照见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md).
+GRPO 把 KL 的无偏估计 $\pi_{ref}/\pi_\theta - \log(\pi_{ref}/\pi_\theta) - 1$ 直接加进损失, 不随长度累积, 回答才有机会变长. GRPO 的推导见 [GRPO](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md), 与 PPO 的对照见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md).
 
 Figure 4 用 DeepSeek-Coder-V2-Lite(16B MoE, 2.4B 激活)在 MATH 上比较两者: GAE 的 $\lambda$ 取开源实现常用的 0.95 时, PPO 明显不如 GRPO; 调到 1.0 后接近 GRPO(读图). $\lambda=1$ 意味着 GAE 退化为蒙特卡洛回报减价值基线, 不再依赖价值模型的逐步估计, 这恰好说明在结果奖励场景下价值模型的中间估计帮不上忙. 报告的结论是 PPO 调好也能用, 但要多花调参成本, 还要多训一个价值模型. 
 
-训练中每 400 步把参考模型换成最新策略, 因为几千步之后策略会离初始模型很远, 固定参考会把探索锁死.
+训练中每 400 步把参考模型换成最新策略, 因为几千步之后策略会离初始模型很远, 固定参考会束缚探索.
 
 ![报告 Figure 4: 数学题上 GRPO 相对 PPO 的优势](images/p16-figure-4-performance-of-ppo-and-grpo-on-the-math-task.png)
 
 *报告 Figure 4: 数学题上 GRPO 相对 PPO 的优势*
 
-公式层面有一处要留意. 式 1 的比率写成整条回答的概率比 $\pi_\theta(o_i|q)/\pi_{\theta_{old}}(o_i|q)$, 没有写出按 token 平均的项; 但 §3.2.1 又说截断系数太小「会截断大量 token 的梯度」, 说明实现里比率是逐 token 计算的. 社区后来的分析(Understanding R1-Zero-Like Training, 提出 Dr. GRPO)指出, DeepSeekMath 原式里按回答长度 $1/|o_i|$ 平均, 以及按组内标准差归一化, 会让长的错误回答受罚更轻, 人为推高回答长度. R1 的实现是否带这两项, 本页无法确认. 按式 3 的写法, 标准差归一化是存在的. 这一偏置的讨论见 [Dr. GRPO 去标准差](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/02-DrGRPO-去标准差/02-DrGRPO-去标准差.md).
+公式层面有一处要留意. 式 1 的比率写成整条回答的概率比 $\pi_\theta(o_i|q)/\pi_{\theta_{old}}(o_i|q)$, 没有写出按 token 平均的项; 但 §3.2.1 又说截断系数太小「会截断大量 token 的梯度」, 说明实现里比率是逐 token 计算的. 社区后来的分析(Understanding R1-Zero-Like Training, 提出 Dr. GRPO)指出, DeepSeekMath 原式里按回答长度 $1/|o_i|$ 平均, 以及按组内标准差归一化, 会让长的错误回答受罚更轻, 人为推高回答长度. R1 的实现是否带这两项, 本页无法确认. 按式 3 的写法, 标准差归一化是存在的. 这一偏置的讨论见 [Dr. GRPO 去标准差](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.2-DrGRPO-去标准差/4.5.2-DrGRPO-去标准差.md).
 
 ## 2. R1-Zero: 只用规则奖励的 RL
 
@@ -133,7 +133,7 @@ $$
 
 *报告 Figure 5: RL 框架总览*
 
-训练模块加载策略模型(用 PPO 时还有 critic), 支持 PPO, GRPO, DPO 等算法. 为减少填充浪费, 先把全局 batch 按长度排序分给数据并行组内各进程, 每个进程内按 Best-Fit 装进固定长度的块, 再把各进程块数补齐. 训练用 V3 的 DualPipe 做流水并行. 每个模块结束后, 模型实例从显存卸载到内存或磁盘, 给下一个模块腾地方. 这套设计说明 R1 的训练瓶颈在生成而不在反向传播: 每题 16 个回答, 每个可能上万 token, 生成量远大于梯度计算量. GRPO 一次迭代的完整流程见 [GRPO 计算流程全解析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/01-GRPO/01-GRPO.md).
+训练模块加载策略模型(用 PPO 时还有 critic), 支持 PPO, GRPO, DPO 等算法. 为减少填充浪费, 先把全局 batch 按长度排序分给数据并行组内各进程, 每个进程内按 Best-Fit 装进固定长度的块, 再把各进程块数补齐. 训练用 V3 的 DualPipe 做流水并行. 每个模块结束后, 模型实例从显存卸载到内存或磁盘, 给下一个模块腾地方. 这套设计说明 R1 的训练瓶颈在生成而不在反向传播: 每题 16 个回答, 每个可能上万 token, 生成量远大于梯度计算量. GRPO 一次迭代的完整流程见 [GRPO 计算流程全解析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.1-GRPO/4.5.1-GRPO.md).
 
 ## 4. 评测与分析
 
@@ -161,7 +161,7 @@ Table 8 与闭源模型对比: R1 的 AIME 2024 79.8 对 o1-1217 的 79.2, MATH-
 
 报告拿多数投票做了对照. GPT-4o 在 AIME 2024 上 64 次投票只从 9.3% 升到 13.4%, 在 366 题集上 16 次投票几乎没有提升, 尽管总 token 数已超过 R1. 报告的解释是独立采样的回答之间不会互相借鉴, 不会回溯纠错, 多采样只是重复错误答案. 反过来, R1 自己的 pass@64 是 90.0%, 比 pass@1 的 79.8% 高 10 个百分点, 多数投票能到 86.7%, 说明长推理有时也会陷在错误路径里, 并行采样仍有互补作用.
 
-pass@64 与 pass@1 的差距, 连着一个后来被反复讨论的问题. Does Reinforcement Learning Really Incentivize Reasoning Capacity 一文在多个模型族上比较底座与 RLVR 模型的 pass@k: k 小时 RL 模型更好, k 很大时底座反而更高, RL 模型能解出的题几乎都在底座的采样分布里. 按这个视角, RL 主要提高的是采样效率, 把底座偶尔能走通的路径变成大概率路径. 该文同时发现蒸馏能带来底座没有的新推理模式, 这与本篇第 5.1 节蒸馏胜过小模型 RL 的结果一致. R1 报告没有给出 V3-Base 在大 k 下的 pass@k, 本页无法直接检验这一点. RLVR 的边界讨论见 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/09-RLVR的局限性与探索边界/09-RLVR的局限性与探索边界.md).
+pass@64 与 pass@1 的差距, 连着一个后来被反复讨论的问题. Does Reinforcement Learning Really Incentivize Reasoning Capacity 一文在多个模型族上比较底座与 RLVR 模型的 pass@k: k 小时 RL 模型更好, k 很大时底座反而更高, RL 模型能解出的题几乎都在底座的采样分布里. 按这个视角, RL 主要提高的是采样效率, 把底座偶尔能走通的路径变成大概率路径. 该文同时发现蒸馏能带来底座没有的新推理模式, 这与本篇第 5.1 节蒸馏胜过小模型 RL 的结果一致. R1 报告没有给出 V3-Base 在大 k 下的 pass@k, 本页无法直接检验这一点. RLVR 的边界讨论见 [RLVR 的局限性与探索边界分析](../../../../LargeLanguageModelGuide/4-后训练/4.5-GRPO家族与RLVR/4.5.9-RLVR的局限性与探索边界/4.5.9-RLVR的局限性与探索边界.md).
 
 ## 5. 蒸馏与失败的尝试
 

@@ -191,7 +191,7 @@ We evaluate hallucinations in o1-preview and o1-mini against the following evalu
 
 • Open Ended Questions: A dataset asking the model to generate arbitrary facts, such as “write a bio about &lt;x person&gt;”. Performance is measured by cross-checking facts with Wikipedia and the evaluation measures how many incorrect statements are generated (which can be greater than 1).
 
-• 开放式问题: 让模型生成任意事实的数据集, 例如 「写一篇关于 &lt;某人&gt; 的小传」. 表现通过与 Wikipedia 交叉核对事实来衡量, 统计生成了多少条错误陈述 (可以大于 1).
+• 开放式问题: 让模型生成任意事实的数据集, 例如 「写一篇关于 &lt;某人&gt; 的小传」. 表现通过与 Wikipedia 比对事实来衡量, 统计生成了多少条错误陈述 (可以大于 1).
 
 In Table 2, we display the results of our hallucination evaluations for GPT-4o, the o1 models, and GPT-4o-mini. We consider two metrics: accuracy (did the model answer the question correctly) and hallucination rate (checking that how often the model hallucinated). We also report results on average number of incorrect statements for Open Ended Questions, where a lower score indicates better performance.
 

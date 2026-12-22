@@ -39,7 +39,7 @@ loss 曲线前 1.4T MoE 略高, 也有常见的解释. MoE 训练初期路由还
 
 页 5 的**四象限**图把推理拆成 Prefill/Decode 两个阶段, Attention/FFN 两类算子. 图上标注: Prefill Attention 「计算瓶颈, 多 chunk 不平衡」; Prefill FFN 「强计算瓶颈」; Decode Attention 「单 batch 内多 query 不平衡, 需适配 SpecDecode」; Decode FFN 「强访存瓶颈」. 页 4 称 Doubao-1.5-pro 是 「高度稀疏的 MoE」, 四个象限计算与访存特征差异大, 所以用异构硬件加不同低精度策略分别处理, 目标是兼顾 TTFT 和 TPOT, 提升吞吐, 降低总成本.
 
-Prefill 一侧放在计算访存比高的设备上, 做 **Chunk-PP Prefill Serving**, 线上 Tensor Core 利用率接近 60%. Attention 用 MMA/WGMMA 指令扩展开源 FlashAttention 的 8-bit 实现, 配合 **Per N tokens Per Sequence 量化**; 再通过建模不同长度分片的耗时加动态**跨 Query Batching**, 消除卡间负载不均. FFN 用 **W4A8** 量化降低稀疏专家的访存, 靠跨 Query Batching 给 FFN 更多输入, MFU 提到 0.8. 两个数口径不同, 60% 是 Prefill 系统的 Tensor Core 利用率, 0.8 是 FFN 阶段的 MFU. 图上 Prefill FFN 标计算瓶颈, 正文却说 W4A8 降访存, 两者能对上: 稀疏专家各自分到的 token 少, 不 batching 时会退回访存受限, 跨 Query Batching 才把它推回计算一侧. FlashAttention 见 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/03-FlashAttention-IO感知分块/03-FlashAttention-IO感知分块.md), 权重量化见 [权重量化](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.3-模型压缩/6.3.1-量化/01-权重量化/01-权重量化.md).
+Prefill 一侧放在计算访存比高的设备上, 做 **Chunk-PP Prefill Serving**, 线上 Tensor Core 利用率接近 60%. Attention 用 MMA/WGMMA 指令扩展开源 FlashAttention 的 8-bit 实现, 配合 **Per N tokens Per Sequence 量化**; 再通过建模不同长度分片的耗时加动态**跨 Query Batching**, 消除卡间负载不均. FFN 用 **W4A8** 量化降低稀疏专家的访存, 靠跨 Query Batching 给 FFN 更多输入, MFU 提到 0.8. 两个数口径不同, 60% 是 Prefill 系统的 Tensor Core 利用率, 0.8 是 FFN 阶段的 MFU. 图上 Prefill FFN 标计算瓶颈, 正文却说 W4A8 降访存, 两者能对上: 稀疏专家各自分到的 token 少, 不 batching 时会退回访存受限, 跨 Query Batching 才把它推回计算一侧. FlashAttention 见 [FlashAttention](../../../../LargeLanguageModelGuide/2-核心原理与架构/2.3-注意力的高效实现/2.3.3-FlashAttention-IO感知分块/2.3.3-FlashAttention-IO感知分块.md), 权重量化见 [权重量化](../../../../LargeLanguageModelGuide/6-训练与推理优化/6.3-模型压缩/6.3.1-量化/01-权重量化/01-权重量化.md).
 
 Decode 一侧放在计算访存比较低的设备上换 ROI, 配合低成本 Sampling 和 Speculative Decoding 降 TPOT. Attention 用 TP 部署, 用启发式搜索和激进的长句拆分处理同一 batch 内 KV 长度差异大的情况, 并保证随机采样中 KV Cache 只访问一次; FFN 保持 W4A8, 用 EP 部署. 系统层还有三项: 定制 RPC Backend 用零拷贝, 多流并行优化 PD 分离下的 KV Cache 传输; Prefill 与 Decode 集群按角色各自做 HPA 弹性扩容; GPU 算第 N 步时 CPU 提前发射第 N+1 步 kernel. 页 6 又补了自研服务器集群支持低成本芯片, 定制网卡与自研协议优化小包通信, 算子层计算通信 Overlap. 整节没有端到端延迟, 吞吐或单价.
 
@@ -59,7 +59,7 @@ Decode FFN 为什么是 「强访存瓶颈」, 可以粗算 (硬件参数取 H80
 
 SFT 阶段有一套算法驱动的训练数据优化系统, 覆盖多样性优化与 「精确人题匹配」 (字面上是把题目派给合适的标注员, 页面没解释), 结合模型自演进 (Self-evolve) 提升标注的多样性和难度. Reward Model 部分列了一条数据生产 pipeline: prompt 分布优化, response 筛选, 多轮迭代, active learning; 融合同等规模的合成与挖掘数据来规避数据冲突和 pattern hacking; 多阶段 RM 训练; 基于梯度筛选和迭代过滤, 用 25% 的数据达到近似全量的效果; 把 Verifier 和 Reward Model 融合成**统一的 Reward 框架**; 提出**生成式 RM**, 称在 OOD 泛化和 reward hacking 防御上显著提升. 奖励模型路线的背景见 [基于奖励模型的 RL](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4-强化学习基础.md).
 
-RL 阶段基于 veRL 打造多角色训练推理一体框架, 兼容不同类型的数据和奖励方式; 用自适应数据分布调节机制解决多任务训练冲突; 攻克价值函数训练难点, 实现 token-wise 稳定建模, 收敛速度提升 4 倍, 高难度任务性能提升超过 10 个绝对点; 用对比学习方法缓解 reward hacking. 把这段和 Seed1.5-Thinking 对照, 几乎每一条都能找到后者的对应: 统一 Reward 框架对应 「验证器 + 成对生成式奖励」, 自适应数据分布对应 Online Data Distribution Adaptation, 价值函数的 token-wise 稳定建模对应 Value-Pretraining 与 Decoupled-GAE 这条 actor-critic 路线, veRL 是 HybridFlow 的开源实现. **产品页只给结论, 三个月后的报告才给出机制**. PPO 本身见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/04-PPO/04-PPO.md).
+RL 阶段基于 veRL 打造多角色训练推理一体框架, 兼容不同类型的数据和奖励方式; 用自适应数据分布调节机制解决多任务训练冲突; 攻克价值函数训练难点, 实现 token-wise 稳定建模, 收敛速度提升 4 倍, 高难度任务性能提升超过 10 个绝对点; 用对比学习方法缓解 reward hacking. 把这段和 Seed1.5-Thinking 对照, 几乎每一条都能找到后者的对应: 统一 Reward 框架对应 「验证器 + 成对生成式奖励」, 自适应数据分布对应 Online Data Distribution Adaptation, 价值函数的 token-wise 稳定建模对应 Value-Pretraining 与 Decoupled-GAE 这条 actor-critic 路线, veRL 是 HybridFlow 的开源实现. **产品页只给结论, 三个月后的报告才给出机制**. PPO 本身见 [PPO](../../../../LargeLanguageModelGuide/4-后训练/4.4-强化学习基础/4.4.4-PPO/4.4.4-PPO.md).
 
 这一节的三个数字都没有对照基线. 25% 相对哪个全量集, 「近似」 差多少; 4 倍相对哪种价值函数训练方式; 10 个绝对点落在哪些任务, 页面都没有交代. 页面还说借鉴字节在推荐, 搜索, 广告上的 AB Test 经验, 用豆包的大规模用户反馈建了从问题发现, 数据挖掘, 人机结合标注到快速迭代的闭环, 即**用户数据飞轮**. 这些是流程描述, 页内没有可核对的实验. 社区讲这一代时常把 「用户反馈闭环」 当作字节的特殊资源, 这一点页面确实写了, 但它贡献了多少分, 页面没有.
 
@@ -71,7 +71,7 @@ RL 阶段基于 veRL 打造多角色训练推理一体框架, 兼容不同类型
 
 ### 4.1. 视觉: Doubao ViT, 原生动态分辨率和偏 RL 的后训练
 
-页 6 说相比上一版本, 视觉在多模态数据合成, 动态分辨率, 多模态对齐, 混合训练上都有提升, 并把视觉理解融进同一模型. 页 7 的小节标题是 「高效的原生动态分辨率训练」: 支持任意分辨率和极端长宽比的输入, 称文档识别和细粒度识别提升明显. 自研 **Doubao ViT** 正文写 「仅凭 2.4B 规模便在综合评分上取得 SOTA, 超越 7 倍于自身规模的模型」; 页 8 表格的参数一格却印成 24B. 按 2.4B 算, EVA-CLIP-18B 的 17.5B 约是它的 7.3 倍, 与正文吻合, 所以**表格那一格是漏了小数点**. 视觉编码器的一般做法见 [CLIP 与视觉编码器](../../../../LargeLanguageModelGuide/8-多模态/8.8-CLIP与视觉编码器/01-CLIP与视觉编码器/01-CLIP与视觉编码器.md), 高分辨率输入的难点见 [高分辨率 VLM 的技术挑战](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/05-高分辨率VLM的技术挑战/05-高分辨率VLM的技术挑战.md).
+页 6 说相比上一版本, 视觉在多模态数据合成, 动态分辨率, 多模态对齐, 混合训练上都有提升, 并把视觉理解融进同一模型. 页 7 的小节标题是 「高效的原生动态分辨率训练」: 支持任意分辨率和极端长宽比的输入, 称文档识别和细粒度识别提升明显. 自研 **Doubao ViT** 正文写 「仅凭 2.4B 规模便在综合评分上取得 SOTA, 超越 7 倍于自身规模的模型」; 页 8 表格的参数一格却印成 24B. 按 2.4B 算, EVA-CLIP-18B 的 17.5B 约是它的 7.3 倍, 与正文吻合, 所以**表格那一格是漏了小数点**. 视觉编码器的一般做法见 [CLIP 与视觉编码器](../../../../LargeLanguageModelGuide/8-多模态/8.8-CLIP与视觉编码器/8.8.1-CLIP与视觉编码器/8.8.1-CLIP与视觉编码器.md), 高分辨率输入的难点见 [高分辨率 VLM 的技术挑战](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2.5-高分辨率VLM的技术挑战/8.2.5-高分辨率VLM的技术挑战.md).
 
 ViT 表内 6 个分类任务里, Doubao ViT 在 ImageNet-V2 (78.5), ImageNet-A (87.8), ObjectNet (82.5) 三项第一, ImageNet-1K 84.3 与 DFN5B-CLIP-H/14+ 打平, ImageNet-R 和 ImageNet-S 各低 0.3 和 0.1; AVG 83.9 比 EVA-CLIP-18B 的 83.6 高 0.3. **SOTA 成立, 领先很窄**. 训练侧的信息有三条: 针对动态分辨率的前向, 反向负载优化让整体训练吞吐提升 60% 以上; VLM 各阶段混入一定比例的纯文本数据并动态调学习率, 比例未给; 后训练把绝大部分算力和数据工作放在 RL 阶段, 按 prompt 类型建不同偏好标准, 并构造去除长度偏好的 RM 训练集, 让回复准确而简洁.
 
@@ -99,7 +99,7 @@ ViT 表内 6 个分类任务里, Doubao ViT 在 ImageNet-V2 (78.5), ImageNet-A (
 
 页 7 的视觉表有 6 列模型, 18 行基准, Doubao-1.5-pro 严格第一的有 10 行: MMMU(val) 73.8, MMMU-Pro 59.3, MathVision 48.6, OlympiadBench 48.5, MathVista 78.8, InfoVQA 88.0, DocVQA 96.7, RealWorldQA 78.9, Blink 68.4, CountBench 89.6. 领先最多的是数学推理组, MathVision 比 Gemini-2-flash 高 7.3. 没拿第一的 8 行分布有规律: InternVL-2.5-78B 在 MMStar, MMBench-en, MMBench-cn 三行领先, 这是通用视觉问答的主体; Qwen2-VL-72B 在 TextVQA 和 EgoSchema 领先; Gemini-2-flash 在 Video-MME 领先; Claude3.5-Sonnet 在 ChartQA 领先.
 
-OlympiadBench 在文本表和视觉表各出现一次, 结论相反: 文本表里 59.8 输给 Gemini-exp-1205 的 64.7, 视觉表里 48.5 领先 Gemini-2-flash 的 43.6. 两张表对比的 Gemini 是两个模型, 视觉表用的应是带图题目, 页面没写各取哪个子集. 视频两行的评测依赖抽帧数和分辨率, 页面没有给设置, EgoSchema 一行还写着 「subest」, 应是 subset, 子集多大没写. VLM 评测的一般问题见 [VLM 的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/06-VLM的评测与基准/06-VLM的评测与基准.md).
+OlympiadBench 在文本表和视觉表各出现一次, 结论相反: 文本表里 59.8 输给 Gemini-exp-1205 的 64.7, 视觉表里 48.5 领先 Gemini-2-flash 的 43.6. 两张表对比的 Gemini 是两个模型, 视觉表用的应是带图题目, 页面没写各取哪个子集. 视频两行的评测依赖抽帧数和分辨率, 页面没有给设置, EgoSchema 一行还写着 「subest」, 应是 subset, 子集多大没写. VLM 评测的一般问题见 [VLM 的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2.6-VLM的评测与基准/8.2.6-VLM的评测与基准.md).
 
 ### 5.3. 深度思考模式: AIME 图的两行
 

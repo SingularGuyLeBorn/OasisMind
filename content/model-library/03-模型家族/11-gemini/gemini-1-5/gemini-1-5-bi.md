@@ -171,7 +171,7 @@ improves from 72.7% to 81.0%, and on EgoSchema (Mangalam et al., 2023) it improv
 
 Gemini 1.5 Pro is a sparse mixture-of-expert (MoE) Transformer-based model that builds on Gemini 1.0’s (Gemini-Team et al., 2023) research advances and multimodal capabilities. Gemini 1.5 Pro also builds on a much longer history of MoE research at Google (Clark et al., 2022; Du et al., 2022; Fedus et al., 2021; Lepikhin et al., 2020; Riquelme et al., 2021; Shazeer et al., 2017; Zoph et al., 2022) and language model research in the broader literature (Anil et al., 2023b; Anthropic, 2023a; Brown et al., 2020; Chowdhery et al., 2023b; Hoffmann et al., 2022; Jiang et al., 2024; Kim et al., 2021; OpenAI, 2023a; Rae et al., 2021; Raffel et al., 2020; Roller et al., 2021; Thoppilan et al., 2022; Touvron et al., 2023a,b; Vaswani et al., 2017). MoE models use a learned routing function to direct inputs to a subset of the model’s parameters for processing. This form of conditional computation (Bengio et al., 2013; Davis and Arel, 2014; Jacobs et al., 1991) allows models to grow their total parameter count while keeping the number of parameters that are activated for any given input constant.
 
-Gemini 1.5 Pro 是基于 Transformer 的稀疏 MoE模型, 建立在 Gemini 1.0(Gemini-Team et al., 2023)的研究进展和多模态能力之上. 它也继承了 Google 长期的 MoE 研究(Clark et al., 2022; Du et al., 2022; Fedus et al., 2021; Lepikhin et al., 2020; Riquelme et al., 2021; Shazeer et al., 2017; Zoph et al., 2022)以及更广文献中的语言模型研究(Anil et al., 2023b; Anthropic, 2023a; Brown et al., 2020; Chowdhery et al., 2023b; Hoffmann et al., 2022; Jiang et al., 2024; Kim et al., 2021; OpenAI, 2023a; Rae et al., 2021; Raffel et al., 2020; Roller et al., 2021; Thoppilan et al., 2022; Touvron et al., 2023a,b; Vaswani et al., 2017). MoE 模型用学到的路由函数, 把输入送到模型参数的一个子集去处理. 这种条件计算(Bengio et al., 2013; Davis and Arel, 2014; Jacobs et al., 1991)让模型总参数量增长, 同时每个输入激活的参数量保持不变.
+Gemini 1.5 Pro 是基于 Transformer 的稀疏 MoE 模型, 建立在 Gemini 1.0(Gemini-Team et al., 2023)的研究进展和多模态能力之上. 它也继承了 Google 长期的 MoE 研究(Clark et al., 2022; Du et al., 2022; Fedus et al., 2021; Lepikhin et al., 2020; Riquelme et al., 2021; Shazeer et al., 2017; Zoph et al., 2022)以及更广文献中的语言模型研究(Anil et al., 2023b; Anthropic, 2023a; Brown et al., 2020; Chowdhery et al., 2023b; Hoffmann et al., 2022; Jiang et al., 2024; Kim et al., 2021; OpenAI, 2023a; Rae et al., 2021; Raffel et al., 2020; Roller et al., 2021; Thoppilan et al., 2022; Touvron et al., 2023a,b; Vaswani et al., 2017). MoE 模型用学到的路由函数, 把输入送到模型参数的一个子集去处理. 这种条件计算(Bengio et al., 2013; Davis and Arel, 2014; Jacobs et al., 1991)让模型总参数量增长, 同时每个输入激活的参数量保持不变.
 
 A host of improvements made across nearly the entire model stack (architecture, data, optimization and systems) allows Gemini 1.5 Pro to achieve comparable quality to Gemini 1.0 Ultra (see Section 6), while using significantly less training compute and being significantly more efficient to serve. Gemini 1.5 Pro also incorporates a series of significant architecture changes that enable long-context understanding of inputs up to 10 million tokens without degrading performance. Translated into real
 
@@ -838,7 +838,7 @@ Figure 15 illustrates the improvement of 1H-VideoQA over EgoSchema in terms of i
 
 图 15 显示, 在区分不同帧数下工作的模型这一点上, 1H-VideoQA 优于 EgoSchema. Gemini 1.5 Pro 仅用 16 帧就在 EgoSchema 上创下 70.2% 准确率的新 SOTA(GPT-4V 为 55.6%(Balažević et al., 2024)). 不过加到 150 帧没有明显收益, 说明 EgoSchema 很多问题用有限帧数就能轻松解决.
 
-> **对一下:** EgoSchema 这里写的是 16 帧 70.2%, 第 2 节和图 2 写的是从 65.1% 提到 72.2%, 表 19 EgoSchema(test)一行 1.5 Pro 也是 72.2%. 两个数口径不同: 表 19 标题说 EgoSchema 让模型先写思维链再作答, 图 15 是按帧数下采样的设置. 引用 EgoSchema 分数时要带上设置, 否则会把 70.2 与 72.2 当成同一个结果.
+> **对一下:** EgoSchema 这里写的是 16 帧 70.2%, 第 2 节和图 2 写的是从 65.1% 提到 72.2%, 表 19 EgoSchema(test)一行 1.5 Pro 也是 72.2%. 两个数口径不同: 表 19 标题说 EgoSchema 让模型先写 CoT 再作答, 图 15 是按帧数下采样的设置. 引用 EgoSchema 分数时要带上设置, 否则会把 70.2 与 72.2 当成同一个结果.
 
 In contrast, on 1H-VideoQA the performance of Gemini 1.5 Pro consistently increases as the number of frames provided increases from the first frame to the full video, suggesting that a substantial proportion of questions in 1H-VideoQA can only be solved with more frames as context, thereby making 1H-VideoQA more effective as a long-context benchmark. Table 9 further shows that Gemini 1.5 Pro consistently outperforms GPT-4V on 1H-VideoQA, whether the video has been subsampled to 16 or to 150 frames. The fact that Gemini 1.5 Pro does not solve 1H-VideoQA perfectly (see examples in Appendix, Table 47), despite observing a frame every second, makes 1H-VideoQA a useful benchmark for evaluating and driving the development of future long-context video models. We additionally highlight the quality of Gemini 1.5 Flash, which is only slightly behind GPT-4V with 150 frames, and even better than GPT-4V with 16 frames, despite being significantly smaller and more efficient.
 
@@ -1315,7 +1315,7 @@ Gemini 1.5: Unlocking multimodal understanding across millions of tokens of cont
 
 Table 18 | Comparison of Gemini 1.5 models to Gemini 1.0 models on image understanding benchmarks. For DocVQA, InfographicVQA and DUDE, we report Average Normalized Levenshtein Similarity (ANLS) (Biten et al., 2019). For other datasets, we report accuracy. For AI2D, following the evaluation protocol used by x.ai we report scores using a transparent bounding box. Only for DocVQA, we additionally provide the model with annotations from Google Cloud OCR engine. For MMMU, MathVista, and ChartQA we let the models produce a chain of thought rationale before giving a final answer.
 
-表 18 | Gemini 1.5 模型与 Gemini 1.0 模型在图像理解基准上的对比. DocVQA, InfographicVQA 和 DUDE 报告平均归一化 Levenshtein 相似度(ANLS)(Biten et al., 2019), 其他数据集报告准确率. AI2D 沿用 x.ai 的评测协议, 报告使用透明边界框时的分数. 仅 DocVQA 额外给模型提供 Google Cloud OCR 引擎的标注. MMMU, MathVista 和 ChartQA 让模型先写出思维链理由再给最终答案.
+表 18 | Gemini 1.5 模型与 Gemini 1.0 模型在图像理解基准上的对比. DocVQA, InfographicVQA 和 DUDE 报告平均归一化 Levenshtein 相似度(ANLS)(Biten et al., 2019), 其他数据集报告准确率. AI2D 沿用 x.ai 的评测协议, 报告使用透明边界框时的分数. 仅 DocVQA 额外给模型提供 Google Cloud OCR 引擎的标注. MMMU, MathVista 和 ChartQA 让模型先写出 CoT 理由再给最终答案.
 
 <!-- page 40 of 154 -->
 
@@ -1325,7 +1325,7 @@ Gemini 1.5: Unlocking multimodal understanding across millions of tokens of cont
 
 Table 19 | Comparison of Gemini 1.5 Pro with Gemini 1.0 Pro and Ultra on video understanding benchmarks. For VATEX, VATEX ZH and YouCook2 we report CIDER (Vedantam et al., 2015). For ActivityNet-QA and EgoSchema, we report accuracy. For OpenEQA, we report language model evaluation scores suggested in the original paper (Majumdar et al., 2024). For EgoSchema we let the models produce a chain of thought rationale before giving a final answer.
 
-表 19 | Gemini 1.5 Pro 与 Gemini 1.0 Pro 和 Ultra 在视频理解基准上的对比. VATEX, VATEX ZH 和 YouCook2 报告 CIDER(Vedantam et al., 2015). ActivityNet-QA 和 EgoSchema 报告准确率. OpenEQA 报告原论文建议的语言模型评估分数(Majumdar et al., 2024). EgoSchema 让模型先写出思维链理由再给最终答案.
+表 19 | Gemini 1.5 Pro 与 Gemini 1.0 Pro 和 Ultra 在视频理解基准上的对比. VATEX, VATEX ZH 和 YouCook2 报告 CIDER(Vedantam et al., 2015). ActivityNet-QA 和 EgoSchema 报告准确率. OpenEQA 报告原论文建议的语言模型评估分数(Majumdar et al., 2024). EgoSchema 让模型先写出 CoT 理由再给最终答案.
 
 measure how well our models understand chemical structures in scientific figures. On this benchmark Gemini 1.5 models substantially outperform all 1.0 models, with 1.5 Pro scoring 69.7%: demonstrating that our multimodal models are soon poised to help in scientific domains as well. See Appendix 12.14.6 for more details on this benchmark.
 
@@ -4994,7 +4994,7 @@ At evaluation time, we extract the final number in the model response and use th
 
 For GPQA, we instruct the model to perform chain of thought reasoning and then give a final answer which can be parsed correctly. The prompt we use is:
 
-GPQA 要求模型先做思维链推理, 再给出能被正确解析的最终答案. 我们使用的提示是:
+GPQA 要求模型先做 CoT 推理, 再给出能被正确解析的最终答案. 我们使用的提示是:
 
 ```txt
 Always finish your answer with 'Final Answer: (X)', where X is the correct answer choice. If none or more than one of the options match, choose the closest option as the final answer.
@@ -5579,7 +5579,7 @@ After the example pair, I am going to provide another sentence in {src_lang} and
 
 For MGSM, we adopt the following chain-of-thought prompt where lang denotes the test language. Note texts in brackets [] are written in the test language.
 
-MGSM 使用下面的思维链提示, 其中 lang 表示测试语言. 注意方括号 [] 中的文字用测试语言书写.
+MGSM 使用下面的 CoT 提示, 其中 lang 表示测试语言. 注意方括号 [] 中的文字用测试语言书写.
 
 ```txt
 As an expert problem solver, solve step by step the following mathematical questions.

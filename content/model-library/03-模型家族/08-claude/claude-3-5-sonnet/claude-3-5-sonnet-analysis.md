@@ -37,7 +37,7 @@ excerpt: "这份材料是 Anthropic 官网 Announcements 栏目下的发布稿, 
 
 第 4 页的视觉表四列 (没有 Llama), 五行: MathVista (testmini), AI2D, MMMU (val), Chart Q&A, 文档视觉问答, 设置统一为 0-shot 或 0-shot CoT, 比文本表整齐. 3.5 Sonnet 对 3 Opus 五项全部领先, 提升在 5.9 到 17.2 个百分点之间, 最大的是 MathVista (67.7% 对 50.5%). 对 GPT-4o 和 Gemini 1.5 Pro, 它在 MMMU 上落后 GPT-4o (68.3% 对 69.1%), 其余四项领先, 但 AI2D 上三家都在 94% 以上, 差距不到 1 个百分点.
 
-正文的视觉卖点有两个: 视觉推理 (以图表解读为例) 和从有瑕疵的图片里转写文字. 前者有 MathVista 和 Chart Q&A 对应; 后者没有专门评测, 只能间接参考文档问答. MathVista 涨幅最大而 AI2D 几乎饱和, 说明提升集中在 「看图后还要多步推理」 的任务上, 纯识别类已经接近天花板 (推测). 视觉接入方式和图文训练数据, 本页没有. Chart Q&A 用 「Relaxed accuracy」, 文档问答用 「ANLS score」, 度量方式见 [VLM的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/06-VLM的评测与基准/06-VLM的评测与基准.md).
+正文的视觉卖点有两个: 视觉推理 (以图表解读为例) 和从有瑕疵的图片里转写文字. 前者有 MathVista 和 Chart Q&A 对应; 后者没有专门评测, 只能间接参考文档问答. MathVista 涨幅最大而 AI2D 几乎饱和, 说明提升集中在 「看图后还要多步推理」 的任务上, 纯识别类已经接近天花板 (推测). 视觉接入方式和图文训练数据, 本页没有. Chart Q&A 用 「Relaxed accuracy」, 文档问答用 「ANLS score」, 度量方式见 [VLM的评测与基准](../../../../LargeLanguageModelGuide/8-多模态/8.2-视觉语言模型/8.2.6-VLM的评测与基准/8.2.6-VLM的评测与基准.md).
 
 ### 2.3. 内部 agentic 编码评测与 TestingTime 脚注
 
